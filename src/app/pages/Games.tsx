@@ -12,6 +12,7 @@ import {
   gameThumbUrl,
   type CatalogGame,
 } from '../../shared/games'
+import { AdSlot, PLACEMENTS } from '../components/AdSlot'
 import { cx } from '../lib/cx'
 
 /** Tiles rendered at a time. 1,200 thumbnails at once would stall a Chromebook. */
@@ -176,8 +177,9 @@ export function Games() {
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-display text-[28px] font-semibold tracking-[-0.02em] text-fg md:text-[34px]">Games</h1>
-            <p className="mt-1 text-[13.5px] text-muted">
-              {CATALOG.length.toLocaleString()} games, no install, no account.
+            <p className="mt-2 max-w-[62ch] text-[13.5px] leading-relaxed text-muted">
+              {CATALOG.length.toLocaleString()} browser games you can open in a click — no install, no account, no
+              download. Pick a tile, the game starts, press Escape and you are back here.
             </p>
           </div>
           <label className="relative block w-full sm:w-[240px]">
@@ -209,6 +211,8 @@ export function Games() {
           ))}
         </div>
 
+        <AdSlot slot={PLACEMENTS.shelfTop} height={90} />
+
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((game) => (
             <Tile key={game.key} game={game} />
@@ -231,6 +235,52 @@ export function Games() {
             </span>
           </div>
         )}
+
+        <AdSlot slot={PLACEMENTS.shelfBottom} height={250} />
+
+        <section className="mt-12 border-t border-line pt-8">
+          <h2 className="font-display text-[19px] font-semibold tracking-[-0.01em] text-fg">About this shelf</h2>
+          <div className="mt-3 grid gap-x-10 gap-y-4 text-[13.5px] leading-relaxed text-muted md:grid-cols-2">
+            <p>
+              Every game here comes from GameMonetize's publisher catalogue and runs from their own servers. Ink does
+              not host the games or change them — it frames them, so each one keeps its own saves and its own ads.
+              That is also why there is nothing to install and nothing to sign in to: opening a tile is the whole
+              setup, and closing it leaves nothing behind on your machine.
+            </p>
+            <p>
+              The games are third-party and unmoderated — Ink picks what to carry, not what they contain. The ads
+              shown inside a game belong to whoever made it; the space on this page is what keeps the shelf running.
+              Both are what make the whole thing free.
+            </p>
+          </div>
+
+          <dl className="mt-6 grid gap-x-10 gap-y-4 text-[13.5px] md:grid-cols-2">
+            <div>
+              <dt className="font-medium text-fg">Do I need an account?</dt>
+              <dd className="mt-0.5 leading-relaxed text-muted">
+                No. Games start immediately and your history on this page is not kept.
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium text-fg">Why won't a tile load?</dt>
+              <dd className="mt-0.5 leading-relaxed text-muted">
+                A game&apos;s own server can be down or blocked on your network. The rest of the shelf keeps working.
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium text-fg">Does any of this cost anything?</dt>
+              <dd className="mt-0.5 leading-relaxed text-muted">No. There is no purchase, no trial and no upsell.</dd>
+            </div>
+            <div>
+              <dt className="font-medium text-fg">Why do the addresses look like this?</dt>
+              <dd className="mt-0.5 leading-relaxed text-muted">
+                Game names stay out of the address bar and the page title, so a network that blocks games by name has
+                nothing to match on.
+              </dd>
+            </div>
+          </dl>
+        </section>
+
       </div>
     </main>
   )
