@@ -142,11 +142,12 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
   const { data } = useConversations()
   const turn = useTurn()
   const [query, setQuery] = useState('')
-  // Tools stay open; the chat history is the part that folds away. A versioned
-  // key makes the new default reach people who had folded Tools previously.
-  const [toolsOpen, setToolsOpen] = useState(() => localStorage.getItem('sidebar-tools:v2') !== 'closed')
+  // The rail shows one surface: Games. Everything else (Library and the whole
+  // tool shelf) lives behind this fold, so the sidebar stays quiet until asked.
+  // A versioned key makes the collapsed default reach people who last left it open.
+  const [toolsOpen, setToolsOpen] = useState(() => localStorage.getItem('sidebar-tools:v3') === 'open')
   useEffect(() => {
-    localStorage.setItem('sidebar-tools:v2', toolsOpen ? 'open' : 'closed')
+    localStorage.setItem('sidebar-tools:v3', toolsOpen ? 'open' : 'closed')
   }, [toolsOpen])
   const [chatsOpen, setChatsOpen] = useState(false)
   const [params] = useSearchParams()
@@ -192,15 +193,6 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
           New chat
         </NavLink>
         <NavLink
-          to="/library"
-          className={({ isActive }) =>
-            cx('relative mt-0.5 flex h-10 items-center gap-2.5 rounded-control px-3 text-[15px] font-medium transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
-          }
-        >
-          <LibraryIcon className="size-[17px]" />
-          Library
-        </NavLink>
-        <NavLink
           to="/games"
           className={({ isActive }) =>
             cx('relative mt-0.5 flex h-10 items-center gap-2.5 rounded-control px-3 text-[15px] font-medium transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
@@ -225,6 +217,15 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
 
         {toolsOpen && (
           <div id="sidebar-tools">
+        <NavLink
+          to="/library"
+          className={({ isActive }) =>
+            cx('relative flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
+          }
+        >
+          <LibraryIcon className="size-4" />
+          Library
+        </NavLink>
         <NavLink
           to="/buffy"
           className={({ isActive }) =>
