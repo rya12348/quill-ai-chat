@@ -1196,10 +1196,17 @@ app.notFound(async (c) => {
     const asset = await c.env.ASSETS.fetch(c.req.raw)
     const type = asset.headers.get('content-type') || ''
     if (!type.includes('text/html')) return asset
-    const body = await asset.text()
-    if (!body.includes('<title>Ink</title>')) {
-      return new Response(body, { status: asset.status, headers: asset.headers })
-    }
+    // Identify the shell by its entity tag instead of reading the body: HTML
+    // here arrives brotli-encoded, and rebuilding a Response from `text()`
+    // would send decompressed bytes under the original `content-encoding`
+    // header. A real game page has its own tag and is returned untouched.
+    const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url).toString())
+    const shellTag = shell.headers.get('etag')
+    const assetLength = asset.headers.get('content-length')
+    const isShell = shellTag
+      ? asset.headers.get('etag') === shellTag
+      : Boolean(assetLength) && assetLength === shell.headers.get('content-length')
+    if (!isShell) return asset
     return new Response('Game not found.', {
       status: 404,
       headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
