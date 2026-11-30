@@ -4,16 +4,18 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import {
   CATALOG,
-  GAME_CATEGORIES,
-  GAME_COLORS,
+  GAME_CATEGORY_ORDER,
+  gameCategoryColor,
   gameFrameUrl,
   gameFromCode,
   gamePath,
   gameThumbUrl,
   type CatalogGame,
-  type GameCategory,
 } from '../../shared/games'
 import { cx } from '../lib/cx'
+
+/** Tiles rendered at a time. 1,200 thumbnails at once would stall a Chromebook. */
+const PAGE = 72
 
 /**
  * One game, edge to edge.
@@ -94,7 +96,7 @@ function Tile({ game }: { game: CatalogGame }) {
       to={gamePath(game)}
       className="group relative overflow-hidden rounded-tile border border-line bg-surface shadow-card transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
     >
-      <span className="block aspect-[4/3] w-full" style={{ backgroundColor: GAME_COLORS[game.category] }}>
+      <span className="block aspect-[4/3] w-full" style={{ backgroundColor: gameCategoryColor(game.category) }}>
         <img
           src={gameThumbUrl(game.key)}
           alt=""
@@ -122,8 +124,9 @@ function Tile({ game }: { game: CatalogGame }) {
 export function Games() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const [category, setCategory] = useState<GameCategory | 'All'>('All')
+  const [category, setCategory] = useState<'All' | string>('All')
   const [query, setQuery] = useState('')
+  const [visible, setVisible] = useState(PAGE)
 
   const code = params.get('s')
   const playing = code ? gameFromCode(code) : undefined
@@ -134,6 +137,10 @@ export function Games() {
   }, [code, playing, navigate])
 
   useEffect(() => {
+    setVisible(PAGE)
+  }, [category, query])
+
+  useEffect(() => {
     if (playing) return
     const previous = document.title
     document.title = 'Games · Ink'
@@ -141,6 +148,14 @@ export function Games() {
       document.title = previous
     }
   }, [playing])
+
+  // Only categories the catalogue actually carries, in the shelf's own order.
+  const categories = useMemo(() => {
+    const present = new Set(CATALOG.map((game) => game.category))
+    const ordered = GAME_CATEGORY_ORDER.filter((name) => present.has(name))
+    const extra = [...present].filter((name) => !GAME_CATEGORY_ORDER.includes(name)).sort()
+    return [...ordered, ...extra]
+  }, [])
 
   const games = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -153,13 +168,17 @@ export function Games() {
 
   if (playing) return <GamePlayer game={playing} onExit={() => navigate('/games')} />
 
+  const shown = games.slice(0, visible)
+
   return (
     <main className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[1180px] px-4 pb-16 pt-6 md:px-8 md:pt-10">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-display text-[28px] font-semibold tracking-[-0.02em] text-fg md:text-[34px]">Games</h1>
-            <p className="mt-1 text-[13.5px] text-muted">{CATALOG.length} games, no install, no account.</p>
+            <p className="mt-1 text-[13.5px] text-muted">
+              {CATALOG.length.toLocaleString()} games, no install, no account.
+            </p>
           </div>
           <label className="relative block w-full sm:w-[240px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
@@ -174,7 +193,7 @@ export function Games() {
         </header>
 
         <div className="scrollbar-thin mt-5 flex gap-1.5 overflow-x-auto pb-1">
-          {(['All', ...GAME_CATEGORIES] as const).map((name) => (
+          {(['All', ...categories] as const).map((name) => (
             <button
               key={name}
               type="button"
@@ -191,13 +210,26 @@ export function Games() {
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {games.map((game) => (
+          {shown.map((game) => (
             <Tile key={game.key} game={game} />
           ))}
         </div>
 
-        {games.length === 0 && (
-          <p className="pt-16 text-center text-[13.5px] text-faint">No games match that.</p>
+        {games.length === 0 && <p className="pt-16 text-center text-[13.5px] text-faint">No games match that.</p>}
+
+        {games.length > shown.length && (
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVisible((current) => current + PAGE)}
+              className="h-10 rounded-control border border-line px-5 text-[13.5px] font-medium text-fg transition-colors hover:bg-surface"
+            >
+              Show more
+            </button>
+            <span className="text-[12.5px] text-faint">
+              {shown.length} of {games.length}
+            </span>
+          </div>
         )}
       </div>
     </main>
