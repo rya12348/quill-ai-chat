@@ -24,7 +24,8 @@
     "test": "tsx --test --experimental-test-module-mocks scripts/*.test.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run build",
-    "verify": "node scripts/verify-page.mjs"
+    "verify": "node scripts/verify-page.mjs",
+    "verify:smoke": "node scripts/verify-smoke.mjs"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",

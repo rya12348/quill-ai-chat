@@ -260,6 +260,34 @@ async function smoke(url) {
   console.log(`smoke: health, readiness, and guest chat passed at ${url}`)
 }
 
+// The HTTP smoke proves the API is alive; it cannot see a page that renders
+// blank because the bundle threw. A real browser is the only way to catch that,
+// and it costs a few seconds next to shipping a white screen. SKIP_EYES=1 is for
+// a machine with no Chrome.
+async function eyes(url) {
+  if (process.env.SKIP_EYES === '1') {
+    console.log('eyes: skipped (SKIP_EYES=1)')
+    return
+  }
+  // The GitHub runner has no Chrome at these paths, and a missing browser is not
+  // a broken deployment. Opt back in with EYES=1 on a machine that has one.
+  if (process.env.CI === 'true' && process.env.EYES !== '1') {
+    console.log('eyes: skipped on CI (no browser on the runner; set EYES=1 to require it)')
+    return
+  }
+  const result = spawnSync(
+    process.execPath,
+    [join(root, 'scripts', 'verify-page.mjs'), url, '--settle', '2500', '--out', join(root, '.verify', 'deploy')],
+    { cwd: root, encoding: 'utf8' },
+  )
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
+  if (result.error) throw new Error(`page verification could not start: ${result.error.message}`)
+  if (result.status !== 0) {
+    throw new Error(`the page did not render on ${url}:\n${output.slice(-2500)}`)
+  }
+  console.log('eyes: the page renders with no JS failures')
+}
+
 async function main() {
   const releaseLock = await acquireDeployLock()
   // Stamp the uploaded copy, not dist/ai_chat/index.js: the source build stays
@@ -289,6 +317,7 @@ async function main() {
     if (!smokeUrl) throw new Error('Could not determine the deployment URL for the smoke test.')
     console.log(`smoke target: ${smokeUrl}`)
     await smoke(smokeUrl)
+    await eyes(smokeUrl)
     // DEPLOYED.md is written by scripts/record-deploy.mjs — by CI after a
     // production deploy, and by hand after a local one — so this script leaves
     // the working tree clean apart from the build output.

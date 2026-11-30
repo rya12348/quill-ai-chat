@@ -55,6 +55,18 @@ It counts "Preview unavailable" / "Preview blocked" inside any frame as a
 failure, and separates the proxied site's own JS errors from Ink's. Use it
 before asking the user for a screenshot, and before claiming a page works.
 
+`npm run verify:smoke` opens the five surfaces that matter (home, library, math,
+butter, one proxied site) and reports each one; `--local` points it at the dev
+server and `--only butter,kiwi` narrows it. `npm run deploy:pages` runs the same
+check against the new build and fails the deploy if the page does not render. It
+skips itself on CI, where there is no browser (set `EYES=1` to require it), and
+`SKIP_EYES=1` bypasses it.
+
+A route argument must survive the shell: Git Bash rewrites `/butter` into a
+Windows path, so the verifier refuses that shape instead of quietly checking the
+home page. Prefix a hand-written route with `MSYS2_ARG_CONV_EXCL='*'`;
+`npm run verify:smoke` is immune because it spawns without a shell.
+
 ## Verify before shipping
 
 `npx tsc --noEmit` and `npm run build` must pass. Production is the Cloudflare

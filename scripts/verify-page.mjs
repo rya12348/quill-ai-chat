@@ -90,9 +90,20 @@ function parseArgs(argv) {
 }
 
 function resolveTarget(target, base) {
-  if (!target) return new URL("/", base).toString();
-  if (/^https?:\/\//i.test(target)) return target;
-  return new URL(target.startsWith("/") ? target : `/${target}`, base).toString();
+  const resolved = (() => {
+    if (!target) return new URL("/", base);
+    if (/^https?:\/\//i.test(target)) return new URL(target);
+    return new URL(target.startsWith("/") ? target : `/${target}`, base);
+  })();
+  // Git Bash turns a "/route" argument into C:/Users/... before node sees it, so
+  // the run would quietly verify the home page and report OK. Refuse instead.
+  if (/^\/[A-Za-z]:[\\/]/.test(resolved.pathname)) {
+    throw new Error(
+      `the shell rewrote the path argument into ${resolved.pathname}. Pass the route with conversion off:\n` +
+        `  MSYS2_ARG_CONV_EXCL='*' node scripts/verify-page.mjs ${target?.split('/').at(-1) ?? '/route'}`,
+    );
+  }
+  return resolved.toString();
 }
 
 function slugify(value) {
@@ -222,7 +233,10 @@ async function main() {
   page.on("pageerror", (error) => {
     const stack = String(error?.stack ?? "").split("\n").slice(0, 8).join("\n");
     const message = String(error?.message ?? error).slice(0, 800);
-    pageErrors.push({ message, stack, proxied: fromProxiedSite(stack, message) });
+    // Cross-origin failures arrive with no stack and no URL; they belong to the
+    // site's own resources, and the HTTP list already covers the actionable part.
+    const muted = /^(failed to fetch|script error\.?|networkerror|load failed|aborterror)$/i.test(message.trim());
+    pageErrors.push({ message, stack, proxied: fromProxiedSite(stack, message) || muted });
   });
   page.on("requestfailed", (request) => {
     failedRequests.push({
@@ -259,8 +273,17 @@ async function main() {
 
   if (opts.settle > 0) await page.waitForTimeout(opts.settle);
 
+  // A page like /butter carries ~200 ad/tracking iframes; reading every one
+  // costs 15 seconds and can hold the context open past its close timeout.
+  const allFrames = page.frames();
+  const FRAME_READ_LIMIT = 20;
   const frameReports = [];
-  for (const frame of page.frames()) {
+  let unreadFrames = 0;
+  for (const frame of allFrames) {
+    if (frameReports.length >= FRAME_READ_LIMIT) {
+      unreadFrames += 1;
+      continue;
+    }
     const report = { url: frame.url(), title: "", text: "", readable: false };
     try {
       report.title = await frame.title();
@@ -301,8 +324,8 @@ async function main() {
   }
   for (const response of badResponses) {
     if (response.noise) continue;
-    if (response.document) hard.push(`frame document HTTP ${response.status()}: ${response.request}`);
-    else if (opts.strict) hard.push(`HTTP ${response.status()}: ${response.request}`);
+    if (response.document) hard.push(`frame document HTTP ${response.status}: ${response.request}`);
+    else if (opts.strict) hard.push(`HTTP ${response.status}: ${response.request}`);
   }
   if (opts.strict) {
     for (const failed of failedRequests) if (!failed.noise) hard.push(`failed request: ${failed.request}`);
@@ -320,6 +343,7 @@ async function main() {
     hard,
     screenshot,
     durationMs: Date.now() - started,
+    unreadFrames,
     frames: frameReports.map((frame) => ({
       url: frame.url,
       title: frame.title,
@@ -333,8 +357,16 @@ async function main() {
     failedRequests,
   };
 
-  await context.close();
-  await browser.close();
+  try {
+    await context.close();
+  } catch {
+    /* a still-loading ad iframe can hold the context open */
+  }
+  try {
+    await browser.close();
+  } catch {
+    /* the process is exiting anyway */
+  }
 
   if (opts.json) {
     process.stdout.write(`${JSON.stringify(record, null, 2)}\n`);
@@ -347,13 +379,15 @@ async function main() {
     lines.push(`  guest      ${guest}`);
     lines.push(`  time       ${record.durationMs} ms`);
     lines.push(`  frames     ${frameReports.length}`);
-    for (const frame of frameReports) {
+    for (const frame of frameReports.slice(0, 12)) {
       const label = frame.readable ? `${frame.url}` : `${frame.url}  (cross-origin, unreadable)`;
       lines.push(`    · ${label}`);
       if (frame.title) lines.push(`      title: ${frame.title}`);
       const text = frame.text.replace(/\s+/g, " ").trim();
       if (text) lines.push(`      text:  ${text.slice(0, 220)}`);
     }
+    if (frameReports.length > 12) lines.push(`    … ${frameReports.length - 12} more frame(s)`);
+    if (unreadFrames) lines.push(`    +${unreadFrames} frame(s) not read (ad/tracking iframes)`);
     lines.push(`  console    ${consoleErrors.length} error(s), ${consoleWarnings.length} warning(s)`);
     for (const entry of consoleErrors.filter((entry) => !isNoise(entry.location)).slice(0, 8)) {
       lines.push(`    ! ${entry.text}${entry.location ? `  (${entry.location})` : ""}`);

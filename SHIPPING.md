@@ -28,6 +28,11 @@ a plan round, an unrequested delete, Unity assets). They are real work, not a
 formality to bypass: do not delete them, skip them, or loosen the assertions to
 get a green run.
 
+A deploy also opens the deployed page in Chrome (`scripts/verify-page.mjs`) after
+the HTTP smoke, and fails if the page renders an error page, throws, or answers a
+frame with 4xx. It is skipped on CI, where the runner has no browser; set
+`EYES=1` to require it there, or `SKIP_EYES=1` to skip it by hand.
+
 Build notes:
 
 - The build is memory-hungry (a ~11 MB generated card bank). It runs Vite with
