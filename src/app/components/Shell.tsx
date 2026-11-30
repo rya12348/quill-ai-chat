@@ -218,6 +218,15 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
         {toolsOpen && (
           <div id="sidebar-tools">
         <NavLink
+          to={`/proxy?s=${KIWI_HANDLE}`}
+          className={({ isActive }) =>
+            cx('relative flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
+          }
+        >
+          <Gamepad2 className="size-4" />
+          kiwi
+        </NavLink>
+        <NavLink
           to="/library"
           className={({ isActive }) =>
             cx('relative flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
@@ -291,17 +300,6 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
           <Fish className="size-4" />
           Butter Party
         </NavLink>
-        {/* The game is Butter: `/butter` serves their own build, so there is no
-            second game in the rail. The link below is the source browser. */}
-        <NavLink
-          to="/krillion-source"
-          className={({ isActive }) =>
-            cx('relative mt-0.5 flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
-          }
-        >
-          <Code2 className="size-4" />
-          Krillion source code
-        </NavLink>
         <NavLink
           to="/math"
           className={({ isActive }) =>
@@ -310,15 +308,6 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
         >
           <Globe2 className="size-4" />
             Browser
-        </NavLink>
-        <NavLink
-          to={`/proxy?s=${KIWI_HANDLE}`}
-          className={({ isActive }) =>
-            cx('relative mt-0.5 flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
-          }
-        >
-          <Gamepad2 className="size-4" />
-          kiwi
         </NavLink>
           </div>
         )}
