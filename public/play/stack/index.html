@@ -160,6 +160,10 @@
 
         function drop() {
           if (!running || over || !current) return
+          // A block that has not entered the playfield yet cannot be dropped:
+          // it has no overlap with the stack, so an early tap would read as a
+          // miss and end the run before the player saw the game.
+          if (current.x + current.w <= 0 || current.x >= W) return
           hintEl.style.opacity = '0'
           const last = stack[stack.length - 1]
           const left = Math.max(current.x, last.x)
