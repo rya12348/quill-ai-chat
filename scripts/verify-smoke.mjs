@@ -22,7 +22,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const verifier = join(root, 'scripts', 'verify-page.mjs');
 const argv = process.argv.slice(2);
 const local = argv.includes('--local') || process.env.VERIFY_LOCAL === '1';
-const base = process.env.VERIFY_BASE?.trim() || (local ? 'http://127.0.0.1:5173' : 'https://www.inkbrowser.dpdns.org');
+const base = process.env.VERIFY_BASE?.trim() || (local ? 'http://127.0.0.1:5180' : 'https://www.inkbrowser.dpdns.org');
 
 const SURFACES = [
   { name: 'home', path: '/', settle: 3000, why: 'the app boots' },

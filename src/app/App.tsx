@@ -24,6 +24,7 @@ import { BrowserView } from './pages/BrowserView'
 import { Buffy } from './pages/Buffy'
 import { BuffyCode } from './pages/BuffyCode'
 import { Chat } from './pages/Chat'
+import { Games } from './pages/Games'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
 import { Library } from './pages/Library'
@@ -131,6 +132,9 @@ function Gate() {
           <Route path="buffy/code" element={<BuffyCode />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="library" element={<Library />} />
+          {/* The games shelf: catalogue games embedded from their own origin,
+              never through the proxy. */}
+          <Route path="games" element={<Games />} />
           <Route path="humanizer" element={<Humanizer />} />
           <Route
             path="tools/pdf"

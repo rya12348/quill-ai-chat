@@ -16,7 +16,7 @@
  *
  * Flags:
  *   --base <url>    origin to resolve a path against (default production)
- *   --local         shorthand for --base http://127.0.0.1:5173
+ *   --local         shorthand for --base http://127.0.0.1:5180
  *   --out <dir>     screenshot directory (default .verify)
  *   --settle <ms>   wait after load for late failures (default 2500)
  *   --full          full-page screenshot
@@ -35,7 +35,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROD_BASE = "https://www.inkbrowser.dpdns.org";
-const LOCAL_BASE = "http://127.0.0.1:5173";
+const LOCAL_BASE = "http://127.0.0.1:5180";
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
