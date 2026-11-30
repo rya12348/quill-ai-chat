@@ -39,6 +39,22 @@ The commands, their order, and the traps live in `SHIPPING.md`. Read it before a
 deploy: `www.inkbrowser.dpdns.org` is the `ink-harbor-2f9` project, not `ink-jo3`,
 and `/api/version` is the only trustworthy answer to "what is live".
 
+## Look at the page before you report on it
+
+`scripts/verify-page.mjs` opens a route in the real Chrome, records console
+errors, JS exceptions, failed requests and every frame's text, saves a
+screenshot under `.verify/`, and exits non-zero on a broken page.
+
+```sh
+npm run verify                                   # production home
+node scripts/verify-page.mjs "/proxy?s=<handle>"  # one shortcut, signs in as guest
+node scripts/verify-page.mjs "/" --local          # the dev server
+```
+
+It counts "Preview unavailable" / "Preview blocked" inside any frame as a
+failure, and separates the proxied site's own JS errors from Ink's. Use it
+before asking the user for a screenshot, and before claiming a page works.
+
 ## Verify before shipping
 
 `npx tsc --noEmit` and `npm run build` must pass. Production is the Cloudflare

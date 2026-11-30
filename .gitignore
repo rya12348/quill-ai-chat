@@ -37,6 +37,9 @@ screenshots/
 /*.png
 /*.jpg
 
+# agent verification screenshots (scripts/verify-page.mjs)
+.verify/
+
 # benchmark and probe output
 bench/
 tmp-bench/

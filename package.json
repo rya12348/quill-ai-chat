@@ -22,7 +22,9 @@
     "bench:repo": "tsx scripts/buffy-repo-benchmark.ts",
     "bench:repo:best-of-three": "tsx scripts/buffy-repo-best-of-three-benchmark.ts",
     "test": "tsx --test --experimental-test-module-mocks scripts/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run build",
+    "verify": "node scripts/verify-page.mjs"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",
@@ -63,6 +65,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.1.0",
+    "playwright-core": "^1.65.1",
     "tailwindcss": "^4.3.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.0",
