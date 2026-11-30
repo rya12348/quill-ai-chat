@@ -62,6 +62,10 @@ check against the new build and fails the deploy if the page does not render. It
 skips itself on CI, where there is no browser (set `EYES=1` to require it), and
 `SKIP_EYES=1` bypasses it.
 
+`npm run doctor` reports what this machine can do — browser, Playwright, CLI
+tools, gh sign-in, worktree state, and whether production is running HEAD —
+before you spend calls discovering it.
+
 A route argument must survive the shell: Git Bash rewrites `/butter` into a
 Windows path, so the verifier refuses that shape instead of quietly checking the
 home page. Prefix a hand-written route with `MSYS2_ARG_CONV_EXCL='*'`;
