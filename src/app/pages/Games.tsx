@@ -211,7 +211,7 @@ export function Games() {
           ))}
         </div>
 
-        <AdSlot slot={PLACEMENTS.shelfTop} height={90} />
+        <AdSlot slot={PLACEMENTS.shelfTop} height={90} house="library" />
 
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((game) => (
@@ -236,7 +236,7 @@ export function Games() {
           </div>
         )}
 
-        <AdSlot slot={PLACEMENTS.shelfBottom} height={250} />
+        <AdSlot slot={PLACEMENTS.shelfBottom} height={250} house="butter" />
 
         <section className="mt-12 border-t border-line pt-8">
           <h2 className="font-display text-[19px] font-semibold tracking-[-0.01em] text-fg">About this shelf</h2>

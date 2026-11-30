@@ -1,27 +1,28 @@
+import { ChevronRight } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { Link } from 'react-router'
+
+import { cx } from '../lib/cx'
 
 /**
  * A display slot on the shelf.
  *
- * The in-game ads belong to the catalogue and only fire once someone opens a
- * game. This is the other half: space Ink sells itself, on the grid where most
- * visitors actually stop.
+ * Two things can fill it, in this order:
  *
- * Nothing renders until it is switched on. Set `VITE_AD_CLIENT` in `.env` to the
- * publisher id the network gives you (`ca-pub-…` for AdSense) and the placement
- * ids in `PLACEMENTS` below, and every slot on the shelf starts serving. Until
- * then the shelf shows no empty boxes — a half-filled ad frame is worse than
- * none.
+ * 1. **A paid network**, once `VITE_AD_CLIENT` and a placement id exist. Set them
+ *    and every slot serves a real ad.
+ * 2. **A house creative** below, which is what renders until then. Not revenue —
+ *    it is Ink advertising its own pages, which fills the space honestly instead
+ *    of leaving a hole, and proves the slot works end to end.
  *
- * The worker's CSP already allows `https:` scripts, frames and images, so no
- * header change is needed for any of the big networks.
+ * GameMonetize cannot fill this: they pay for games embedded inside their own
+ * iframe, and they have no display-banner product for a host page. A display
+ * network is a separate account (AdSense, Adsterra, A-ADS), so this component is
+ * built to take any of them through one publisher id.
  */
 const CLIENT = String((import.meta.env as Record<string, string | undefined>).VITE_AD_CLIENT ?? '').trim()
 
-/**
- * One id per placement, from the network's dashboard. Empty means "not yet", and
- * that slot stays hidden without leaving a hole in the layout.
- */
+/** One id per placement, from the network's dashboard. */
 export const PLACEMENTS = {
   shelfTop: '',
   shelfBottom: '',
@@ -64,13 +65,98 @@ function loadClient(): Promise<void> {
   return clientPromise
 }
 
+type HouseCreative = {
+  eyebrow: string
+  title: string
+  body: string
+  cta: string
+  to: string
+  tint: string
+}
+
+/**
+ * Ink's own pages, advertised on Ink's own shelf. These are the two places a
+ * visitor to the game shelf is most likely to want next.
+ */
+const HOUSE: Record<'library' | 'butter', HouseCreative> = {
+  library: {
+    eyebrow: 'Ink',
+    title: 'Every chat, kept',
+    body: 'Pick any conversation back up exactly where you left it.',
+    cta: 'Open Library',
+    to: '/library',
+    tint: '#6366F1',
+  },
+  butter: {
+    eyebrow: 'Butter',
+    title: 'Watch it together',
+    body: 'Start a party, open a video, and everyone stays on the same second.',
+    cta: 'Start a party',
+    to: '/butter',
+    tint: '#F59E0B',
+  },
+}
+
+/** A house creative, laid out for the height it is given. */
+function HouseAd({ creative, height }: { creative: HouseCreative; height: number }) {
+  const wide = height <= 120
+
+  return (
+    <aside
+      className={cx(
+        'relative mt-5 overflow-hidden rounded-tile border border-line bg-surface',
+        wide ? 'flex items-center gap-4 px-4' : 'flex flex-col justify-center px-6 py-6',
+      )}
+      style={{ height }}
+      aria-label={`Advertisement: ${creative.title}`}
+    >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.16]"
+        style={{ background: `radial-gradient(120% 140% at 100% 0%, ${creative.tint} 0%, transparent 62%)` }}
+      />
+
+      <div className={cx('relative min-w-0', wide ? 'flex flex-1 items-center gap-3' : '')}>
+        <span
+          className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.16em]"
+          style={{ color: creative.tint }}
+        >
+          {creative.eyebrow}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-[14.5px] font-semibold leading-tight text-fg">{creative.title}</p>
+          <p className={cx('mt-0.5 truncate text-[12.5px] leading-snug text-muted', wide && 'hidden sm:block')}>
+            {creative.body}
+          </p>
+        </div>
+      </div>
+
+      <Link
+        to={creative.to}
+        className={cx(
+          'relative inline-flex shrink-0 items-center gap-1 rounded-control px-3.5 text-[12.5px] font-medium text-white transition-opacity hover:opacity-90',
+          wide ? 'h-8' : 'mt-4 h-9 self-start',
+        )}
+        style={{ backgroundColor: creative.tint }}
+      >
+        {creative.cta}
+        <ChevronRight className="size-3.5" />
+      </Link>
+
+      <span className="absolute right-2 top-1.5 text-[9px] font-medium uppercase tracking-[0.12em] text-faint">Ad</span>
+    </aside>
+  )
+}
+
 type AdSlotProps = {
   slot: string
   /** Reserved height in pixels, so the grid never jumps when an ad lands. */
   height?: number
+  /** Which house creative fills the slot before a network id exists. */
+  house?: keyof typeof HOUSE
 }
 
-export function AdSlot({ slot, height = 90 }: AdSlotProps) {
+export function AdSlot({ slot, height = 90, house = 'library' }: AdSlotProps) {
   const filled = useRef(false)
 
   useEffect(() => {
@@ -91,20 +177,7 @@ export function AdSlot({ slot, height = 90 }: AdSlotProps) {
     }
   }, [slot])
 
-  if (!CLIENT || !slot) {
-    // In development the box is visible so the placement can be judged; a built
-    // site with no client configured shows nothing at all.
-    if (!import.meta.env.DEV) return null
-    return (
-      <div
-        className="mt-5 grid place-items-center rounded-tile border border-dashed border-line text-[11px] font-medium uppercase tracking-[0.14em] text-faint"
-        style={{ height }}
-        aria-hidden
-      >
-        Ad space · {height}px
-      </div>
-    )
-  }
+  if (!CLIENT || !slot) return <HouseAd creative={HOUSE[house]} height={height} />
 
   return (
     <div className="mt-5 overflow-hidden" style={{ minHeight: height }}>
