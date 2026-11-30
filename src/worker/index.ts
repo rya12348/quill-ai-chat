@@ -1187,6 +1187,24 @@ app.onError((error, c) => {
 })
 app.notFound(async (c) => {
   if (c.req.path.startsWith('/api/')) return c.json({ error: 'Not found.' }, 404)
+  // A self-hosted game lives at `/play/<slug>/`. The static host answers every
+  // unknown path with the app shell, so a missing game would come back 200 and
+  // look like a working URL: a mistyped slug, or a licence bundle that never
+  // shipped, would pass any status-code check. Under `/play` the shell means the
+  // game is not there, and that is a 404.
+  if (c.req.path === '/play' || c.req.path.startsWith('/play/')) {
+    const asset = await c.env.ASSETS.fetch(c.req.raw)
+    const type = asset.headers.get('content-type') || ''
+    if (!type.includes('text/html')) return asset
+    const body = await asset.text()
+    if (!body.includes('<title>Ink</title>')) {
+      return new Response(body, { status: asset.status, headers: asset.headers })
+    }
+    return new Response('Game not found.', {
+      status: 404,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    })
+  }
   const response = await c.env.ASSETS.fetch(c.req.raw)
   const type = response.headers.get('content-type') || ''
   if (!type.includes('text/html')) return response
