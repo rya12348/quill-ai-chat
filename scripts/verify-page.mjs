@@ -98,10 +98,12 @@ function resolveTarget(target, base) {
   // Git Bash turns a "/route" argument into C:/Users/... before node sees it, so
   // the run would quietly verify the home page and report OK. Refuse instead.
   if (/^\/[A-Za-z]:[\\/]/.test(resolved.pathname)) {
-    throw new Error(
+    const error = new Error(
       `the shell rewrote the path argument into ${resolved.pathname}. Pass the route with conversion off:\n` +
         `  MSYS2_ARG_CONV_EXCL='*' node scripts/verify-page.mjs ${target?.split('/').at(-1) ?? '/route'}`,
     );
+    error.expected = true;
+    throw error;
   }
   return resolved.toString();
 }
@@ -425,6 +427,10 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(`verify-page: ${error?.stack ?? error}`);
+  if (error?.expected) {
+    console.error(`verify-page: ${error.message}`);
+  } else {
+    console.error(`verify-page: ${error?.stack ?? error}`);
+  }
   process.exit(2);
 });
