@@ -28,6 +28,17 @@ export const PLACEMENTS = {
   shelfBottom: '',
 } as const
 
+/**
+ * Adsterra display banners. The account is approved and both units are attached
+ * to the domain, so these take priority over AdSense whenever a slot has a key.
+ */
+type AdsterraUnit = { key: string; width: number; height: number }
+
+export const ADSTERRA: Partial<Record<'shelfTop' | 'shelfBottom', AdsterraUnit>> = {
+  shelfTop: { key: 'c02ce8f0726cc57d1ec71584b96d1318', width: 728, height: 90 },
+  shelfBottom: { key: '3c0c10012464ba94559e8fc67b58ca84', width: 300, height: 250 },
+}
+
 declare global {
   interface Window {
     adsbygoogle?: unknown[]
@@ -97,6 +108,39 @@ const HOUSE: Record<'library' | 'butter', HouseCreative> = {
   },
 }
 
+/**
+ * Adsterra's snippet calls `document.write`, which cannot run in a page that has
+ * already parsed — so it renders in its own frame. That also holds the reserved
+ * height, keeping the grid still when the ad lands.
+ */
+function adsterraDocument({ key, width, height }: AdsterraUnit): string {
+  return [
+    '<!doctype html><html><head><meta charset="utf-8">',
+    '<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>',
+    '</head><body>',
+    `<script type="text/javascript">atOptions={'key':'${key}','format':'iframe','height':${height},'width':${width},'params':{}};</script>`,
+    `<script type="text/javascript" src="https://bauval.org/22/${key}"></script>`,
+    '</body></html>',
+  ].join('')
+}
+
+function AdsterraAd({ unit }: { unit: AdsterraUnit }) {
+  return (
+    <div
+      className="mt-5 flex justify-center overflow-hidden rounded-tile border border-line bg-surface"
+      style={{ minHeight: unit.height }}
+    >
+      <iframe
+        title="Advertisement"
+        width={unit.width}
+        height={unit.height}
+        style={{ border: 0, display: 'block', maxWidth: '100%' }}
+        srcDoc={adsterraDocument(unit)}
+      />
+    </div>
+  )
+}
+
 /** A house creative, laid out for the height it is given. */
 function HouseAd({ creative, height }: { creative: HouseCreative; height: number }) {
   const wide = height <= 120
@@ -150,17 +194,20 @@ function HouseAd({ creative, height }: { creative: HouseCreative; height: number
 
 type AdSlotProps = {
   slot: string
+  /** Which Adsterra placement this slot is, when it has one. */
+  unit?: keyof typeof ADSTERRA
   /** Reserved height in pixels, so the grid never jumps when an ad lands. */
   height?: number
   /** Which house creative fills the slot before a network id exists. */
   house?: keyof typeof HOUSE
 }
 
-export function AdSlot({ slot, height = 90, house = 'library' }: AdSlotProps) {
+export function AdSlot({ slot, unit, height = 90, house = 'library' }: AdSlotProps) {
   const filled = useRef(false)
+  const network = unit ? ADSTERRA[unit] : undefined
 
   useEffect(() => {
-    if (!CLIENT || !slot || filled.current) return
+    if (network || !CLIENT || !slot || filled.current) return
     let cancelled = false
     void loadClient().then(() => {
       if (cancelled || filled.current) return
@@ -175,7 +222,9 @@ export function AdSlot({ slot, height = 90, house = 'library' }: AdSlotProps) {
     return () => {
       cancelled = true
     }
-  }, [slot])
+  }, [network, slot])
+
+  if (network) return <AdsterraAd unit={network} />
 
   if (!CLIENT || !slot) return <HouseAd creative={HOUSE[house]} height={height} />
 

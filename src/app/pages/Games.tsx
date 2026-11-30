@@ -234,7 +234,7 @@ export function Games() {
           ))}
         </div>
 
-        <AdSlot slot={PLACEMENTS.shelfTop} height={90} house="library" />
+        <AdSlot slot={PLACEMENTS.shelfTop} unit="shelfTop" height={90} house="library" />
 
         <div
           className="mt-2 grid grid-flow-row-dense grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4 md:gap-1.5 lg:grid-cols-5 xl:grid-cols-6"
@@ -262,7 +262,7 @@ export function Games() {
           </div>
         )}
 
-        <AdSlot slot={PLACEMENTS.shelfBottom} height={250} house="butter" />
+        <AdSlot slot={PLACEMENTS.shelfBottom} unit="shelfBottom" height={250} house="butter" />
 
         <section className="mt-10 border-t border-line px-1 pt-8">
           <h2 className="font-display text-[19px] font-semibold tracking-[-0.01em] text-fg">About this shelf</h2>
