@@ -16,7 +16,10 @@ import { AdSlot, PLACEMENTS } from '../components/AdSlot'
 import { cx } from '../lib/cx'
 
 /** Tiles rendered at a time. 1,200 thumbnails at once would stall a Chromebook. */
-const PAGE = 72
+const PAGE = 96
+
+/** Every twelfth tile runs double size, so the grid reads as a mosaic. */
+const isHero = (index: number) => index % 12 === 0
 
 /**
  * One game, edge to edge.
@@ -91,13 +94,22 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
   )
 }
 
-function Tile({ game }: { game: CatalogGame }) {
+/**
+ * One tile of the mosaic.
+ *
+ * A hero tile is twice as wide and twice as tall, keeps its title large, and
+ * shows the category; the small tiles stay art-first with a single tight line.
+ */
+function Tile({ game, hero }: { game: CatalogGame; hero: boolean }) {
   return (
     <Link
       to={gamePath(game)}
-      className="group relative overflow-hidden rounded-tile border border-line bg-surface shadow-card transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      className={cx(
+        'group relative block overflow-hidden rounded-lg bg-surface transition-transform duration-150 hover:z-10 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
+        hero ? 'col-span-2 row-span-2' : 'col-span-1 row-span-1',
+      )}
     >
-      <span className="block aspect-[4/3] w-full" style={{ backgroundColor: gameCategoryColor(game.category) }}>
+      <span className="absolute inset-0 block" style={{ backgroundColor: gameCategoryColor(game.category) }}>
         <img
           src={gameThumbUrl(game.key)}
           alt=""
@@ -107,16 +119,32 @@ function Tile({ game }: { game: CatalogGame }) {
           className="size-full object-cover opacity-95 transition-opacity group-hover:opacity-100"
         />
       </span>
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-2.5 pt-8">
-        <span className="block truncate text-[13px] font-semibold leading-tight text-white">{game.title}</span>
-        <span className="mt-0.5 block text-[11px] font-medium uppercase tracking-[0.1em] text-white/60">{game.category}</span>
+      <span
+        className={cx(
+          'pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent',
+          hero ? 'p-3 pt-14 sm:p-4 sm:pt-20' : 'p-2 pt-6',
+        )}
+      >
+        <span
+          className={cx(
+            'block truncate font-semibold leading-tight text-white',
+            hero ? 'text-[15px] sm:text-[19px]' : 'text-[11.5px]',
+          )}
+        >
+          {game.title}
+        </span>
+        {hero && (
+          <span className="mt-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-white/65">
+            {game.category}
+          </span>
+        )}
       </span>
     </Link>
   )
 }
 
 /**
- * The shelf: one page of games, all of them embedded from the catalogue.
+ * The shelf: a dense mosaic of games, all embedded from the catalogue.
  *
  * Nothing here goes through the proxy. The proxy exists for sites that fight
  * embedding; a catalogue game is built to be embedded, and proxying it would
@@ -173,28 +201,23 @@ export function Games() {
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1180px] px-4 pb-16 pt-6 md:px-8 md:pt-10">
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="font-display text-[28px] font-semibold tracking-[-0.02em] text-fg md:text-[34px]">Games</h1>
-            <p className="mt-2 max-w-[62ch] text-[13.5px] leading-relaxed text-muted">
-              {CATALOG.length.toLocaleString()} browser games you can open in a click — no install, no account, no
-              download. Pick a tile, the game starts, press Escape and you are back here.
-            </p>
-          </div>
-          <label className="relative block w-full sm:w-[240px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+      <div className="mx-auto w-full max-w-[1680px] px-2 pb-16 pt-4 md:px-4 md:pt-6">
+        <div className="flex flex-wrap items-center gap-2 px-1">
+          <h1 className="font-display text-[20px] font-semibold tracking-[-0.02em] text-fg md:text-[24px]">Games</h1>
+          <span className="text-[12.5px] text-faint">{CATALOG.length.toLocaleString()}</span>
+          <label className="relative ml-auto block w-full sm:w-[220px]">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search games"
               aria-label="Search games"
-              className="block h-9 w-full rounded-control border border-line bg-surface pl-9 pr-3 text-[14px] text-fg placeholder:text-faint transition-[border-color,box-shadow] focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
+              className="block h-8 w-full rounded-control border border-line bg-surface pl-8 pr-3 text-[13px] text-fg placeholder:text-faint transition-[border-color,box-shadow] focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/15"
             />
           </label>
-        </header>
+        </div>
 
-        <div className="scrollbar-thin mt-5 flex gap-1.5 overflow-x-auto pb-1">
+        <div className="scrollbar-thin mt-2 flex gap-1 overflow-x-auto px-1 pb-1">
           {(['All', ...categories] as const).map((name) => (
             <button
               key={name}
@@ -202,7 +225,7 @@ export function Games() {
               onClick={() => setCategory(name)}
               aria-pressed={category === name}
               className={cx(
-                'h-8 shrink-0 rounded-control px-3 text-[13px] font-medium transition-colors',
+                'h-7 shrink-0 rounded-control px-2.5 text-[12px] font-medium transition-colors',
                 category === name ? 'bg-fg text-bg' : 'border border-line text-muted hover:bg-surface hover:text-fg',
               )}
             >
@@ -213,9 +236,12 @@ export function Games() {
 
         <AdSlot slot={PLACEMENTS.shelfTop} height={90} house="library" />
 
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {shown.map((game) => (
-            <Tile key={game.key} game={game} />
+        <div
+          className="mt-2 grid grid-flow-row-dense grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4 md:gap-1.5 lg:grid-cols-5 xl:grid-cols-6"
+          style={{ gridAutoRows: 'clamp(84px, 11vw, 132px)' }}
+        >
+          {shown.map((game, index) => (
+            <Tile key={game.key} game={game} hero={isHero(index)} />
           ))}
         </div>
 
@@ -238,7 +264,7 @@ export function Games() {
 
         <AdSlot slot={PLACEMENTS.shelfBottom} height={250} house="butter" />
 
-        <section className="mt-12 border-t border-line pt-8">
+        <section className="mt-10 border-t border-line px-1 pt-8">
           <h2 className="font-display text-[19px] font-semibold tracking-[-0.01em] text-fg">About this shelf</h2>
           <div className="mt-3 grid gap-x-10 gap-y-4 text-[13.5px] leading-relaxed text-muted md:grid-cols-2">
             <p>
@@ -280,7 +306,6 @@ export function Games() {
             </div>
           </dl>
         </section>
-
       </div>
     </main>
   )
