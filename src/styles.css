@@ -1374,13 +1374,13 @@ body {
   animation: ink-twinkle 6s ease-in-out infinite alternate;
   transform-box: fill-box;
   transform-origin: center;
-  transition: transform 220ms ease-out, opacity 220ms ease-out;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Pointed at, a star answers: it swells and steadies. */
 .ink-scene__star:hover {
   opacity: 1;
-  transform: scale(2.4);
+  transform: scale(2);
 }
 
 /* The shape only shows itself to someone looking for it. */
@@ -1416,19 +1416,14 @@ body {
   transform: scale(1.08);
 }
 
-/* The sky leans against the cursor; the ridges lean the other way. */
+/* The sky leans against the cursor; the ridges lean the other way. The easing
+   lives in the script — a CSS transition on top of a per-frame write would fight
+   the damping and read as rubber rather than weight. */
 .ink-scene__stars,
 .ink-scene__depth {
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
-}
-
-.ink-scene__stars {
-  transform: translate3d(calc(var(--ink-px, 0) * 16px), calc(var(--ink-py, 0) * 10px), 0);
-}
-
-.ink-scene__depth {
-  transform: translate3d(calc(var(--ink-px, 0) * -22px), calc(var(--ink-py, 0) * -8px), 0);
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
 /* A click's meteor, and the flash where it was sent from. */
@@ -1447,7 +1442,8 @@ body {
   background: linear-gradient(90deg, rgba(255, 236, 210, 0) 0%, rgba(255, 232, 200, 0.35) 55%, #fff6e4 100%);
   filter: drop-shadow(0 0 6px rgba(255, 205, 150, 0.6));
   transform-origin: left center;
-  animation: ink-meteor 1250ms cubic-bezier(0.25, 0.7, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  animation: ink-meteor 1500ms cubic-bezier(0.16, 0.84, 0.24, 1) forwards;
 }
 
 .ink-scene__spark {
@@ -1458,20 +1454,23 @@ body {
   margin: -6px 0 0 -6px;
   border-radius: 999px;
   background: radial-gradient(circle, rgba(255, 246, 228, 0.9) 0%, rgba(255, 203, 148, 0.35) 45%, rgba(255, 203, 148, 0) 72%);
-  animation: ink-spark 900ms ease-out forwards;
+  animation: ink-spark 1100ms cubic-bezier(0.16, 0.84, 0.24, 1) forwards;
 }
 
 @keyframes ink-meteor {
   from {
     opacity: 0;
-    transform: rotate(var(--ink-angle, -20deg)) translateX(0) scaleX(0.4);
+    transform: rotate(var(--ink-angle, -20deg)) translateX(0) scaleX(0.35);
   }
-  18% {
+  12% {
     opacity: 1;
+  }
+  72% {
+    opacity: 0.85;
   }
   to {
     opacity: 0;
-    transform: rotate(var(--ink-angle, -20deg)) translateX(calc(var(--ink-length, 170px) * 1.9)) scaleX(1);
+    transform: rotate(var(--ink-angle, -20deg)) translateX(calc(var(--ink-length, 170px) * 2)) scaleX(1);
   }
 }
 

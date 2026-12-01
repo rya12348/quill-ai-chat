@@ -59,37 +59,80 @@ type Meteor = { id: number; x: number; y: number; angle: number; length: number;
 
 export function InkScene() {
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const starsRef = useRef<SVGGElement | null>(null)
+  const depthRef = useRef<SVGGElement | null>(null)
   const sequence = useRef(0)
   const [meteors, setMeteors] = useState<Meteor[]>([])
 
-  // Parallax: the ridges lean against the cursor, the stars lean with it, so the
-  // sky reads as depth rather than a picture. One rAF per frame at most.
+  // Parallax, damped: the ridges lean against the cursor and the stars lean with
+  // it, easing towards the pointer instead of snapping to it.
+  //
+  // Two details keep this smooth rather than merely animated. The transforms are
+  // written straight onto the two groups — not through a custom property on the
+  // container, which would have re-resolved the style of all 112 stars on every
+  // frame. And the loop eases and then stops on its own, so a still sky costs
+  // nothing after the pointer settles.
   useEffect(() => {
     const root = rootRef.current
-    if (!root) return
+    const stars = starsRef.current
+    const depth = depthRef.current
+    if (!root || !stars || !depth) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    let box: DOMRect | null = null
+    let targetX = 0
+    let targetY = 0
+    let x = 0
+    let y = 0
     let frame = 0
+    const measure = () => {
+      box = root.getBoundingClientRect()
+    }
+    const tick = () => {
+      frame = 0
+      // Exponential ease: fast first, then a soft landing, never overshooting.
+      x += (targetX - x) * 0.14
+      y += (targetY - y) * 0.14
+      const settled = Math.abs(targetX - x) < 0.0004 && Math.abs(targetY - y) < 0.0004
+      if (settled) {
+        x = targetX
+        y = targetY
+      }
+      stars.style.transform = `translate3d(${(x * 16).toFixed(2)}px, ${(y * 10).toFixed(2)}px, 0)`
+      depth.style.transform = `translate3d(${(x * -22).toFixed(2)}px, ${(y * -8).toFixed(2)}px, 0)`
+      if (!settled) frame = requestAnimationFrame(tick)
+    }
+    const start = () => {
+      if (!frame) frame = requestAnimationFrame(tick)
+    }
     const move = (event: PointerEvent) => {
-      if (frame) return
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        const box = root.getBoundingClientRect()
-        root.style.setProperty('--ink-px', ((event.clientX - box.left) / box.width - 0.5).toFixed(3))
-        root.style.setProperty('--ink-py', ((event.clientY - box.top) / box.height - 0.5).toFixed(3))
-      })
+      if (!box) measure()
+      targetX = (event.clientX - box!.left) / box!.width - 0.5
+      targetY = (event.clientY - box!.top) / box!.height - 0.5
+      start()
     }
     const rest = () => {
-      if (frame) cancelAnimationFrame(frame)
-      frame = 0
-      root.style.removeProperty('--ink-px')
-      root.style.removeProperty('--ink-py')
+      targetX = 0
+      targetY = 0
+      start()
     }
+    // The hero scrolls, so its rect is only good until the page moves. Drop the
+    // cached box and read it again on the next pointer move, not every frame.
+    const forget = () => {
+      box = null
+    }
+    root.addEventListener('pointerenter', measure)
     root.addEventListener('pointermove', move)
     root.addEventListener('pointerleave', rest)
+    window.addEventListener('scroll', forget, { passive: true })
+    window.addEventListener('resize', forget)
     return () => {
       if (frame) cancelAnimationFrame(frame)
+      root.removeEventListener('pointerenter', measure)
       root.removeEventListener('pointermove', move)
       root.removeEventListener('pointerleave', rest)
+      window.removeEventListener('scroll', forget)
+      window.removeEventListener('resize', forget)
     }
   }, [])
 
@@ -185,7 +228,7 @@ export function InkScene() {
           <circle cx="1228" cy="96" r="24" fill="#0d0d12" fillOpacity="0.92" />
         </g>
 
-        <g className="ink-scene__stars">
+        <g className="ink-scene__stars" ref={starsRef}>
           {STARS.map((star, index) => (
             <circle
               key={index}
@@ -220,7 +263,7 @@ export function InkScene() {
         <rect y="236" width="1440" height="120" fill="url(#ink-mist)" />
 
         {/* Three ridges, each drifting a little slower than the one in front. */}
-        <g className="ink-scene__depth">
+        <g className="ink-scene__depth" ref={depthRef}>
           <g className="ink-scene__hills">
             <path className="ink-scene__hill ink-scene__hill--back" d="M-40,300 C 60,262 140,236 212,254 C 292,274 330,192 402,192 C 472,192 520,252 598,246 C 668,240 722,204 792,210 C 862,216 906,264 982,252 C 1054,240 1106,202 1178,208 C 1248,214 1300,258 1372,244 C 1412,236 1452,220 1480,224 L1480,420 L-40,420 Z" fill="url(#ink-hill-back)" />
             <path className="ink-scene__hill ink-scene__hill--mid" d="M-40,346 C 70,318 150,298 232,314 C 318,332 362,272 434,276 C 506,280 558,324 636,314 C 708,304 760,268 830,276 C 900,284 948,328 1024,316 C 1094,304 1148,272 1218,280 C 1288,288 1332,328 1402,318 C 1446,312 1464,304 1480,300 L1480,420 L-40,420 Z" fill="url(#ink-hill-mid)" />
