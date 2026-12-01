@@ -6,6 +6,8 @@
  * and it never uses the cloud browser, which belongs to the AI Agent alone
  * (see AGENTS.md).
  */
+import { SPONSORS } from './sponsors'
+
 export type InkSite = {
   id: string
   name: string
@@ -24,19 +26,27 @@ export const INK_SITES: InkSite[] = [
   { id: 'movies', name: 'Movies', url: 'https://tubitv.com/', color: '#FA541C', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
-  { id: 'omegle', name: 'Omegle', url: 'https://omegle.onl/online/', color: '#3B5BFE', icon: '/apps/omegle.png' },
-  { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/', color: '#E1306C' },
+  // kiwi's own Omegle client: it opens straight into the chat, where the
+  // omegle.onl landing page spends a screen on its pitch first.
+  { id: 'omegle', name: 'Omegle', url: 'https://kiwi.college/storage/omegle.html', color: '#3B5BFE', icon: '/apps/omegle.png' },
   { id: 'steam', name: 'Steam', url: 'https://store.steampowered.com/', color: '#1B2838' },
   { id: 'spotify', name: 'Spotify', url: 'https://open.spotify.com/', color: '#1DB954' },
-  { id: 'discord', name: 'Discord', url: 'https://discord.com/app', color: '#5865F2' },
-  { id: 'krillion', name: 'Krillion', url: 'https://krillion.to/en', color: '#0EA5E9' },
+  // The dive game. It opens Ink's own build from the mirrored client rather than
+  // the site: the mirror holds the game's pages, chunks and art, but grading
+  // happens on the site's server, so the copy that can actually be played is the
+  // one Ink serves. The tile carries the name Ink gives it, not the site's.
+  {
+    id: 'krillion',
+    name: 'Butter',
+    app: '/butter',
+    color: '#0EA5E9',
+    icon: '/krillion/gen/optimized/v1/cards/classic.webp',
+  },
   { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/', color: '#FF0000' },
   { id: 'twitch', name: 'Twitch', url: 'https://www.twitch.tv/', color: '#9146FF' },
   { id: 'reddit', name: 'Reddit', url: 'https://www.reddit.com/', color: '#FF4500' },
   { id: 'roblox', name: 'Roblox', url: 'https://www.roblox.com/', color: '#E11D48' },
-  { id: 'x', name: 'X', url: 'https://x.com/', color: '#0F172A' },
   { id: 'ometv', name: 'ome.tv', url: 'https://ome.tv/', color: '#0F766E' },
-  { id: 'tiktok', name: 'TikTok', url: 'https://www.tiktok.com/', color: '#010101', icon: '/apps/tiktok.png' },
 ]
 
 /**
@@ -59,6 +69,12 @@ export function siteCode(url: string): string {
 const SITE_BY_CODE: Record<string, string> = {}
 for (const site of INK_SITES) {
   if (site.url) SITE_BY_CODE[siteCode(site.url)] = site.url
+}
+
+// A sponsored card opens through the proxy as well, so a filter reading Ink's
+// address bar never learns who is paying for the slot.
+for (const sponsor of SPONSORS) {
+  if (sponsor.url) SITE_BY_CODE[siteCode(sponsor.url)] = sponsor.url
 }
 
 /** The site a shortcut handle points at, if Ink knows it. */
