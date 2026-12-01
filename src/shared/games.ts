@@ -22,6 +22,12 @@
  *
  * Poki cannot carry GTA 3, Plants vs Zombies and their kind, so those are
  * hand-listed in `games-extra.ts` from Math Index's library and appended here.
+ *
+ * The first tiles are chosen by hand (`FEATURED`), not by source: the games
+ * people actually open Ink for — Retro Bowl, Subway Surfers, Smash Karts, GTA —
+ * alternating between the Poki shelf and the classics, so the front row is not
+ * six variations of one game. Everything after it is spread so sequels of the
+ * same game are never stacked on top of each other.
  */
 import { CLASSICS } from './games-extra'
 import { GAMES, type ShelfGame } from './games.generated'
@@ -71,11 +77,124 @@ export function gameCategoryColor(category: string): string {
 }
 
 /**
- * The shelf, in the order it renders: the famous classics first (GTA, Minecraft,
- * Plants vs Zombies, the FNAF run, Papa's, the Flash-era hits), then Poki's own
- * catalogue, which is already ordered by popularity.
+ * The front row, in order: what a teenager actually opens first, mixing Poki's
+ * hits with the classics. One game per franchise here — its sequels wait
+ * further down.
  */
-export const CATALOG: CatalogGame[] = [...CLASSICS, ...GAMES]
+const FEATURED = [
+  'retro-bowl',
+  'subway-surfers',
+  'gta-3',
+  'temple-run-2',
+  'smash-karts',
+  'minecraft',
+  'basketball-stars',
+  'plants-vs-zombies',
+  'moto-x3m',
+  'drift-boss',
+  'stickman-hook',
+  '1v1.lol',
+  'crossy-road',
+  'five-nights-at-freddys',
+  'monkey-mart',
+  'gta-san-andreas',
+  'snow-rider-3d',
+  'fruit-ninja',
+  'cookie-clicker',
+  'among-us',
+  'sh3llsh0ck',
+  'baldis-basics',
+  'jetpack-joyride',
+  'bloonstd-5',
+  'level-devil',
+  'fortride-open-world',
+  'mr-bullet',
+  'gta-vice-city',
+  'granny',
+  'pokemon-emerald',
+  'papas-freezeria',
+  'madalin-stunt-cars-2',
+  'hill-climb-cars',
+  'clash-royale',
+  'theft-city',
+  'worldguessr',
+  'backrooms',
+  'brookhaven',
+  'steal-a-brainrot',
+  'grow-a-garden',
+  'tetris',
+  '8-ball-pool-billiard',
+  'fire-and-water',
+  'getting-over-it',
+  'cluster-rush',
+  'vex-8',
+  'burrito-bison',
+  'storm-the-house-2',
+  'swords-and-sandals-2',
+  'chess',
+  'uno',
+  'duck-life-4',
+]
+
+const normalizeTitle = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** Letters and digits only, so `Papa's Taco Mia` and `Papa's Tacomia` compare equal. */
+const compactTitle = (title: string) => normalizeTitle(title).replace(/ /g, '')
+
+// A classic Poki already carries is the same game twice: drop it in favour of
+// Poki's own copy, which runs through Ink's route rather than the host's ads.
+const pokiTitles = new Set(GAMES.map((game) => compactTitle(game.title)))
+const pokiSlugs = new Set(GAMES.map((game) => game.slug))
+const classics = CLASSICS.filter((game) => !pokiTitles.has(compactTitle(game.title)) && !pokiSlugs.has(game.slug))
+
+const EVERY_GAME: CatalogGame[] = [...classics, ...GAMES]
+const BY_SLUG = new Map(EVERY_GAME.map((game) => [game.slug, game]))
+
+const featured = FEATURED.map((slug) => BY_SLUG.get(slug)).filter((game): game is CatalogGame => Boolean(game))
+const featuredSlugs = new Set(featured.map((game) => game.slug))
+
+/**
+ * Interleaves games that start with the same word, so the FNAF sequels, Papa's
+ * kitchens and Moto X3M courses sit apart instead of in a block.
+ */
+const FRANCHISE_ALIASES: Record<string, string> = { fnaf: 'five', papas: 'papa', grand: 'gta' }
+
+function franchise(title: string): string {
+  const first = normalizeTitle(title).split(' ')[0]
+  return FRANCHISE_ALIASES[first] ?? first
+}
+
+function spread(games: CatalogGame[]): CatalogGame[] {
+  const queues = new Map<string, CatalogGame[]>()
+  for (const game of games) {
+    const key = franchise(game.title)
+    const queue = queues.get(key)
+    if (queue) queue.push(game)
+    else queues.set(key, [game])
+  }
+  const lists = [...queues.values()]
+  const out: CatalogGame[] = []
+  // Each step takes the longest queue that is not the game just placed, so two
+  // games of one franchise never land side by side — Papa's has fifteen.
+  while (out.length < games.length) {
+    const last = out.length ? franchise(out[out.length - 1].title) : ''
+    let pick = lists.find((list) => list.length && franchise(list[0].title) !== last)
+    for (const list of lists) {
+      if (!list.length || franchise(list[0].title) === last) continue
+      if (!pick || list.length > pick.length) pick = list
+    }
+    if (!pick) pick = lists.find((list) => list.length)
+    if (!pick) break
+    out.push(pick.shift() as CatalogGame)
+  }
+  return out
+}
+
+/** The shelf in render order: the front row, then everything else spread out. */
+export const CATALOG: CatalogGame[] = [
+  ...featured,
+  ...spread(EVERY_GAME.filter((game) => !featuredSlugs.has(game.slug))),
+]
 
 /**
  * Where a game runs. A Poki game loads through Ink's own route, which serves the
