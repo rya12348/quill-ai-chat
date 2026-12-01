@@ -4,7 +4,6 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { BRAND } from '../../shared/config'
-import { INK_SITES, siteCode } from '../../shared/sites'
 import type { Conversation } from '../../shared/types'
 import { isLocalTunnelHost } from '../../shared/traffic'
 import { useConversations, useDeleteConversation, useMe, useRenameConversation } from '../lib/api'
@@ -36,10 +35,6 @@ export function Mark({ size = 28, className }: { size?: number; className?: stri
 }
 
 /** Lets the chat page own the mobile top bar instead of stacking a second header. */
-/** kiwi.college as the home grid offers it. The rail carries the same opaque
- * handle, so the shortcut never puts the site's address in an Ink URL. */
-const KIWI_HANDLE = siteCode(INK_SITES.find((site) => site.id === 'kiwi')?.url ?? 'https://kiwi.college/')
-
 const MobileNavContext = createContext<() => void>(() => {})
 export const useMobileNav = () => useContext(MobileNavContext)
 
@@ -143,7 +138,7 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
   const turn = useTurn()
   const [query, setQuery] = useState('')
   // The rail shows one surface: Games. Everything else (Library and the whole
-  // tool shelf) lives behind this fold, so the sidebar stays quiet until asked.
+  // School shelf) lives behind this fold, so the sidebar stays quiet until asked.
   // A versioned key makes the collapsed default reach people who last left it open.
   const [toolsOpen, setToolsOpen] = useState(() => localStorage.getItem('sidebar-tools:v3') === 'open')
   useEffect(() => {
@@ -201,31 +196,31 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
           <Joystick className="size-[17px]" />
           Games
         </NavLink>
+        <NavLink
+          to="/arcade"
+          className={({ isActive }) =>
+            cx('relative mt-0.5 flex h-10 items-center gap-2.5 rounded-control px-3 text-[15px] font-medium transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
+          }
+        >
+          <Gamepad2 className="size-[17px]" />
+          Arcade
+        </NavLink>
 
         <button
           type="button"
           onClick={() => setToolsOpen((open) => !open)}
           aria-expanded={toolsOpen}
-          aria-controls="sidebar-tools"
-          title={toolsOpen ? 'Hide tools' : 'Show tools'}
+          aria-controls="sidebar-school"
+          title={toolsOpen ? 'Hide School' : 'Show School'}
           className="mt-4 flex h-8 w-full items-center gap-2 rounded-control px-3 text-left transition-colors hover:bg-surface-2/50"
         >
-          <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">Tools</span>
+          <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">School</span>
           <span className="h-px flex-1 bg-line" />
           <ChevronDown className={cx('size-3.5 shrink-0 text-faint transition-transform', toolsOpen && 'rotate-180')} />
         </button>
 
         {toolsOpen && (
-          <div id="sidebar-tools">
-        <NavLink
-          to={`/proxy?s=${KIWI_HANDLE}`}
-          className={({ isActive }) =>
-            cx('relative flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
-          }
-        >
-          <Gamepad2 className="size-4" />
-          kiwi
-        </NavLink>
+          <div id="sidebar-school">
         <NavLink
           to="/library"
           className={({ isActive }) =>
