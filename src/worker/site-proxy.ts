@@ -1129,7 +1129,7 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
       return `${prefix}${quote}${escapeHtml(`${proxyUrl}?url=${encodeURIComponent(target.href)}`)}${quote}`
     }),
   )
-  return withFrames.replace(/<(script|link|img|source|video|audio|track|embed|input)\b[^>]*>/gi, (tag: string, tagName: string) => {
+  const rewritten = withFrames.replace(/<(script|link|img|source|video|audio|track|embed|input)\b[^>]*>/gi, (tag: string, tagName: string) => {
     const name = tagName.toLowerCase()
     // A prefetched or preloaded alternate must keep its own rewrite path.
     if (name === 'input') {
@@ -1166,6 +1166,25 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
       })
     }, withSrcset)
   })
+  // A Next.js app ships its route payload as inline data —
+  // `self.__next_f.push([1, "…/_next/static/chunks/x.js…"])` — and those module
+  // addresses are root-relative. A root-relative URL resolves against the
+  // document's *origin*, not its <base> path, so the runtime asked this proxy's
+  // origin for `/_next/…` and was handed Ink's own HTML instead of a module.
+  // Nothing threw: the module graph simply never resolved and the site's own
+  // loading screen stayed up for good. Only a quote immediately before `/_next/`
+  // marks one of those payload strings; an address already rewritten as a proxy
+  // path has the site's host there and is left alone.
+  const assetRoot = (() => {
+    try {
+      const site = new URL(finalUrl)
+      return `${proxyUrl.replace(/\/$/, '')}/p/${site.protocol.slice(0, -1)}/${site.host}`
+    } catch {
+      return ''
+    }
+  })()
+  if (!assetRoot) return rewritten
+  return rewritten.replace(/(["'])\/_next\//g, (_match, quote: string) => `${quote}${assetRoot}/_next/`)
 }
 
 function addBase(html: string, base: string): string {
@@ -1892,6 +1911,16 @@ var appOrigin=new URL(proxy).origin;
 // resolving one there would send the request to the site, which answers with
 // its HTML shell. Absolute on Ink's origin is the only reading that works.
 var ownedPrefixes=['/api/web-proxy/','/api/poki-cdn/','/api/poki-game/','/api/poki-play/','/service/'];
+// An address Ink's own proxy serves is already routed: wrapping it again sends
+// the request through /net and changes its path, and a bundler that reads its
+// own script URL to locate its chunks (Turbopack does) then finds no chunk path
+// at all and the app never boots. This holds whichever hostname the address was
+// written with, because the document's origin and the app's differ.
+function alreadyProxied(url){
+  var path=url.pathname;
+  for(var i=0;i<ownedPrefixes.length;i++){if(path.indexOf(ownedPrefixes[i])===0)return true}
+  return path.indexOf('/p/')===0;
+}
 function owned(raw){
   if(typeof raw!=='string')return null;
   for(var i=0;i<ownedPrefixes.length;i++){if(raw.indexOf(ownedPrefixes[i])===0)return appOrigin+raw}
@@ -1901,6 +1930,7 @@ function proxied(raw){
   var keep=owned(raw);if(keep)return keep;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return raw}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return raw;
+  if(alreadyProxied(url))return raw;
   // Cloudflare's /cdn-cgi/ runtime and the challenge vendors' own endpoints stay
   // on their real origin. Routed through the gateway they arrive with Ink's
   // Origin and no credentials, which is exactly what a challenge refuses.
@@ -1915,6 +1945,35 @@ function proxied(raw){
   if(url.origin===appOrigin)url=new URL(url.pathname+url.search+url.hash,siteOrigin);
   return proxy+'/net?url='+encodeURIComponent(url.href);
 }
+// A sandboxed document has an opaque origin, and every storage API throws a
+// SecurityError there. Krillion saves its run in localStorage, so its very first
+// write ended the boot and its loading screen stayed up for good. An in-memory
+// stand-in keeps such a page working, and it cannot reach any storage Ink owns.
+(function(){
+  function memory(){
+    var data={};
+    return {
+      getItem:function(key){return Object.prototype.hasOwnProperty.call(data,key)?data[key]:null},
+      setItem:function(key,value){data[key]=String(value)},
+      removeItem:function(key){delete data[key]},
+      clear:function(){data={}},
+      key:function(index){var keys=Object.keys(data);return index<keys.length?keys[index]:null},
+      get length(){return Object.keys(data).length}
+    };
+  }
+  function install(name){
+    var blocked=false;
+    try{
+      var store=window[name];
+      store.setItem('ink-storage-probe','1');
+      store.removeItem('ink-storage-probe');
+    }catch(error){blocked=true}
+    if(!blocked)return;
+    try{Object.defineProperty(window,name,{configurable:true,value:memory()})}catch(error){}
+  }
+  install('localStorage');
+  install('sessionStorage');
+})();
 // This document runs in a sandbox, so its origin is opaque ("null") and even a
 // call to the gateway is cross-origin. A credentialed cross-origin request
 // cannot be answered with 'access-control-allow-origin: *', so one failure in
