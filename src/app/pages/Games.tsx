@@ -82,7 +82,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
         )}
         <iframe
           ref={frameRef}
-          src={gameFrameUrl(game.key)}
+          src={gameFrameUrl(game)}
           title="Game"
           onLoad={() => setLoaded(true)}
           className="h-full w-full border-0 bg-black"
@@ -111,7 +111,7 @@ function Tile({ game, hero }: { game: CatalogGame; hero: boolean }) {
     >
       <span className="absolute inset-0 block" style={{ backgroundColor: gameCategoryColor(game.category) }}>
         <img
-          src={gameThumbUrl(game.key)}
+          src={gameThumbUrl(game)}
           alt=""
           loading="lazy"
           decoding="async"
@@ -241,7 +241,7 @@ export function Games() {
           style={{ gridAutoRows: 'clamp(84px, 11vw, 132px)' }}
         >
           {shown.map((game, index) => (
-            <Tile key={game.key} game={game} hero={isHero(index)} />
+            <Tile key={game.slug} game={game} hero={isHero(index)} />
           ))}
         </div>
 
@@ -268,10 +268,11 @@ export function Games() {
           <h2 className="font-display text-[19px] font-semibold tracking-[-0.01em] text-fg">About this shelf</h2>
           <div className="mt-3 grid gap-x-10 gap-y-4 text-[13.5px] leading-relaxed text-muted md:grid-cols-2">
             <p>
-              Every game here comes from GameMonetize's publisher catalogue and runs from their own servers. Ink does
-              not host the games or change them — it frames them, so each one keeps its own saves and its own ads.
-              That is also why there is nothing to install and nothing to sign in to: opening a tile is the whole
-              setup, and closing it leaves nothing behind on your machine.
+              Every game here is published by the studio that made it, on one games site that licenses them — nothing
+              here is a reupload or a copy of something sold elsewhere. Ink does not host the games either: it fetches
+              the game's own files and serves them from its own address, so each one keeps its own saves. That is also
+              why there is nothing to install and nothing to sign in to: opening a tile is the whole setup, and closing
+              it leaves nothing behind on your machine.
             </p>
             <p>
               The games are third-party and unmoderated — Ink picks what to carry, not what they contain. The ads
