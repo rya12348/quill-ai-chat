@@ -1333,3 +1333,218 @@ html.dark .prose-chat pre {
 .tk-keyword {
   color: var(--tk-keyword);
 }
+
+/*
+ * Ink's scenery (see InkScene.tsx).
+ *
+ * A drawn night sky sits behind the app: stars that twinkle slowly, and three
+ * ridges that drift at different speeds so the horizon has some depth. Only
+ * `opacity` and `transform` animate, so it never costs the page a layout, and
+ * the whole layer is `pointer-events: none` and `aria-hidden`.
+ *
+ * The colour comes from `html`, because `body` is transparent here: the scene
+ * lives at z-index -1, which puts it above the page colour and below every
+ * piece of content.
+ */
+html {
+  background-color: var(--color-bg);
+}
+
+body {
+  background: transparent;
+}
+
+.ink-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* The sky is the page's one interactive picture: it takes the pointer, and
+     the hero's own text and search sit above it in the flow. */
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.ink-scene svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ink-scene__star {
+  animation: ink-twinkle 6s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 220ms ease-out, opacity 220ms ease-out;
+}
+
+/* Pointed at, a star answers: it swells and steadies. */
+.ink-scene__star:hover {
+  opacity: 1;
+  transform: scale(2.4);
+}
+
+/* The shape only shows itself to someone looking for it. */
+.ink-scene__constellation {
+  transition: opacity 400ms ease-out;
+  opacity: 0.65;
+}
+
+.ink-scene__constellation:hover {
+  opacity: 1;
+}
+
+.ink-scene__constellation:hover polyline {
+  stroke-opacity: 0.55;
+}
+
+.ink-scene__constellation:hover circle {
+  fill-opacity: 1;
+}
+
+.ink-scene__constellation polyline,
+.ink-scene__constellation circle {
+  transition: stroke-opacity 400ms ease-out, fill-opacity 400ms ease-out;
+}
+
+.ink-scene__moon {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ink-scene__moon:hover {
+  transform: scale(1.08);
+}
+
+/* The sky leans against the cursor; the ridges lean the other way. */
+.ink-scene__stars,
+.ink-scene__depth {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.ink-scene__stars {
+  transform: translate3d(calc(var(--ink-px, 0) * 16px), calc(var(--ink-py, 0) * 10px), 0);
+}
+
+.ink-scene__depth {
+  transform: translate3d(calc(var(--ink-px, 0) * -22px), calc(var(--ink-py, 0) * -8px), 0);
+}
+
+/* A click's meteor, and the flash where it was sent from. */
+.ink-scene__sky {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.ink-scene__meteor {
+  position: absolute;
+  display: block;
+  width: var(--ink-length, 170px);
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 236, 210, 0) 0%, rgba(255, 232, 200, 0.35) 55%, #fff6e4 100%);
+  filter: drop-shadow(0 0 6px rgba(255, 205, 150, 0.6));
+  transform-origin: left center;
+  animation: ink-meteor 1250ms cubic-bezier(0.25, 0.7, 0.3, 1) forwards;
+}
+
+.ink-scene__spark {
+  position: absolute;
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 246, 228, 0.9) 0%, rgba(255, 203, 148, 0.35) 45%, rgba(255, 203, 148, 0) 72%);
+  animation: ink-spark 900ms ease-out forwards;
+}
+
+@keyframes ink-meteor {
+  from {
+    opacity: 0;
+    transform: rotate(var(--ink-angle, -20deg)) translateX(0) scaleX(0.4);
+  }
+  18% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--ink-angle, -20deg)) translateX(calc(var(--ink-length, 170px) * 1.9)) scaleX(1);
+  }
+}
+
+@keyframes ink-spark {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+
+.ink-scene__hills {
+  animation: ink-drift 90s ease-in-out infinite alternate;
+}
+
+/* The far ridge moves less than the near ones: parallax, not a slideshow. */
+.ink-scene__hill--back {
+  animation: ink-drift 140s ease-in-out infinite alternate-reverse;
+}
+
+.ink-scene__hill--mid {
+  animation: ink-drift 110s ease-in-out infinite alternate;
+}
+
+@keyframes ink-twinkle {
+  from {
+    opacity: 0.28;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ink-drift {
+  from {
+    transform: translate3d(-0.7%, 0, 0);
+  }
+  to {
+    transform: translate3d(0.7%, 0, 0);
+  }
+}
+
+/* Still sky, still hills, for anyone who asked the system to stop movement. */
+@media (prefers-reduced-motion: reduce) {
+  .ink-scene__star,
+  .ink-scene__hills,
+  .ink-scene__hill--back,
+  .ink-scene__hill--mid,
+  .ink-scene__meteor,
+  .ink-scene__spark {
+    animation: none;
+  }
+
+  .ink-scene__stars,
+  .ink-scene__depth {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Narrow screens crop the sky from the sides; the ridges stay in view, and the
+   moon (which sits in the cropped strip) steps out rather than half-showing. */
+@media (max-width: 700px) {
+  .ink-scene__moon {
+    display: none;
+  }
+
+  .ink-scene svg {
+    height: 100%;
+    width: 170%;
+    margin-left: -35%;
+  }
+}
