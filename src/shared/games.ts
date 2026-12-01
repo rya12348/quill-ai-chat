@@ -70,8 +70,12 @@ export function gameCategoryColor(category: string): string {
   return FALLBACK[hash % FALLBACK.length]
 }
 
-/** The shelf: Poki's catalogue first, then the classics Poki does not carry. */
-export const CATALOG: CatalogGame[] = [...GAMES, ...CLASSICS]
+/**
+ * The shelf, in the order it renders: the famous classics first (GTA, Minecraft,
+ * Plants vs Zombies, the FNAF run, Papa's, the Flash-era hits), then Poki's own
+ * catalogue, which is already ordered by popularity.
+ */
+export const CATALOG: CatalogGame[] = [...CLASSICS, ...GAMES]
 
 /**
  * Where a game runs. A Poki game loads through Ink's own route, which serves the
