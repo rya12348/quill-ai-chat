@@ -1036,6 +1036,8 @@ function proxySrcset(
       }
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return part
       if (appOrigin && target.origin === appOrigin) return part
+      const owned = proxyOwnedPath(raw.trim(), appOrigin)
+      if (owned) return `${lead}${escapeHtml(owned)}${descriptor}`
       const proxied = assetProxyPath(proxyUrl, target.href)
       return proxied ? `${lead}${escapeHtml(proxied)}${descriptor}` : part
     })
@@ -1076,6 +1078,24 @@ function isChallengeUrl(raw: string, base: string): boolean {
   return false
 }
 
+/**
+ * A path one of Ink's own proxy routes serves.
+ *
+ * Poki's markup names its CDN as root-relative paths, and the Poki rewrite has
+ * already turned those into `/api/poki-cdn/…`. Wrapping such a path again
+ * produced `/p/https/<site>/api/poki-cdn/…`, which asks the *site* for a file it
+ * does not have: it answers with its HTML shell, and the browser then refuses
+ * that HTML as a stylesheet. These paths are made absolute on Ink's own origin
+ * rather than left root-relative, because the document carries a `<base>` that
+ * would otherwise send them back to the site's host.
+ */
+const PROXY_OWNED_PATH = /^\/(?:api\/(?:web-proxy|poki-cdn|poki-game|poki-play)\/|service\/)/
+
+function proxyOwnedPath(raw: string, appOrigin: string): string | undefined {
+  if (!appOrigin || !PROXY_OWNED_PATH.test(raw)) return undefined
+  return `${appOrigin}${raw}`
+}
+
 function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): string {
   // An asset that is already on this origin (a Poki CDN URL rewritten a moment
   // ago, for instance) must be left alone. Wrapping it again produced a
@@ -1102,6 +1122,8 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
       }
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return match
       if (appOrigin && target.origin === appOrigin) return match
+      const owned = proxyOwnedPath(raw.trim(), appOrigin)
+      if (owned) return `${prefix}${quote}${escapeHtml(owned)}${quote}`
       // A verification frame is not an asset of this page: re-homing it breaks it.
       if (isChallengeUrl(raw, finalUrl)) return match
       return `${prefix}${quote}${escapeHtml(`${proxyUrl}?url=${encodeURIComponent(target.href)}`)}${quote}`
@@ -1137,6 +1159,8 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
         }
         if (target.protocol !== 'http:' && target.protocol !== 'https:') return match
         if (appOrigin && target.origin === appOrigin) return match
+        const owned = proxyOwnedPath(raw.trim(), appOrigin)
+        if (owned) return `${prefix}${quote}${escapeHtml(owned)}${quote}`
         const proxied = assetProxyPath(proxyUrl, target.href)
         return proxied ? `${prefix}${quote}${escapeHtml(proxied)}${quote}` : match
       })
@@ -1863,7 +1887,18 @@ function addNetworkShim(html: string, proxyUrl: string, siteOrigin: string): str
 var proxy=${JSON.stringify(proxyUrl)};
 var siteOrigin=${JSON.stringify(siteOrigin)};
 var appOrigin=new URL(proxy).origin;
+// Ink's own asset and capability paths belong to this origin even when a tag
+// writes them root-relative: the document's <base> is the site's host, so
+// resolving one there would send the request to the site, which answers with
+// its HTML shell. Absolute on Ink's origin is the only reading that works.
+var ownedPrefixes=['/api/web-proxy/','/api/poki-cdn/','/api/poki-game/','/api/poki-play/','/service/'];
+function owned(raw){
+  if(typeof raw!=='string')return null;
+  for(var i=0;i<ownedPrefixes.length;i++){if(raw.indexOf(ownedPrefixes[i])===0)return appOrigin+raw}
+  return null;
+}
 function proxied(raw){
+  var keep=owned(raw);if(keep)return keep;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return raw}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return raw;
   // Cloudflare's /cdn-cgi/ runtime and the challenge vendors' own endpoints stay
@@ -1925,6 +1960,7 @@ try{
 // at this origin's asset route as the element appears.
 var pokiHost=/(^|\.)poki\.(?:com|io)$|(^|\.)poki-cdn\.com$/i;
 function pokiAsset(raw){
+  var keep=owned(raw);if(keep)return keep;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return raw}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return raw;
   if(!pokiHost.test(url.hostname))return raw;
@@ -1932,6 +1968,26 @@ function pokiAsset(raw){
   // Absolute on the app origin: the page's own <base> would otherwise send a
   // root-relative path back to the site's host and the rewrite would repeat.
   return appOrigin+'/api/poki-cdn/'+url.hostname+url.pathname+url.search;
+}
+// A srcset ends a candidate at a comma, but an image CDN's own address also
+// contains commas (…/image/q=78,scq=50,width=512/…). Splitting on every comma
+// cut the address at q=78 and asked for a file that does not exist, which is
+// why a third of a portal's thumbnails came back 404. A comma only ends a
+// candidate when what precedes it already carries a descriptor, or when what
+// follows is not a key=value continuation of the same URL.
+function splitSrcset(value){
+  var parts=[],current='';
+  for(var i=0;i<value.length;i++){
+    var ch=value.charAt(i);
+    if(ch===','){
+      var hasDescriptor=/\\s/.test(current.trim());
+      var continues=/^\\s*[a-z0-9_.-]+=/i.test(value.slice(i+1));
+      if(hasDescriptor||!continues){parts.push(current);current='';continue}
+    }
+    current+=ch;
+  }
+  parts.push(current);
+  return parts;
 }
 function rewritePokiNode(root){
   if(!root||root.nodeType!==1)return;
@@ -1945,7 +2001,7 @@ function rewritePokiNode(root){
     if(el.tagName==='LINK'){var href=el.getAttribute('href');if(href){var out=pokiAsset(href);if(out!==href)el.setAttribute('href',out)}}
     var srcset=el.getAttribute('srcset');
     if(srcset){
-      var parts=srcset.split(',');
+      var parts=splitSrcset(srcset);
       for(var j=0;j<parts.length;j++){var bits=parts[j].trim().split(/\\s+/);if(bits[0])bits[0]=pokiAsset(bits[0]);parts[j]=bits.join(' ')}
       var joined=parts.join(', ');
       if(joined!==srcset)el.setAttribute('srcset',joined);
