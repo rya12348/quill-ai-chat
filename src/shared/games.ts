@@ -19,11 +19,19 @@
  * lists the games, `scripts/build-games-shelf.ts` reads each game's real title,
  * category and cover from Poki and writes `games.generated.ts` plus the covers
  * in `public/game-covers/`.
+ *
+ * Poki cannot carry GTA 3, Plants vs Zombies and their kind, so those are
+ * hand-listed in `games-extra.ts` from Math Index's library and appended here.
  */
+import { CLASSICS } from './games-extra'
 import { GAMES, type ShelfGame } from './games.generated'
 import { siteCode } from './sites'
 
-export type CatalogGame = ShelfGame
+/**
+ * A tile's game. Poki entries carry only their slug; a classic (see
+ * `games-extra.ts`) also carries the page it plays and its baked cover.
+ */
+export type CatalogGame = ShelfGame & { url?: string; cover?: string }
 
 /** Order the filter row renders in; anything unknown sorts after these. */
 export const GAME_CATEGORY_ORDER = [
@@ -35,6 +43,7 @@ export const GAME_CATEGORY_ORDER = [
   'Puzzle',
   'Simulation',
   'Adventure',
+  'Horror',
   'Clicker',
 ]
 
@@ -47,6 +56,7 @@ const TINTS: Record<string, string> = {
   Puzzle: '#64748B',
   Simulation: '#0EA5E9',
   Adventure: '#14B8A6',
+  Horror: '#7C3AED',
   Clicker: '#F97316',
 }
 
@@ -60,20 +70,27 @@ export function gameCategoryColor(category: string): string {
   return FALLBACK[hash % FALLBACK.length]
 }
 
-export const CATALOG: CatalogGame[] = GAMES
+/** The shelf: Poki's catalogue first, then the classics Poki does not carry. */
+export const CATALOG: CatalogGame[] = [...GAMES, ...CLASSICS]
 
 /**
- * Where a game runs: Ink's own route, which serves the game document from this
- * origin. The game's address is in the query string of a request the browser
- * makes to Ink — never in the page's own URL or history.
+ * Where a game runs. A Poki game loads through Ink's own route, which serves the
+ * game document from this origin: its address is in the query string of a
+ * request the browser makes to Ink, never in the page's own URL or history. A
+ * classic (GTA 3, Plants vs Zombies and the rest) loads on the host that made
+ * it, since Ink cannot serve a game it does not host; the page's URL is still
+ * only the shelf's opaque handle.
  */
 export function gameFrameUrl(game: CatalogGame): string {
+  // A classic plays on the host that made it (Math Index's port list); the Poki
+  // shelf runs through Ink's own route.
+  if (game.url) return game.url
   return `/api/poki-play?url=${encodeURIComponent(`https://poki.com/en/g/${game.slug}`)}`
 }
 
 /** A cover baked by `scripts/build-games-shelf.ts`, served from Ink. */
 export function gameThumbUrl(game: CatalogGame): string {
-  return `/game-covers/${game.slug}.jpg`
+  return game.cover ?? `/game-covers/${game.slug}.jpg`
 }
 
 const BY_CODE: Record<string, CatalogGame> = {}
