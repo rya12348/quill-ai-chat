@@ -65,6 +65,10 @@ const PUBLIC_ORIGINS = new Set([
   // The public .org address the app moved to (a CNAME to the Pages project).
   'https://www.inkbrowser.dpdns.org',
   'https://inkbrowser.dpdns.org',
+  // The backup deployment on the second Cloudflare account. Same code, its own
+  // request allowance, so the site stays reachable when the main account's is
+  // spent. Its origin signs in and accepts its own mutations like any other.
+  'https://ink-backup.pages.dev',
 ])
 
 function publicForwardedOrigin(request: Request): string | undefined {

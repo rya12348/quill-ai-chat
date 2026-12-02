@@ -1,0 +1,36 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // The backup deployment: the same build as `www.inkbrowser.dpdns.org`, on a
+  // second Cloudflare account with its own Workers request allowance. When the
+  // main account's daily allowance is spent, its Pages Functions stop and every
+  // /api/* request falls back to the shell; this project keeps answering.
+  //
+  // It is a copy of pages-alt/wrangler.jsonc on purpose: a Pages project's
+  // bindings are per-project and per-account, so the two cannot share a file
+  // without one of them pointing at a database it cannot see.
+  "name": "ink-backup",
+  "pages_build_output_dir": "../dist/client",
+  "compatibility_date": "2026-09-29",
+  // The worker bundle reaches Node builtins; without this it throws as it loads
+  // and Pages serves the shell for every /api/ request.
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "APP_ORIGIN": "https://ink-backup.pages.dev",
+    "AGENT_UNLIMITED": "1",
+    "BROWSER_PROVIDER": "steel",
+    "RESEARCH_ENABLED": "1",
+    "ANALYZE_ENABLED": "1",
+    "BUILD_ENABLED": "1"
+  },
+  // No `browser` binding: Workers Browser Rendering is not enabled on this
+  // account, and a binding the account does not have fails the upload. The
+  // agent's live browser stays on the main deployment; everything else here
+  // (shelf, games, chat, rooms, butter) needs only DB.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ink-backup",
+      "database_id": "d4290cfb-2fe3-47bc-8186-a68a2ee4e56c"
+    }
+  ]
+}
