@@ -18,7 +18,9 @@ import { ensureSchema, requireDb } from './db'
 import { publicLanes } from './public-ai'
 import { RATE_WINDOWS, rateLimit, tooManyRequests } from './rate-limit'
 import { sandboxConfigured } from './sandbox'
+import { SPONSORED_OFFER_URL } from '../shared/ads'
 import { BUILD_STAMP } from '../shared/build-stamp'
+import { hostForIconCode } from '../shared/sites'
 import type { AppContext, Env } from './env'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
@@ -168,7 +170,17 @@ app.use('*', async (c, next) => {
 app.use('*', async (c, next) => {
   if (!isIsolatedPreviewRequest(c.req.raw) && !contentHostRequest(c.req.raw)) return next()
   const path = new URL(c.req.url).pathname
-  if (path.startsWith('/api/web-proxy/') || path.startsWith('/api/poki-game/')) return next()
+  // A proxied Poki page runs on this host, and every asset it needs was
+  // rewritten to `/api/poki-cdn/` here: without it the page arrived with no
+  // stylesheet, every icon broken and its own scripts failing. Both routes only
+  // pass public Poki files through, with no session and no user data.
+  if (
+    path.startsWith('/api/web-proxy/') ||
+    path.startsWith('/api/poki-game/') ||
+    path.startsWith('/api/poki-cdn/') ||
+    path.startsWith('/api/poki-play/')
+  )
+    return next()
   return c.notFound()
 })
 
@@ -553,12 +565,43 @@ app.post('/api/web-proxy/:token/diag', requireDb, async (c) => {
     )
     .run()
     .catch(() => undefined)
-  await db
-    .prepare(`DELETE FROM proxy_diagnostics WHERE token = ? AND at < ?`)
-    .bind(token, at - PROXY_DIAGNOSTICS_TTL)
-    .run()
-    .catch(() => undefined)
+  // This prune used to run on every report, and with no index behind it every
+  // run scanned the whole table: 5.7 million rows read in a day, more than D1's
+  // entire free allowance, which is what took the site down. Expiring old rows
+  // is a janitor's job, not a report's — one report in a hundred cleans up, and
+  // the (token, at) index makes even that a seek.
+  if (Math.random() < 0.01) {
+    await db
+      .prepare(`DELETE FROM proxy_diagnostics WHERE token = ? AND at < ?`)
+      .bind(token, at - PROXY_DIAGNOSTICS_TTL)
+      .run()
+      .catch(() => undefined)
+  }
   return c.body(null, 204)
+})
+
+/**
+ * The sponsored click-through.
+ *
+ * A school filter and an ad blocker both work off a domain list. An ad frame is
+ * blocked before it is ever requested, so an impression-style unit earns nothing
+ * for this audience. A click is different: the reader clicks a link on Ink, the
+ * browser goes to Ink, and Ink answers with a redirect. Nothing about the URL
+ * they see names the network.
+ *
+ * The destination is a network Smartlink that picks its own landing page, so the
+ * address here is one entry in a map rather than a per-ad link.
+ */
+const SPONSORED_OFFERS: Record<string, string> = {
+  offer: SPONSORED_OFFER_URL,
+}
+
+app.get('/go/:id', (c) => {
+  const target = SPONSORED_OFFERS[c.req.param('id')]
+  if (!target) return c.redirect('/', 302)
+  c.header('Cache-Control', 'no-store')
+  c.header('Referrer-Policy', 'no-referrer')
+  return c.redirect(target, 302)
 })
 
 app.get('/api/web-proxy/:token/diag', requireDb, async (c) => {
@@ -805,6 +848,19 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
       return c.body(renderProxyPage(renderSearchResults(query, target, results), target, proxyUrl, parentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)), 200, proxyPageHeaders(c.req.raw))
     }
     const page = await fetchSitePage(target, c.req.raw.signal)
+    // A Poki game page builds its game frame from its own ad-gated loader, and
+    // behind the proxy that loader never answers: the page rendered its shell
+    // and no game ever appeared, so a tile clicked in the Apps browser looked
+    // broken. Resolve the same game the shelf plays and send the frame straight
+    // to its document.
+    if (isPokiPage(page.finalUrl) && /\/g\/[^/]+\/?$/.test(new URL(page.finalUrl).pathname)) {
+      const gameUri = await pokiGameFromPage(page.finalUrl, c.req.raw.signal)
+      const path = gameUri ? pokiGamePublicPath(gameUri) : undefined
+      if (path) {
+        c.header('cache-control', 'private, no-store')
+        return c.redirect(path, 302)
+      }
+    }
     // A page can name Poki hosts directly in its markup (thumbnails, fonts,
     // SDK scripts). Point those at the same-origin asset route; the page shim
     // does the same for the tags its own scripts build later.
@@ -1041,8 +1097,11 @@ app.route('/api/share', shares)
  * from the browser. A network filter logs those domains as sites the visitor
  * opened, so the icons travel through Ink and the page only ever talks to Ink.
  */
-app.get('/api/app-icon/:host', async (c) => {
-  const host = c.req.param('host').toLowerCase()
+app.get('/api/app-icon/:code', async (c) => {
+  // The tile asks for an opaque handle, so the request never names the app. A
+  // hostname-shaped request is a page cached before the handle existed.
+  const code = c.req.param('code').toLowerCase()
+  const host = hostForIconCode(code) || (code.includes('.') ? code : '')
   if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(host) || host.length > 120) {
     return c.body(null, 404)
   }

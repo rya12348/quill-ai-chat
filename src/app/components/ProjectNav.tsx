@@ -49,7 +49,7 @@ export function ProjectNav({
       <ul className="scrollbar-thin max-h-44 space-y-0.5 overflow-y-auto" aria-label="Projects">
         <li>
           <Link
-            to="/"
+            to="/chat"
             onClick={onToggleChats}
             aria-expanded={chatsOpen}
             aria-controls="sidebar-chat-history"
@@ -90,7 +90,7 @@ export function ProjectNav({
           remove.mutate(deleting.id, {
             onSuccess: () => {
               toast('Project deleted')
-              if (selectedId === deleting.id) navigate('/')
+              if (selectedId === deleting.id) navigate('/chat')
               setDeleting(null)
             },
             onError: () => toast('Could not delete this project', 'danger'),

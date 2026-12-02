@@ -1096,6 +1096,32 @@ function proxyOwnedPath(raw: string, appOrigin: string): string | undefined {
   return `${appOrigin}${raw}`
 }
 
+/**
+ * Rewrite a document's markup without touching an inline `<script>` or `<style>`
+ * body.
+ *
+ * A page that builds its own tags in JavaScript holds markup the browser never
+ * parses as markup: GTA III writes its loader tags with `document.write` inside
+ * a template literal, so rewriting them turned each script address into one
+ * containing the literal text `${src}`. Every script then 404'd and the game
+ * sat on its start screen. Only real tags are rewritten here; a block's opening
+ * tag still is, because `<script src>` is a real reference.
+ */
+function rewriteOutsideInlineScripts(html: string, rewrite: (markup: string) => string): string {
+  const block = /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi
+  let out = ''
+  let last = 0
+  let match: RegExpExecArray | null
+  while ((match = block.exec(html))) {
+    out += rewrite(html.slice(last, match.index))
+    const openEnd = match[0].indexOf('>') + 1
+    const closeStart = match[0].lastIndexOf('<')
+    out += rewrite(match[0].slice(0, openEnd)) + match[0].slice(openEnd, closeStart) + match[0].slice(closeStart)
+    last = match.index + match[0].length
+  }
+  return out + rewrite(html.slice(last))
+}
+
 function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): string {
   // An asset that is already on this origin (a Poki CDN URL rewritten a moment
   // ago, for instance) must be left alone. Wrapping it again produced a
@@ -1111,7 +1137,8 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
   // the same token's proxy so its own scripts, styles and cookie jar match the
   // page around it. Left alone, `./index.html` inside an ad wrapper resolves
   // against the real host and the frame never joins the session.
-  const withFrames = html.replace(/<(iframe|frame)\b[^>]*>/gi, (tag: string) =>
+  const rewriteMarkup = (markup: string): string => {
+    const withFrames = markup.replace(/<(iframe|frame)\b[^>]*>/gi, (tag: string) =>
     tag.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/i, (match: string, prefix: string, quote: string, raw: string) => {
       if (!raw || /^(?:about:|data:|blob:|javascript:|#)/i.test(raw)) return match
       let target: URL
@@ -1129,7 +1156,7 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
       return `${prefix}${quote}${escapeHtml(`${proxyUrl}?url=${encodeURIComponent(target.href)}`)}${quote}`
     }),
   )
-  const rewritten = withFrames.replace(/<(script|link|img|source|video|audio|track|embed|input)\b[^>]*>/gi, (tag: string, tagName: string) => {
+    return withFrames.replace(/<(script|link|img|source|video|audio|track|embed|input)\b[^>]*>/gi, (tag: string, tagName: string) => {
     const name = tagName.toLowerCase()
     // A prefetched or preloaded alternate must keep its own rewrite path.
     if (name === 'input') {
@@ -1166,6 +1193,8 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
       })
     }, withSrcset)
   })
+  }
+  const rewritten = rewriteOutsideInlineScripts(html, rewriteMarkup)
   // A Next.js app ships its route payload as inline data —
   // `self.__next_f.push([1, "…/_next/static/chunks/x.js…"])` — and those module
   // addresses are root-relative. A root-relative URL resolves against the
@@ -1537,6 +1566,13 @@ function rewriteAsset(value){
   // script that loads instantly ends the retry loop instead of feeding it.
   var probeFile=url.pathname.slice(url.pathname.lastIndexOf('/')+1);
   if(probeFile==='kiwi-request-control.js'||probeFile==='cbr.js')return 'data:text/javascript,';
+  // Ink's own asset routes are already served from this app whatever hostname
+  // they were written with, so they must not be re-homed onto the site: a
+  // Poki page's rewritten stylesheets and thumbnails were mapped back to a
+  // /p/ path carrying the site's host, the site answered with its HTML shell,
+  // and the browser refused that HTML as a stylesheet — an unstyled page.
+  var owned=url.pathname;
+  if(owned.indexOf('/api/web-proxy/')===0||owned.indexOf('/api/poki-cdn/')===0||owned.indexOf('/api/poki-game/')===0||owned.indexOf('/api/poki-play/')===0)return null;
   if(url.origin===appOrigin)url=new URL(url.pathname+url.search,origin);
   return proxy+'/p/'+url.protocol.slice(0,-1)+'/'+url.host+url.pathname+(url.search?'?q='+encodeURIComponent(url.search.slice(1)):'');
 }
@@ -1563,7 +1599,12 @@ patchProperty(window.HTMLLinkElement,'href');
 try{
   var nativeSetAttribute=Element.prototype.setAttribute;
   Element.prototype.setAttribute=function(name,value){
-    if(/^(?:src|href|data-src)$/i.test(name)&&typeof value==='string'&&this.tagName!=='IFRAME'){
+    // Only elements that load a subresource are rewritten here. An <a> is a
+    // navigation, not a file: rewriting its href into the asset route made a
+    // Poki tile open the game page as a bare document, with none of the shims
+    // the document route installs, so the game never appeared. The click
+    // handler below sends an ordinary link through the document route.
+    if(/^(?:src|href|data-src)$/i.test(name)&&typeof value==='string'&&this.tagName!=='IFRAME'&&/^(?:IMG|SCRIPT|LINK|VIDEO|AUDIO|SOURCE|EMBED|TRACK|INPUT)$/.test(this.tagName)){
       var next=rewriteAsset(value);
       if(next!=null)value=next;
     }
@@ -1819,8 +1860,33 @@ document.addEventListener('fullscreenchange',function(){if(document.fullscreenEl
  * paint and remove it once the page has loaded (or after a cap, so a stalled ad
  * script cannot hide the site forever).
  */
-function addLoadingState(html: string, host: string): string {
-  const overlay = `<div id="stet-live-loading" role="status" aria-live="polite"><span class="stet-live-spinner" aria-hidden="true"></span><p>Loading <strong>${escapeHtml(host)}</strong>…</p></div>`
+/**
+ * A proxied page keeps its layout and its words, but not its own name in the
+ * places that announce it: the document title, the app-name and social-card
+ * meta tags, and the canonical link back to the original site. A filter that
+ * reads page identity out of a title now sees "Ink". The page's own body text
+ * is left alone — rewriting it would break the site it belongs to.
+ */
+function neutraliseDocumentName(html: string): string {
+  return html
+    .replace(/<title\b[^>]*>[\s\S]{0,4000}?<\/title>/gi, '<title>Ink</title>')
+    .replace(
+      /<meta\b[^>]*(?:og:site_name|application-name|apple-mobile-web-app-title|twitter:site|twitter:creator)[^>]*>/gi,
+      '',
+    )
+    .replace(/<link\b[^>]*rel\s*=\s*["']?canonical["']?[^>]*>/gi, '')
+}
+
+/**
+ * The loading line Ink paints over a proxied page.
+ *
+ * It used to read "Loading instagram.com…", so Ink itself put the site's name
+ * on screen before the page had even rendered — the one naming a filter reads
+ * first, written by us. The page's own content still says what it is; this
+ * does not add to it.
+ */
+function addLoadingState(html: string): string {
+  const overlay = `<div id="stet-live-loading" role="status" aria-live="polite"><span class="stet-live-spinner" aria-hidden="true"></span><p>Loading…</p></div>`
   const style = `<style>#stet-live-loading{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#f6f4ef;color:#6f695f;font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;transition:opacity .25s ease;pointer-events:none}#stet-live-loading p{margin:0}#stet-live-loading strong{color:#24221d;font-weight:600}#stet-live-loading.stet-live-done{opacity:0}#stet-live-loading.stet-live-done .stet-live-spinner{animation:none}.stet-live-spinner{width:22px;height:22px;border-radius:50%;border:2px solid #ddd6ca;border-top-color:#817b70;animation:stet-live-spin .8s linear infinite}@keyframes stet-live-spin{to{transform:rotate(360deg)}}</style>`
   const script = `<script>(function(){var done=false;function hide(){if(done)return;done=true;var el=document.getElementById('stet-live-loading');if(!el)return;el.classList.add('stet-live-done');setTimeout(function(){el.remove()},300)}window.addEventListener('load',function(){setTimeout(hide,350)},{once:true});setTimeout(hide,12000)})()</script>`
   let out = html
@@ -2130,8 +2196,14 @@ export function renderProxyPage(
 ): string {
   const target = new URL(finalUrl)
   const origin = target.origin
-  const base = new URL('.', finalUrl).href
+  // A page that builds its own URLs at runtime (GTA III writes its loader tags
+  // with `document.write`) resolves them against this base. Pointing it at the
+  // site's real directory sent those requests straight to the original host,
+  // which on a filtered network is the block itself; it points at the same
+  // directory through this proxy instead.
   const app = new URL(proxyUrl)
+  const siteBase = new URL('.', finalUrl).href
+  const base = assetProxyPath(proxyUrl, siteBase) ?? siteBase
   // Give the page the path it expects while keeping its real location on the
   // proxy origin. A router that reads window.location.pathname then resolves
   // the right route instead of showing its own not-found page.
@@ -2167,5 +2239,5 @@ export function renderProxyPage(
   // disabled and its click handler returns before doing anything. Inside the
   // proxy the page is already where it belongs, so the gate is opened.
   ready = ready.replace('let modeReady = window.parent === window;', 'let modeReady = true;')
-  return addLoadingState(ready, target.hostname.replace(/^www\./, ''))
+  return addLoadingState(neutraliseDocumentName(ready))
 }

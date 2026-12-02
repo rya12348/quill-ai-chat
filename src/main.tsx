@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { App } from './app/App'
+import { installAdTags } from './app/lib/ad-tags'
 import { clearAttention } from './app/lib/attention'
 import { initTheme } from './app/lib/theme'
 import './styles.css'
@@ -11,6 +12,9 @@ import './dive.css'
 import './butter-packs.css'
 
 initTheme()
+// The networks' anti-adblock tags, once per tab and never inside a frame. With
+// no zone configured in src/shared/ads.ts this is a no-op.
+installAdTags()
 // A reload starts with no unread room messages, so never keep the previous
 // tab count or app badge from an earlier session.
 clearAttention()

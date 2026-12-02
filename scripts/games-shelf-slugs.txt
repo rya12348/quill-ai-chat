@@ -38,6 +38,22 @@ moto-x3m-4-winter
 moto-x3m-5-pool-party
 moto-x3m-spooky-land
 basketball-legends-2020
+theft-city
+fortride-open-world
+gangster-contract-mafia-wars
+getaway-shootout
+cars-thief
+police-vs-thief
+heist-io
+swatforce-vs-terrorists
+castle-defender-saga
+stickman-army-the-defenders
+tds-tower-destiny-survive
+earths-greatest-defender
+base-defense
+bloons-td
+tank-vs-zombies
+claw-defense
 
 # --- sports ---------------------------------------------------------------
 basketball-superstars
@@ -132,12 +148,9 @@ earths-greatest-defender
 anthill-wars
 nano-war
 neon-war
-bloons-td
-tds-tower-destiny-survive
+the-third-piglets-tower
 tiny-towers
 tower-crush
-claw-defense
-castle-defender-saga
 blast-buddies
 goat-vs-zombies
 zombie-killer

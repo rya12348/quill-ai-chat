@@ -18,30 +18,54 @@ import { seedStatements } from '../seed'
 
 export const account = new Hono<AppContext>()
 
+type UsageCounts = { replies: number; research: number; analyze: number; build: number }
+
+/**
+ * Every page load asks for /me, and each answer used to cost three reads and a
+ * write. One isolate serves many loads, so the answer is held for twenty
+ * seconds. The counters can lag that long without hurting anyone: the chat
+ * route still claims the real allowance from the database before it replies.
+ */
+const profileCache = new Map<string, { at: number; displayName: string; counts: UsageCounts }>()
+const PROFILE_TTL_MS = 20_000
+const PROFILE_CACHE_MAX = 500
+
 account.get('/me', async (c) => {
   const user = c.get('user')
   const db = c.get('db')
   const mode = authMode(c.env, c.req.raw)
   const unlimitedBuilds = isOwner(c.env, user, c.req.raw)
-  const known = await db.prepare(`SELECT 1 FROM users WHERE owner_sub = ?`).bind(user.sub).first()
-  if (!known) {
-    const statements = [db.prepare(`INSERT INTO users (owner_sub, created_at) VALUES (?, ?)`).bind(user.sub, now())]
-    // Only the development identity gets a sample conversation.
-    if (mode === 'development') statements.push(...seedStatements(db, user.sub))
-    await db.batch(statements)
+  const guestKey = isGuestUser(user) ? await guestUsageKey(c.req.raw) : ''
+  const cacheKey = `${user.sub}|${guestKey}`
+  const cached = profileCache.get(cacheKey)
+  let profile: { displayName: string; counts: UsageCounts }
+  if (cached && Date.now() - cached.at <= PROFILE_TTL_MS) {
+    profile = cached
+  } else {
+    const known = await db.prepare(`SELECT 1 FROM users WHERE owner_sub = ?`).bind(user.sub).first()
+    if (!known) {
+      const statements = [db.prepare(`INSERT INTO users (owner_sub, created_at) VALUES (?, ?)`).bind(user.sub, now())]
+      // Only the development identity gets a sample conversation.
+      if (mode === 'development') statements.push(...seedStatements(db, user.sub))
+      await db.batch(statements)
+    }
+    // Guests may have cleared their cookie; show the same address-keyed
+    // allowance the chat route enforces instead of a misleading fresh count.
+    await rememberRoomPerson(db, user).catch((error) => console.warn('room_people_touch_failed', error))
+    const counts: UsageCounts = guestKey ? await guestUsageToday(db, guestKey) : await usageToday(db, user.sub)
+    const row = await db
+      .prepare(`SELECT display_name FROM room_profiles WHERE user_sub = ?`)
+      .bind(user.sub)
+      .first<{ display_name: string }>()
+    profile = { displayName: row?.display_name.trim() || user.name || 'Guest', counts }
+    if (profileCache.size > PROFILE_CACHE_MAX) profileCache.clear()
+    profileCache.set(cacheKey, { at: Date.now(), ...profile })
   }
+  const counts = profile.counts
   const lanes = aiConfigured(c.env)
     ? []
     : publicLanes(c.env).filter((lane) => isLocalBridgeRequest(c.req.raw) || !lane.model.startsWith('buffy'))
-  // Guests may have cleared their cookie; show the same address-keyed
-  // allowance the chat route enforces instead of a misleading fresh count.
-  await rememberRoomPerson(db, user).catch((error) => console.warn('room_people_touch_failed', error))
-  const counts = isGuestUser(user) ? await guestUsageToday(db, await guestUsageKey(c.req.raw)) : await usageToday(db, user.sub)
-  const profile = await db
-    .prepare(`SELECT display_name FROM room_profiles WHERE user_sub = ?`)
-    .bind(user.sub)
-    .first<{ display_name: string }>()
-  const displayName = profile?.display_name.trim() || user.name
+  const displayName = profile.displayName
   const body: Me = {
     user: { sub: user.sub, name: displayName, email: user.email, picture: user.picture },
     capabilities: {

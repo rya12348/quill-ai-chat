@@ -6,11 +6,6 @@ const STORAGE_KEY = 'theme'
 const listeners = new Set<() => void>()
 let initialized = false
 
-function systemTheme(): Theme {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light'
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
 function savedTheme(): Theme | undefined {
   if (typeof window === 'undefined') return undefined
   try {
@@ -54,16 +49,10 @@ export function initTheme() {
     applyTheme('light', false)
     return
   }
-  const saved = savedTheme()
-  applyTheme(saved ?? systemTheme(), false)
-  if (saved) return
-  const media = window.matchMedia?.('(prefers-color-scheme: dark)')
-  if (!media) return
-  const onChange = (event: MediaQueryListEvent) => {
-    if (!savedTheme()) applyTheme(event.matches ? 'dark' : 'light', false)
-  }
-  if (media.addEventListener) media.addEventListener('change', onChange)
-  else media.addListener(onChange)
+  // Ink opens dark. A shelf of games reads as one in the dark, and a white page
+  // at 11pm is the wrong first impression. The toggle still offers light, and a
+  // saved choice wins over this default.
+  applyTheme(savedTheme() ?? 'dark', false)
 }
 
 function subscribe(listener: () => void) {

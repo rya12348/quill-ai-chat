@@ -444,6 +444,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS http_errors_created ON http_errors(created_at)`,
   // All-time unique counts and per-page rankings both look up visitor hashes.
   `CREATE INDEX IF NOT EXISTS site_visits_visitor ON site_visits(visitor_hash)`,
+  // Diagnostics are pruned by token and age; without this the prune scans.
+  `CREATE TABLE IF NOT EXISTS proxy_diagnostics (token TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, href TEXT NOT NULL, detail TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS proxy_diagnostics_token_at ON proxy_diagnostics(token, at)`,
   // Named chat rooms. The main room is seeded below and cannot be removed by
   // the app. Private rows keep only a PBKDF2 hash; the password itself is
   // never stored, logged or returned. room_access is the server-side unlock

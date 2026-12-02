@@ -1103,7 +1103,7 @@ export function Chat() {
                 Try again
               </button>
             ) : (
-              <button type="button" onClick={() => navigate('/')} className="mt-2 text-[14px] text-muted underline underline-offset-2 hover:text-fg">
+              <button type="button" onClick={() => navigate('/chat')} className="mt-2 text-[14px] text-muted underline underline-offset-2 hover:text-fg">
                 Start a new one
               </button>
             )}

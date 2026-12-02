@@ -3,6 +3,11 @@
   "name": "ink-harbor-2f9",
   "pages_build_output_dir": "../dist/client",
   "compatibility_date": "2026-09-29",
+  // The worker bundle reaches Node builtins (the repo's own tooling shares
+  // modules with it). Without this flag the module throws as it loads and Pages
+  // serves the static shell for every /api/ request — the site looks fine and
+  // none of its API works.
+  "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "APP_ORIGIN": "https://www.inkbrowser.dpdns.org",
     "AGENT_UNLIMITED": "1",

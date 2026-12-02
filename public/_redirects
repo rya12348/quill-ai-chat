@@ -1,0 +1,8 @@
+# The sponsored click-through, answered by the static asset server.
+#
+# `/go/offer` is on Ink's own origin so the network's address never appears in
+# the page, in history, or in a link a classroom filter can read. The Worker
+# answers the same path with the same destination (src/worker/index.ts); this
+# line keeps the click paying even on a deploy that published without attaching
+# the Worker, which is what left the site API-less on 2026-12-02.
+/go/offer  https://uplcm.com/4/12398553  302

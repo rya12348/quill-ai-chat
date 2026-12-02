@@ -6,6 +6,7 @@
  * and it never uses the cloud browser, which belongs to the AI Agent alone
  * (see AGENTS.md).
  */
+import { CLASSICS } from './games-extra'
 import { SPONSORS } from './sponsors'
 
 export type InkSite = {
@@ -28,7 +29,7 @@ export const INK_SITES: InkSite[] = [
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
   // kiwi's own Omegle client: it opens straight into the chat, where the
   // omegle.onl landing page spends a screen on its pitch first.
-  { id: 'omegle', name: 'Omegle', url: 'https://kiwi.college/storage/omegle.html', color: '#3B5BFE', icon: '/apps/omegle.png' },
+  { id: 'omegle', name: 'Omegle', url: 'https://kiwi.college/storage/omegle.html', color: '#3B5BFE', icon: '/apps/video-chat.png' },
   { id: 'steam', name: 'Steam', url: 'https://store.steampowered.com/', color: '#1B2838' },
   { id: 'spotify', name: 'Spotify', url: 'https://open.spotify.com/', color: '#1DB954' },
   // The dive game. It opens Ink's own build from the mirrored client rather than
@@ -75,6 +76,13 @@ for (const site of INK_SITES) {
 // address bar never learns who is paying for the slot.
 for (const sponsor of SPONSORS) {
   if (sponsor.url) SITE_BY_CODE[siteCode(sponsor.url)] = sponsor.url
+}
+
+// The hand-listed games (GTA, Duckcraft, the FNAF run) are real websites on
+// hosts a classroom filter knows by name, so a tile frames them through the
+// proxy like any shortcut instead of pointing an iframe at the domain.
+for (const game of CLASSICS) {
+  SITE_BY_CODE[siteCode(game.url)] = game.url
 }
 
 /** The site a shortcut handle points at, if Ink knows it. */
@@ -133,12 +141,39 @@ export function commandTarget(text: string): string | undefined {
  * icon now comes from Ink's own origin and the browser never names the site.
  */
 export function siteIconPath(url = ''): string {
-  let host = url
+  const host = iconHost(url)
+  return host ? `/api/app-icon/${iconCodeFor(host)}` : ''
+}
+
+/** A site's own host, without `www.`, or '' when the tile has no address. */
+function iconHost(url: string): string {
   try {
-    host = new URL(url).hostname.replace(/^www\./, '')
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, '')
   } catch {
     // A tile with no website gets no icon; its monogram covers it.
     return ''
   }
-  return host ? `/api/app-icon/${encodeURIComponent(host)}` : ''
+}
+
+/**
+ * The opaque handle an app's icon is fetched by.
+ *
+ * The request used to carry the hostname (`/api/app-icon/instagram.com`), so
+ * merely opening the shelf told a filter every site the person was about to
+ * open — the same leak the shortcut handles exist to close. A hash of the host
+ * is enough for Ink to find the icon, and it names nothing.
+ */
+export function iconCodeFor(host: string): string {
+  return siteCode(`https://${host.toLowerCase().replace(/^www\./, '')}`)
+}
+
+const ICON_HOST_BY_CODE = new Map<string, string>()
+for (const site of INK_SITES) {
+  const host = iconHost(site.url ?? '')
+  if (host && !ICON_HOST_BY_CODE.has(iconCodeFor(host))) ICON_HOST_BY_CODE.set(iconCodeFor(host), host)
+}
+
+/** The host an icon handle points at, or '' when the shelf does not carry it. */
+export function hostForIconCode(code: string): string {
+  return ICON_HOST_BY_CODE.get(code.toLowerCase()) ?? ''
 }

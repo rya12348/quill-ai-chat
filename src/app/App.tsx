@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 
 import { Butter } from './pages/Butter'
 import { ButterArchive } from './pages/ButterArchive'
@@ -7,7 +7,7 @@ import { ButterDive } from './pages/ButterDive'
 import { ButterPack } from './pages/ButterPack'
 import { ButterPacks } from './pages/ButterPacks'
 import { KrillionSource } from './pages/KrillionSource'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { BacktickNewTab } from './components/BacktickNewTab'
 import { ConnectionRecovery } from './components/ConnectionRecovery'
@@ -18,13 +18,13 @@ import { Spinner, ToastProvider } from './components/ui'
 import { ApiError, useMe } from './lib/api'
 import { usePageTraffic } from './lib/traffic'
 import { Analytics } from './pages/Analytics'
+import { Arcade } from './pages/Arcade'
 import { Browser } from './pages/Browser'
 import { BrowserAgent } from './pages/BrowserAgent'
 import { BrowserView } from './pages/BrowserView'
 import { Buffy } from './pages/Buffy'
 import { BuffyCode } from './pages/BuffyCode'
 import { Chat } from './pages/Chat'
-import { Games } from './pages/Games'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
 import { Library } from './pages/Library'
@@ -86,10 +86,85 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
   }
 }
 
+/** `/games` was the shelf; it is the home page now, and its `?s=` handle must survive. */
+function GamesRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/', search }} replace />
+}
+
 /** Counts SPA page views; the static asset server cannot see them. */
 function PageTraffic() {
   usePageTraffic()
   return null
+}
+
+/**
+ * A first-time visitor gets a guest identity instead of a sign-in wall.
+ *
+ * The shelf sat behind "Sign in to Ink": a shared link, a TikTok bio or a
+ * Discord post all died on that screen, before anyone saw a game. A guest
+ * identity costs one request and no typing, so the first thing a visitor sees
+ * is the shelf. Signing in stays at `/auth` for anyone who wants their chats
+ * kept, and a guest can still chat.
+ *
+ * One attempt per tab per minute. A browser that refuses to store the cookie
+ * would otherwise reload forever; after that the gate falls back to the form.
+ */
+function GuestEntry() {
+  const location = useLocation()
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const target = `${location.pathname}${location.search}` || '/'
+    const key = 'ink.guest-entry'
+    const now = Date.now()
+    let last = 0
+    try {
+      last = Number(sessionStorage.getItem(key) ?? 0)
+    } catch {
+      last = 0
+    }
+    if (now - last < 60_000) {
+      // Asked once already in this tab and still signed out: let the person
+      // choose, rather than reloading in a loop.
+      setFailed(true)
+      return
+    }
+    try {
+      sessionStorage.setItem(key, String(now))
+    } catch {
+      // Storage can be blocked; the cookie path still works without it.
+    }
+    let cancelled = false
+    void (async () => {
+      try {
+        const response = await fetch('/api/auth/guest', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ returnTo: target }).toString(),
+        })
+        if (cancelled) return
+        if (!response.ok) {
+          setFailed(true)
+          return
+        }
+        window.location.replace(target)
+      } catch {
+        if (!cancelled) setFailed(true)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [location.pathname, location.search])
+
+  if (failed) return <SignIn />
+  return (
+    <div className="grid min-h-dvh place-items-center">
+      <Spinner />
+    </div>
+  )
 }
 
 function Gate() {
@@ -101,7 +176,7 @@ function Gate() {
       </div>
     )
   }
-  if (me.error instanceof ApiError && me.error.status === 401) return <SignIn />
+  if (me.error instanceof ApiError && me.error.status === 401) return <GuestEntry />
   if (me.error) {
     const status = me.error instanceof ApiError ? me.error.status : 0
     // A 5xx is the server having a bad moment, not a setup problem: offer the
@@ -126,15 +201,19 @@ function Gate() {
         <Route path="browser/live" element={<BrowserView />} />
         <Route path="live" element={<Navigate to="/browser" replace />} />
         <Route element={<Shell />}>
-          <Route index element={<Chat />} />
+          {/* The front door: every app and every game in one place. */}
+          <Route index element={<Arcade />} />
+          <Route path="chat" element={<Chat />} />
           <Route path="c/:id" element={<Chat />} />
           <Route path="buffy" element={<Buffy />} />
           <Route path="buffy/code" element={<BuffyCode />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="library" element={<Library />} />
-          {/* The games shelf: catalogue games embedded from their own origin,
-              never through the proxy. */}
-          <Route path="games" element={<Games />} />
+          {/* The shelf lives on the home page now; old /games links keep their handle. */}
+          <Route path="games" element={<GamesRedirect />} />
+          <Route path="arcade" element={<Navigate to="/" replace />} />
+          {/* Ink's own page: every app and game in one place. */}
+          <Route path="arcade" element={<Arcade />} />
           <Route path="humanizer" element={<Humanizer />} />
           <Route
             path="tools/pdf"

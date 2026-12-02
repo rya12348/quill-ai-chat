@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Menu as MenuIcon, Bot, ChevronDown, Code2, Eye, Fish, Gamepad2, Globe2, Joystick, Library as LibraryIcon, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PenLine, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
+import { Menu as MenuIcon, Bot, ChevronDown, Code2, Eye, Fish, Globe2, Joystick, Library as LibraryIcon, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PenLine, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -43,7 +43,8 @@ export function Shell() {
   // Remembered between visits; the drawer is separate and always starts closed.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') === 'closed')
   const location = useLocation()
-  const isChatSurface = location.pathname === '/' || location.pathname === '/room' || location.pathname.startsWith('/c/')
+  const isChatSurface =
+    location.pathname === '/chat' || location.pathname === '/room' || location.pathname.startsWith('/c/')
   // Butter's two pages are the game's own pages: the shipped dive and party fill
   // the window, so Ink's sidebar and mobile header stay out of them.
   const isGameSurface = location.pathname === '/butter' || location.pathname.startsWith('/butter/')
@@ -178,7 +179,7 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
       </div>
       <div className="px-3">
         <NavLink
-          to={selectedProject ? `/?project=${encodeURIComponent(selectedProject)}` : '/'}
+          to={selectedProject ? `/chat?project=${encodeURIComponent(selectedProject)}` : '/chat'}
           end
           className={({ isActive }) =>
             cx('relative flex h-10 items-center gap-2.5 rounded-control px-3 text-[15px] font-medium transition-colors', isActive && !turn ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
@@ -188,22 +189,13 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
           New chat
         </NavLink>
         <NavLink
-          to="/games"
+          to="/"
           className={({ isActive }) =>
             cx('relative mt-0.5 flex h-10 items-center gap-2.5 rounded-control px-3 text-[15px] font-medium transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
           }
         >
           <Joystick className="size-[17px]" />
           Games
-        </NavLink>
-        <NavLink
-          to="/arcade"
-          className={({ isActive }) =>
-            cx('relative mt-0.5 flex h-10 items-center gap-2.5 rounded-control px-3 text-[15px] font-medium transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
-          }
-        >
-          <Gamepad2 className="size-[17px]" />
-          Arcade
         </NavLink>
 
         <button

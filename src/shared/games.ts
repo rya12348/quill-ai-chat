@@ -197,16 +197,27 @@ export const CATALOG: CatalogGame[] = [
 ]
 
 /**
- * Where a game runs. A Poki game loads through Ink's own route, which serves the
- * game document from this origin: its address is in the query string of a
- * request the browser makes to Ink, never in the page's own URL or history. A
- * classic (GTA 3, Plants vs Zombies and the rest) loads on the host that made
- * it, since Ink cannot serve a game it does not host; the page's URL is still
- * only the shelf's opaque handle.
+ * The address a tile plays: the game's own page, or its Poki slug.
+ *
+ * This is what a tile's handle hashes, and what Ink's proxy is asked for. It is
+ * never opened directly.
+ */
+export function gameSourceUrl(game: CatalogGame): string {
+  if (game.url) return game.url
+  return `https://poki.com/en/g/${game.slug}`
+}
+
+/**
+ * Where a game runs — always Ink's own origin.
+ *
+ * A Poki game loads through `/api/poki-play`, which serves the game document
+ * from this origin and rewrites its assets to match. A classic (GTA 3,
+ * Duckcraft, the FNAF run) is a real website, so the player opens a proxy
+ * session for it (`Arcade`) and plays it from the frame origin. Its host is a
+ * domain a classroom filter blocks by name, so this address is never used as a
+ * frame source: the frame only ever carries the proxy's capability path.
  */
 export function gameFrameUrl(game: CatalogGame): string {
-  // A classic plays on the host that made it (Math Index's port list); the Poki
-  // shelf runs through Ink's own route.
   if (game.url) return game.url
   return `/api/poki-play?url=${encodeURIComponent(`https://poki.com/en/g/${game.slug}`)}`
 }
@@ -218,7 +229,7 @@ export function gameThumbUrl(game: CatalogGame): string {
 
 const BY_CODE: Record<string, CatalogGame> = {}
 for (const game of CATALOG) {
-  BY_CODE[siteCode(gameFrameUrl(game))] = game
+  BY_CODE[siteCode(gameSourceUrl(game))] = game
 }
 
 /** The game a tile handle points at, if the shelf still carries it. */
@@ -228,5 +239,5 @@ export function gameFromCode(code: string): CatalogGame | undefined {
 
 /** Where a tile goes: the shelf's own page, never the game's address. */
 export function gamePath(game: CatalogGame): string {
-  return `/games?s=${siteCode(gameFrameUrl(game))}`
+  return `/games?s=${siteCode(gameSourceUrl(game))}`
 }

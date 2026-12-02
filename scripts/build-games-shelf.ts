@@ -72,7 +72,7 @@ function cleanTitle(raw: string): string {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&')
-    .replace(/\s*[-|–]\s*Play Online for Free!.*$/i, '')
+    .replace(/\s*[-|–]\s*Play (?:Online )?for Free!?.*$/i, '')
     .replace(/\s*\|\s*Poki\s*$/i, '')
     .replace(/\s*[-|–]\s*Poki\s*$/i, '')
     .trim()

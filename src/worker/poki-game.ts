@@ -67,6 +67,27 @@ export function rewritePokiUrls(text: string, base = ''): string {
   )
 }
 
+/**
+ * The hostname check Poki's sitelock games make about their own document.
+ *
+ * `pksl.js` sends a game document that is not on a Poki hostname to
+ * `poki.com/sitelock`, and a studio build repeats the check itself: Moto X3M
+ * draws "This is version is url-locked" when `checkDomain` fails. A proxied
+ * document can never carry Poki's hostname, however its URLs were rewritten,
+ * so the game refused to start behind an unreadable black screen.
+ *
+ * The check is answered with the hostname the game is licensed to run on, which
+ * is the only one it accepts. Nothing a visitor sees changes: the document is
+ * still Poki's own, still served from this origin, and Ink's URL still names
+ * nothing.
+ */
+const SITE_LOCK_CHECK = /checkDomain\(\s*document\.URL\.split\(\s*["']\/\/["']\s*\)\[1\]\.split\(\s*["']\/["']\s*\)\[0\]\s*\)/g
+
+export function unlockPokiSiteLock(text: string): string {
+  if (!text.includes('checkDomain')) return text
+  return text.replace(SITE_LOCK_CHECK, 'checkDomain("poki.com")')
+}
+
 function isTextualAsset(type: string, path: string): boolean {
   if (TEXTUAL_TYPE.test(type)) return true
   return type === 'application/octet-stream' && TEXTUAL_PATH.test(path)
@@ -245,6 +266,11 @@ function addGameShims(html: string): string {
       /<script\b[^>]*\bsrc\s*=\s*(["'])(?:https?:)?\/\/game-cdn\.poki\.com\/scripts\/[^"']*poki-sdk[^"']*\1[^>]*>\s*<\/script>/gi,
       '',
     )
+    // Poki's sitelock file exists only to send the document to
+    // `poki.com/sitelock`, a host a filtered network blocks. The document stays
+    // where it is, and the navigation guard above would cancel that jump
+    // anyway, so the file is not worth loading.
+    .replace(/<script\b[^>]*\bsrc\s*=\s*(["'])[^"']*pksl\.js[^"']*\1[^>]*>\s*<\/script>/gi, '')
   const shim = `<script>(function(){
 var cookies=new Map();
 function readCookies(){var out=[];cookies.forEach(function(value,name){out.push(name+'='+value)});return out.join('; ')}
@@ -266,6 +292,22 @@ try{
 var sdk={init:function(){return Promise.resolve()},getURLParam:function(name){try{var value=new URLSearchParams(window.location.search).get(String(name));return value===null?undefined:value}catch(error){return undefined}},gameLoadingStart:function(){},gameLoadingFinished:function(){},gameLoadingProgress:function(){},gameplayStart:function(){},gameplayStop:function(){},commercialBreak:function(){return Promise.resolve()},rewardedBreak:function(){return Promise.resolve(true)},showLeaderboard:function(){return Promise.resolve()},measure:function(){},setDebug:function(){},movePill:function(){},shareableURL:function(){try{return location.href}catch(error){return ''}},isAdBlocked:function(){return false}};
 var quiet=function(){return Promise.resolve()};
 window.PokiSDK=typeof Proxy==='function'?new Proxy(sdk,{get:function(target,key){if(key in target)return target[key];if(typeof key==='symbol')return undefined;return quiet}}):sdk;
+}catch(error){}
+// Poki's biggest games (Subway Surfers, the studio titles) carry a sitelock:
+// when their document is not served from Poki's own game host they navigate
+// themselves to poki.com/sitelock, which a browser refuses to frame, so the
+// tile showed "poki.com refused to connect" instead of a game. The lock is a
+// plain navigation, and the Navigation API can cancel one, so the game stays
+// where it is — it boots and plays normally once it cannot leave.
+try{
+if(window.navigation&&window.navigation.addEventListener){
+window.navigation.addEventListener('navigate',function(event){
+try{
+var target=new URL(event.destination.url);
+if(target.origin!==window.location.origin)event.preventDefault();
+}catch(error){}
+});
+}
 }catch(error){}
 })()</script>`
   const late = `<script>try{pokiDebug=true}catch(error){window.pokiDebug=true}</script>`
@@ -523,7 +565,7 @@ export async function proxyPokiGameAsset(
     if (text.length > MAX_GAME_HTML_CHARS) {
       return new Response(text, { status: 200, headers: gameHeaders(type, 'public, max-age=300') })
     }
-    return new Response(rewritePokiUrls(text, appOrigin), {
+    return new Response(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin)), {
       status: 200,
       headers: gameHeaders(type, 'public, max-age=300'),
     })
@@ -584,7 +626,10 @@ export async function proxyPokiCdnAsset(
     if (text.length > MAX_GAME_HTML_CHARS) {
       return new Response(text, { status: 200, headers: gameHeaders(type, 'public, max-age=300') })
     }
-    return new Response(rewritePokiUrls(text, appOrigin), { status: 200, headers: gameHeaders(type, 'public, max-age=300') })
+    return new Response(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin)), {
+      status: 200,
+      headers: gameHeaders(type, 'public, max-age=300'),
+    })
   }
   return new Response(response.body, { status: 200, headers: gameHeaders(type, 'public, max-age=300') })
 }

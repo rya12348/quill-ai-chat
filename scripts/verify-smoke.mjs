@@ -7,7 +7,7 @@
  *
  *   npm run verify:smoke              # production
  *   npm run verify:smoke -- --local   # the dev server
- *   npm run verify:smoke -- --only butter,poki,arcade
+ *   npm run verify:smoke -- --only butter,poki,chat
  *
  * Each surface runs scripts/verify-page.mjs in its own browser, so one failure
  * does not hide the next. The run continues after a failure and reports every
@@ -30,7 +30,7 @@ const SURFACES = [
   { name: 'math', path: '/math', settle: 2500, why: 'the browser tile opens' },
   { name: 'butter', path: '/butter', settle: 3500, why: 'the game table opens' },
   { name: 'poki', path: '/proxy?s=02sco4d', settle: 4000, why: 'the proxy renders a real site' },
-  { name: 'arcade', path: '/arcade', settle: 3000, why: 'apps and the game shelf render' },
+  { name: 'chat', path: '/chat', settle: 2500, why: 'the chat still opens' },
 ];
 
 function only() {
