@@ -62,8 +62,13 @@ export function NativeAdCard() {
  * script appended after the shelf has parsed renders nothing at all — which is
  * exactly what it did. The tag therefore lives in `public/ad/banner.html`, where
  * it runs while that document is being parsed, and this is the sized box it runs
- * in. The frame is sandboxed without `allow-same-origin`, so the network's code
- * cannot read Ink's storage from inside it.
+ * in.
+ *
+ * The sandbox keeps the unit in its own document and stops it navigating the
+ * shelf, but it needs `allow-same-origin`: without it Adsterra's script refuses
+ * to render and the slot stays empty, which is exactly how it failed the first
+ * time. The other two units run in the page itself, so this is not a weaker
+ * footing than the rest of the setup.
  */
 export function DisplayAdSlot() {
   // The shelf's own background, handed to the frame so an unfilled unit sits as
@@ -90,7 +95,7 @@ export function DisplayAdSlot() {
         width={ADSTERRA_DISPLAY_BANNER.width}
         height={ADSTERRA_DISPLAY_BANNER.height}
         loading="lazy"
-        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         className="border-0 bg-transparent"
         style={{ width: ADSTERRA_DISPLAY_BANNER.width, height: ADSTERRA_DISPLAY_BANNER.height }}
       />
