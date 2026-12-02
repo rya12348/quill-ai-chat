@@ -27,9 +27,12 @@ export const INK_SITES: InkSite[] = [
   { id: 'movies', name: 'Movies', url: 'https://tubitv.com/', color: '#FA541C', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
-  // kiwi's own Omegle client: it opens straight into the chat, where the
-  // omegle.onl landing page spends a screen on its pitch first.
-  { id: 'omegle', name: 'Omegle', url: 'https://kiwi.college/storage/omegle.html', color: '#3B5BFE', icon: '/apps/video-chat.png' },
+  // The stranger-chat client is served from Ink itself (`/talk/`), not proxied.
+  // Its own page is a static file whose only outside call is a websocket to the
+  // server that matches the strangers; proxying the page put a second layer in
+  // front of that socket for no benefit, and a proxied copy needed the Worker
+  // (and its daily requests) just to show a page that never changes.
+  { id: 'omegle', name: 'Omegle', app: '/talk/', color: '#3B5BFE', icon: '/apps/video-chat.png' },
   { id: 'steam', name: 'Steam', url: 'https://store.steampowered.com/', color: '#1B2838' },
   { id: 'spotify', name: 'Spotify', url: 'https://open.spotify.com/', color: '#1DB954' },
   // The dive game. It opens Ink's own build from the mirrored client rather than

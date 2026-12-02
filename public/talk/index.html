@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>window.KIWI_SERVER='https://kiwi.college';</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Video chat</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    background: #ddd8c4;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 13px;
+    color: #333;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ── */
+  #header {
+    background: #fff;
+    border-bottom: 1px solid #ccc;
+    padding: 5px 10px;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    height: 44px;
+  }
+
+  #logo {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    text-decoration: none;
+  }
+
+  #logo img.icon     { height: 32px; width: 32px; object-fit: contain; border-radius: 4px; }
+  #logo img.wordmark { height: 22px; object-fit: contain; }
+
+  #kiwi-corner {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+  }
+  #kiwi-corner img {
+    height: 30px;
+    width: 30px;
+    object-fit: contain;
+    border-radius: 4px;
+    filter: drop-shadow(0 0 4px rgba(48,255,0,0.5));
+  }
+
+  /* ── Body ── */
+  #body {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    padding: 6px;
+    gap: 6px;
+    min-height: 0;
+  }
+
+  /* ── Left column ── */
+  #vid-col {
+    width: 320px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border: 1px solid #aaa;
+  }
+
+  .vid-half {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #stranger-half { background: #6e6e6e; border-bottom: 1px solid #aaa; }
+  #local-half    { background: #111; }
+
+  .vid-half video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  #localVideo { transform: scaleX(-1); }
+  /* Owner invert: the stranger sees the owner mirrored left-to-right. The owner's
+     own preview is already mirrored, so it already matches what the stranger sees. */
+  #remoteVideo.flipped { transform: scaleX(-1); }
+  /* With invert on, the owner's preview un-mirrors too, so the owner sees the change. */
+  #localVideo.flipped { transform: none; }
+
+  /* spinner */
+  .spin {
+    width: 26px; height: 26px;
+    border: 3px solid rgba(255,255,255,0.15);
+    border-top-color: rgba(255,255,255,0.65);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    position: absolute;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .cam-off-msg {
+    color: rgba(255,255,255,0.45);
+    font-size: 12px;
+    text-align: center;
+    padding: 12px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── Right column ── */
+  #chat-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid #aaa;
+    min-width: 0;
+  }
+
+  #chat-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #333;
+  }
+
+  #chat-log::-webkit-scrollbar { width: 6px; }
+  #chat-log::-webkit-scrollbar-track { background: #f4f4f4; }
+  #chat-log::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+
+  .cl { margin-bottom: 1px; word-break: break-word; }
+  .cl .who { font-weight: bold; }
+  .cl.you      .who { color: #900; }
+  .cl.stranger .who { color: #009; }
+  .cl.status       { color: #666; font-style: italic; }
+
+  /* ── Bottom bar ── */
+  #bar {
+    display: flex;
+    border-top: 1px solid #aaa;
+    flex-shrink: 0;
+    height: 52px;
+  }
+
+  #action-btn {
+    background: #5b8dd9;
+    color: #fff;
+    border: none;
+    border-right: 1px solid #4a7bc4;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: bold;
+    padding: 0 14px;
+    min-width: 62px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.2;
+    gap: 1px;
+  }
+  #action-btn:hover { background: #4a7bc4; }
+
+  #esc-label {
+    font-size: 10px;
+    font-weight: normal;
+    color: rgba(255,255,255,0.75);
+  }
+
+  #chat-input {
+    flex: 1;
+    border: none;
+    padding: 8px 10px;
+    font-size: 13px;
+    outline: none;
+    resize: none;
+    font-family: Arial, Helvetica, sans-serif;
+    height: 52px;
+    min-height: 52px;
+    max-height: 52px;
+    color: #333;
+  }
+  #chat-input:disabled { background: #f9f9f9; color: #999; }
+
+  #send-btn {
+    background: #5b8dd9;
+    color: #fff;
+    border: none;
+    border-left: 1px solid #4a7bc4;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: bold;
+    padding: 0 16px;
+    flex-shrink: 0;
+  }
+  #send-btn:hover { background: #4a7bc4; }
+  #send-btn:disabled { background: #a0b8e0; cursor: default; }
+
+  /* ── Owner tag (seen by the stranger) ── */
+  .cl.owner .who { color: #c58a00; }
+  /* Owner tag: viewer's Kiwi theme color, black text, Kiwi wordmark type (Inter as rendered on the homepage: 700, -0.5px), Kiwi logo first. */
+  .owner-badge, #ownerFlag {
+    display: inline-flex; align-items: center;
+    background: var(--kiwi-tag, #30ff00); color: #000;
+    font-family: "Inter", sans-serif; font-weight: 700; letter-spacing: -0.5px;
+    line-height: 1; box-shadow: none; text-shadow: none;
+  }
+  .owner-badge img, #ownerFlag img { object-fit: contain; flex: none; }
+  .owner-badge {
+    gap: 3px; margin-right: 4px; padding: 2px 6px 2px 3px; border-radius: 4px;
+    font-size: 11px; vertical-align: -2px;
+  }
+  .owner-badge img { width: 13px; height: 13px; }
+  #ownerFlag {
+    position: absolute; top: 8px; left: 8px; z-index: 3;
+    gap: 5px; padding: 4px 10px 4px 5px; border-radius: 6px; font-size: 15px;
+  }
+  #ownerFlag img { width: 20px; height: 20px; }
+
+  /* ── Owner tools (only after owner sign-in) ── */
+  #owner-bar {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 6px 8px; border-top: 1px solid #aaa; background: #1b1b1b; color: #ddd; font-size: 12px;
+  }
+  #owner-bar .ob-title { font-weight: bold; color: #ffcf40; margin-right: 4px; }
+  #owner-bar button {
+    border: 1px solid #444; background: #2c2c2c; color: #eee; border-radius: 4px;
+    padding: 5px 9px; font-size: 12px; cursor: pointer;
+  }
+  #owner-bar button:hover { background: #3a3a3a; }
+  #owner-bar button[aria-pressed="true"] { background: var(--kiwi-tag, #30ff00); color: #000; border-color: var(--kiwi-tag, #30ff00); font-weight: bold; }
+  #owner-bar .ob-sep { width: 1px; height: 20px; background: #444; margin: 0 4px; }
+
+  /* ── Jumpscare (shown to the stranger) ── */
+  /* 1-second scare: violent shake, glitching photo, TV static, red/black flashes. */
+  #scare{position:fixed;inset:0;z-index:2147483647;background:#000;overflow:hidden;pointer-events:none}#scare img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;filter:brightness(1.3) contrast(1.3)}#scare.go img{animation:scare-shake .045s steps(1) infinite,scare-glitch .26s steps(1) infinite}#scare::before{content:'';position:absolute;inset:-40px;z-index:2;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");mix-blend-mode:screen;opacity:0}#scare.go::before{animation:scare-static .09s steps(1) infinite,scare-staticfade 1s linear both}#scare::after{content:'';position:absolute;inset:0;z-index:3;opacity:0}#scare.go::after{animation:scare-flash 1s steps(1) both}@keyframes scare-shake{0%{transform:scale(1.1) translate(0,0)}20%{transform:scale(1.16) translate(-22px,14px) rotate(-1deg)}40%{transform:scale(1.12) translate(18px,-16px) rotate(1deg)}60%{transform:scale(1.18) translate(-14px,-10px)}80%{transform:scale(1.13) translate(16px,12px) rotate(-.6deg)}}@keyframes scare-glitch{0%{filter:brightness(1.3) contrast(1.3);clip-path:none}30%{filter:brightness(1.8) contrast(1.7);clip-path:inset(12% 0 58% 0)}45%{filter:invert(1) contrast(1.5);clip-path:none}55%{filter:brightness(1.6) contrast(1.6) grayscale(1);clip-path:inset(0 0 0 0)}80%{filter:brightness(1.4) contrast(1.9);clip-path:inset(40% 0 20% 0)}}@keyframes scare-static{0%{transform:translate(0,0)}25%{transform:translate(-30px,18px)}50%{transform:translate(22px,-26px)}75%{transform:translate(-14px,-8px)}}@keyframes scare-staticfade{0%{opacity:.85}12%{opacity:.15}30%{opacity:.55}38%{opacity:.1}62%{opacity:.6}70%{opacity:.12}90%{opacity:.7}100%{opacity:.3}}@keyframes scare-flash{0%{opacity:0;background:#000}26%{opacity:.85}31%{opacity:0}53%{opacity:.9}58%{opacity:0}80%{opacity:.85}86%{opacity:0}}
+
+  .hidden { display: none !important; }
+</style>
+
+<script>document.documentElement.classList.remove("kiwi-mrec-left","kiwi-mrec-right");document.documentElement.classList.add("kiwi-sides");</script></head>
+<body>
+
+<div id="header">
+  <div id="logo">
+    <img class="icon"     src="./images/omegle-icon.png"     alt="">
+    <img class="wordmark" src="./images/omegle-wordmark.png" alt="omegle">
+  </div>
+  <span id="kiwi-corner" class="hidden">
+    <img src="./images/kiwi-logo.png" alt="kiwi">
+  </span>
+</div>
+
+<div id="body">
+
+  <div id="vid-col">
+    <div class="vid-half" id="stranger-half">
+      <div class="spin hidden" id="strangerSpin"></div>
+      <video id="remoteVideo" autoplay playsinline class="hidden"></video>
+      <div id="ownerFlag" class="hidden"><img class="kiwi-tag-logo" src="./images/omegle-owner/tag/green.png?v=3" alt="">owner</div>
+    </div>
+    <div class="vid-half" id="local-half">
+      <div class="cam-off-msg" id="camOff">Camera off</div>
+      <video id="localVideo" autoplay playsinline muted class="hidden"></video>
+    </div>
+  </div>
+
+  <div id="chat-col">
+    <div id="chat-log">
+      <div class="cl status">Click the Start button to begin chatting.</div>
+    </div>
+    <div id="owner-bar" class="hidden" role="toolbar" aria-label="Owner tools">
+      <span class="ob-sep"></span>
+      <button type="button" id="ownerTagBtn" aria-pressed="false">owner tag: off</button>
+      <span class="ob-sep"></span>
+      <button type="button" id="ownerCamBtn" aria-pressed="true">camera: on</button>
+      <button type="button" id="ownerFlipBtn" aria-pressed="false">invert: off</button>
+    </div>
+    <div id="bar">
+      <button id="action-btn">Stop<br><span id="esc-label">Esc</span></button>
+      <textarea id="chat-input" placeholder="Type here and press Enter to chat"></textarea>
+      <button id="send-btn">Send</button>
+    </div>
+  </div>
+
+</div>
+
+<div id="scare" class="hidden" aria-hidden="true"><img alt=""></div>
+
+<script>
+(function () {
+
+  const remoteVideo   = document.getElementById('remoteVideo');
+  const localVideo    = document.getElementById('localVideo');
+  const chatLog       = document.getElementById('chat-log');
+  const chatInput     = document.getElementById('chat-input');
+  const sendBtn       = document.getElementById('send-btn');
+  const actionBtn     = document.getElementById('action-btn');
+  const escLabel      = document.getElementById('esc-label');
+  const strangerSpin  = document.getElementById('strangerSpin');
+  const camOff        = document.getElementById('camOff');
+  const kiwiCorner    = document.getElementById('kiwi-corner');
+  let gamesOnly = false;
+  let modeReady = window.parent === window;
+  try { gamesOnly = localStorage.getItem('kiwi-games-only') === '1'; } catch (_) {}
+  if (!modeReady) {
+    try {
+      gamesOnly = window.parent.document.documentElement.classList.contains('kiwi-games-only');
+      modeReady = true;
+    } catch (_) {}
+  }
+  function syncKiwiLogo() {
+    kiwiCorner.classList.toggle('hidden', !modeReady || gamesOnly);
+  }
+  syncKiwiLogo();
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || !event.data ||
+        event.data.type !== 'kiwi-omegle-theme' || typeof event.data.gamesOnly !== 'boolean') return;
+    gamesOnly = event.data.gamesOnly;
+    modeReady = true;
+    syncKiwiLogo();
+    actionBtn.disabled = false;
+  });
+  if (!modeReady) window.parent.postMessage({ type: 'kiwi-omegle-theme-request' }, '*');
+  let startAttempt = 0;
+
+  let ws = null, pc = null, localStream = null;
+  let myRole = null, connected = false, started = false;
+
+  const _ks = new URLSearchParams(location.search).get('ks');
+  const KIWI_SERVER = _ks || window.KIWI_SERVER || window.location.origin;
+
+  function wsUrl() {
+    try {
+      const u = new URL(KIWI_SERVER);
+      return (u.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + u.host + '/ws';
+    } catch (error) {}
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return proto + '//' + location.host + '/ws';
+  }
+
+  function log(cls, who, text) {
+    const line = document.createElement('div');
+    line.className = 'cl ' + cls;
+    if (who) {
+      const w = document.createElement('span');
+      w.className = 'who';
+      w.textContent = who + ': ';
+      line.appendChild(w);
+      line.appendChild(document.createTextNode(text));
+    } else {
+      line.textContent = text;
+    }
+    chatLog.appendChild(line);
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  function logOwner(text) {
+    const line = document.createElement('div');
+    line.className = 'cl owner';
+    const badge = document.createElement('span');
+    badge.className = 'owner-badge';
+    const badgeLogo = document.createElement('img');
+    badgeLogo.className = 'kiwi-tag-logo';
+    badgeLogo.alt = '';
+    badgeLogo.src = ownerFlag.querySelector('img').src;
+    badge.append(badgeLogo, 'owner');
+    const w = document.createElement('span');
+    w.className = 'who';
+    w.textContent = 'Kiwi Owner: ';
+    line.append(badge, w, document.createTextNode(text));
+    chatLog.appendChild(line);
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  function clearLog() { chatLog.innerHTML = ''; }
+
+  // ── Owner tools ──
+  // Unlock by typing "/owner <owner password>" in the chat box. The server
+  // checks the password and returns a token this browser remembers.
+  const ownerBar    = document.getElementById('owner-bar');
+  const ownerTagBtn = document.getElementById('ownerTagBtn');
+  const ownerCamBtn = document.getElementById('ownerCamBtn');
+  const ownerFlipBtn = document.getElementById('ownerFlipBtn');
+  // Owner camera controls: camera on/off is local (the video track is paused, so
+  // the stranger sees black); invert is relayed so the stranger sees it upside down.
+  let ownerCam = true;
+  let ownerFlip = false;
+  function applyOwnerCam() {
+    const on = ownerCam || !isOwner;
+    if (localStream) localStream.getVideoTracks().forEach(t => { t.enabled = on; });
+    const hasVideo = !!(localStream && localStream.getVideoTracks().length);
+    localVideo.classList.toggle('hidden', !hasVideo || !on);
+    camOff.classList.toggle('hidden', hasVideo && on);
+    localVideo.classList.toggle('flipped', isOwner && ownerFlip);
+  }
+  const ownerFlag   = document.getElementById('ownerFlag');
+  const scareBox    = document.getElementById('scare');
+  const scareImg    = scareBox.querySelector('img');
+  const SCARES = { ghost: 1, virus: 1 };
+  const SCARE_PHOTOS = 2;
+  const scarePhoto = (n) => (Number.isInteger(n) && n >= 1 && n <= SCARE_PHOTOS ? n : 1);
+  const scareSrc = (n) => '/images/omegle-owner/scare-' + scarePhoto(n) + '.jpg';
+  const OWNER_KEY = 'kiwi-omegle-owner';
+  const TAG_KEY = 'kiwi-omegle-owner-tag';
+  let pendingOwnerLogin = '';
+  let isOwner = false, ownerTag = false, scareTimer = 0, scareAudio = null, preloaded = false;
+  function storeGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+  function storeSet(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) {} }
+  try { ownerTag = storeGet(TAG_KEY) === '1'; } catch (_) {}
+
+  function renderOwner() {
+    ownerBar.classList.toggle('hidden', !isOwner);
+    ownerTagBtn.setAttribute('aria-pressed', String(ownerTag));
+    ownerTagBtn.textContent = 'owner tag: ' + (ownerTag ? 'on' : 'off');
+    ownerCamBtn.setAttribute('aria-pressed', String(ownerCam));
+    ownerCamBtn.textContent = 'camera: ' + (ownerCam ? 'on' : 'off');
+    ownerFlipBtn.setAttribute('aria-pressed', String(ownerFlip));
+    ownerFlipBtn.textContent = 'invert: ' + (ownerFlip ? 'on' : 'off');
+    applyOwnerCam();
+  }
+  function preloadScares() {
+    if (preloaded) return;
+    preloaded = true;
+    for (let n = 1; n <= SCARE_PHOTOS; n++) { const i = new Image(); i.src = scareSrc(n); }
+    scareAudio = new Audio('/images/omegle-owner/scare-scream.mp3?v=3');
+    scareAudio.preload = 'auto';
+    scareAudio.volume = 1;
+  }
+  function showJumpscare(kind, photo) {
+    if (!SCARES[kind]) return;
+    if (kind === 'virus') {
+      // Inside Kiwi the game page draws the prank over the whole screen; the
+      // beeps play here because this frame has the visitor's click permission.
+      const inKiwi = window.parent !== window;
+      if (window.kiwiFakeVirus) window.kiwiFakeVirus({ visual: !inKiwi, sound: true });
+      if (inKiwi) { try { window.parent.postMessage({ type: 'kiwi-omegle-jumpscare', kind }, '*'); } catch (_) {} }
+      return;
+    }
+    preloadScares();
+    clearTimeout(scareTimer);
+    photo = scarePhoto(photo);
+    scareImg.src = scareSrc(photo);
+    scareBox.classList.remove('hidden');
+    // Restart the animations for back-to-back scares.
+    scareBox.classList.remove('go'); void scareBox.offsetWidth; scareBox.classList.add('go');
+    try { scareAudio.currentTime = 0; scareAudio.play().catch(() => {}); } catch (_) {}
+    scareTimer = setTimeout(() => { scareBox.classList.add('hidden'); scareBox.classList.remove('go'); }, 1000);
+    // Inside Kiwi, the game page covers the whole screen (this frame is only the game area).
+    if (window.parent !== window) {
+      try { window.parent.postMessage({ type: 'kiwi-omegle-jumpscare', kind, photo }, '*'); } catch (_) {}
+    }
+  }
+  function setStrangerOwner(on) {
+    ownerFlag.classList.toggle('hidden', !on);
+    // Every reset point (skip, wait, new match, close) also clears an owner's invert.
+    if (!on) remoteVideo.classList.remove('flipped');
+  }
+
+  // The chat box stays usable at all times (e.g. for /owner); messages only
+  // reach a stranger while one is connected.
+  function enableChat(on) {
+    chatInput.disabled = false;
+    sendBtn.disabled   = false;
+    if (on) chatInput.focus();
+  }
+
+  function setActionStop() {
+    actionBtn.innerHTML = 'Stop<br><span id="esc-label" style="font-size:10px;font-weight:normal;color:rgba(255,255,255,0.75)">Esc</span>';
+  }
+
+  function setActionStart() {
+    actionBtn.innerHTML = 'Start<br><span style="font-size:10px;font-weight:normal;color:rgba(255,255,255,0.75)">new chat</span>';
+  }
+
+  async function getMedia(attempt) {
+    if (gamesOnly) return true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      if (!started || attempt !== startAttempt) {
+        stream.getTracks().forEach(track => track.stop());
+        return false;
+      }
+      localStream = stream;
+      localVideo.srcObject = localStream;
+      applyOwnerCam();
+      return true;
+    } catch {
+      if (started && attempt === startAttempt)
+        log('status', null, 'Allow camera and microphone access to start video chat.');
+      return false;
+    }
+  }
+
+  // Stable per-browser id so the server can avoid re-matching people you've already met.
+  function chatId() {
+    let id = storeGet('kiwi-chat-id');
+    if (!/^[a-z0-9]{24}$/.test(id || '')) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+      storeSet('kiwi-chat-id', id);
+    }
+    return id;
+  }
+
+  function connectWs() {
+    if (ws && ws.readyState <= 1) ws.close();
+    ws = new WebSocket(wsUrl());
+    const sock = ws;
+    ws.onopen  = () => {
+      const token = storeGet(OWNER_KEY);
+      if (token) ws.send(JSON.stringify({ type: 'owner_auth', token, tag: ownerTag }));
+      if (pendingOwnerLogin) { ws.send(JSON.stringify({ type: 'owner_login', password: pendingOwnerLogin })); pendingOwnerLogin = ''; }
+      ws.send(JSON.stringify({ type: 'join', cid: chatId() }));
+    };
+    ws.onerror = () => {};
+    ws.onclose = () => {
+      if (sock === ws) setStrangerOwner(false);
+      if (connected && sock === ws) {
+        log('status', null, 'Connection lost.');
+        connected = false;
+        enableChat(false);
+        setActionStart();
+      }
+    };
+    let chain = Promise.resolve();
+    ws.onmessage = (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      // Ignore anything from a connection the user already skipped/stopped,
+      // so a previous stranger's owner tag can't land on the next stranger.
+      chain = chain.then(() => { if (sock === ws) return handle(msg); }).catch(() => {});
+    };
+  }
+
+  async function handle(msg) {
+    switch (msg.type) {
+
+      case 'waiting':
+        setStrangerOwner(false);
+        strangerSpin.classList.remove('hidden');
+        remoteVideo.srcObject = null;
+        remoteVideo.classList.add('hidden');
+        log('status', null, 'Looking for someone you can chat with...');
+        break;
+
+      case 'matched':
+        setStrangerOwner(false);
+        myRole = msg.role;
+        connected = true;
+        strangerSpin.classList.add('hidden');
+        clearLog();
+        log('status', null, "You're now chatting with a random stranger. Say hi!");
+        enableChat(true);
+        await setupPeer();
+        if (myRole === 'caller' && pc) {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          wsSend({ type: 'offer', sdp: pc.localDescription });
+        }
+        break;
+
+      case 'offer':
+        if (!pc) break;
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+        await drainIce();
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        wsSend({ type: 'answer', sdp: pc.localDescription });
+        break;
+
+      case 'answer':
+        if (pc && pc.signalingState !== 'stable') {
+          await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+          await drainIce();
+        }
+        break;
+
+      case 'ice':
+        if (!msg.candidate) break;
+        if (pc && pc.remoteDescription) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {}
+        } else {
+          pendingIce.push(msg.candidate);
+        }
+        break;
+
+      case 'chat':
+        if (msg.owner) logOwner(msg.text);
+        else log('stranger', 'Stranger', msg.text);
+        break;
+
+      // A stranger cannot take the screen: the page this copy was taken from
+      // ships a full-screen "fake virus" prank, which is not something to hand
+      // a school Chromebook. The message is ignored instead.
+
+      case 'stranger_flip':
+        remoteVideo.classList.toggle('flipped', !!msg.on && connected);
+        break;
+
+      case 'owner_tag':
+        setStrangerOwner(!!msg.on && connected);
+        break;
+
+      case 'owner_ok':
+        isOwner = true;
+        storeSet(OWNER_KEY, msg.token);
+        ownerTag = !!msg.tag;
+        renderOwner();
+        if (ownerFlip) wsSend({ type: 'owner_flip', on: true });
+        break;
+
+      case 'owner_denied':
+        if (msg.silent) { storeSet(OWNER_KEY, null); isOwner = false; renderOwner(); break; }
+        log('status', null, msg.reason || 'Owner sign-in failed.');
+        break;
+
+      case 'owner_tag_set':
+        ownerTag = !!msg.on;
+        storeSet(TAG_KEY, ownerTag ? '1' : '0');
+        renderOwner();
+        break;
+
+      // Owner status messages are intentionally not shown (user request).
+      case 'owner_notice':
+        break;
+
+      case 'stranger_disconnected':
+        setStrangerOwner(false);
+        log('status', null, 'Stranger has disconnected.');
+        connected = false;
+        enableChat(false);
+        remoteVideo.srcObject = null;
+        remoteVideo.classList.add('hidden');
+        strangerSpin.classList.remove('hidden');
+        if (pc) { pc.close(); pc = null; }
+        setActionStart();
+        break;
+    }
+  }
+
+  var pendingIce = [];
+
+  async function drainIce() {
+    while (pendingIce.length && pc && pc.remoteDescription) {
+      const c = pendingIce.shift();
+      try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
+    }
+  }
+
+  async function setupPeer() {
+    if (pc) { pc.close(); pc = null; }
+    pendingIce = [];
+    if (typeof RTCPeerConnection === 'undefined') {
+      log('status', null, 'Video is unavailable in this browser. Text chat is ready.');
+      return;
+    }
+    pc = new RTCPeerConnection({ iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      {
+        urls: [
+          'turn:openrelay.metered.ca:80',
+          'turn:openrelay.metered.ca:443',
+          'turn:openrelay.metered.ca:443?transport=tcp'
+        ],
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    ]});
+    const tracks = localStream ? localStream.getTracks() : [];
+    tracks.forEach(t => pc.addTrack(t, localStream));
+    // Receive a partner's media even when this visitor shares none.
+    for (const kind of ['audio', 'video']) {
+      if (!tracks.some(track => track.kind === kind))
+        pc.addTransceiver(kind, { direction: 'recvonly' });
+    }
+    pc.ontrack = (e) => {
+      if (e.streams[0]) {
+        remoteVideo.srcObject = e.streams[0];
+        remoteVideo.classList.remove('hidden');
+        strangerSpin.classList.add('hidden');
+        remoteVideo.play().catch(() => {});
+      }
+    };
+    pc.onicecandidate = (e) => { if (e.candidate) wsSend({ type: 'ice', candidate: e.candidate }); };
+    pc.onconnectionstatechange = () => {
+      if (pc && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected'))
+        log('status', null, 'Connection issue. Try a new chat.');
+    };
+  }
+
+  function wsSend(data) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
+  }
+
+  function sendMsg() {
+    const text = chatInput.value.trim();
+    const command = /^\/owner(?:\s+(.*))?$/i.exec(text);
+    if (command) {
+      // Never sent to the stranger.
+      chatInput.value = '';
+      const arg = (command[1] || '').trim();
+      if (!arg) { log('status', null, isOwner ? 'Owner tools are on.' : 'Type /owner followed by your owner password.'); return; }
+      if (/^(off|logout|signout)$/i.test(arg)) { ownerSignOut(); return; }
+      if (ws && ws.readyState === WebSocket.OPEN) wsSend({ type: 'owner_login', password: arg });
+      else { pendingOwnerLogin = arg; log('status', null, 'Owner sign-in will finish when you click Start.'); }
+      return;
+    }
+    if (!text) return;
+    if (!connected) {
+      chatInput.value = '';
+      log('status', null, 'No one is connected yet — your message was not sent.');
+      return;
+    }
+    wsSend({ type: 'chat', text });
+    log('you', 'You', text);
+    chatInput.value = '';
+  }
+
+  async function doStart() {
+    if (!modeReady) return;
+    preloadScares();
+    // Let the Kiwi game page preload the full-screen photos too (no first-scare lag).
+    if (window.parent !== window) { try { window.parent.postMessage({ type: 'kiwi-omegle-preload' }, '*'); } catch (_) {} }
+    const attempt = ++startAttempt;
+    started = true;
+    setActionStop();
+    clearLog();
+    log('status', null, 'Starting...');
+    if (!localStream && !await getMedia(attempt)) {
+      if (attempt === startAttempt) {
+        started = false;
+        setActionStart();
+      }
+      return;
+    }
+    if (!started || attempt !== startAttempt) return;
+    connectWs();
+  }
+
+  function doStop() {
+    ++startAttempt;
+    setStrangerOwner(false);
+    if (pc) { pc.close(); pc = null; }
+    if (ws) { wsSend({ type: 'stop' }); ws.close(); ws = null; }
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    localVideo.srcObject = null;
+    localVideo.classList.add('hidden');
+    camOff.classList.remove('hidden');
+    remoteVideo.srcObject = null;
+    remoteVideo.classList.add('hidden');
+    strangerSpin.classList.add('hidden');
+    connected = false;
+    started = false;
+    enableChat(false);
+    clearLog();
+    log('status', null, 'Click the Start button to begin chatting.');
+    setActionStart();
+  }
+
+  actionBtn.addEventListener('click', () => { started ? doStop() : doStart(); });
+
+  sendBtn.addEventListener('click', sendMsg);
+
+  chatInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && started) doStop();
+  });
+
+  function ownerSignOut() {
+    wsSend({ type: 'owner_logout' });
+    storeSet(OWNER_KEY, null);
+    isOwner = false;
+    ownerCam = true;
+    ownerFlip = false;
+    renderOwner();
+    log('status', null, 'Owner tools signed out.');
+  }
+  ownerTagBtn.addEventListener('click', () => wsSend({ type: 'owner_tag', on: !ownerTag }));
+  ownerCamBtn.addEventListener('click', () => { ownerCam = !ownerCam; renderOwner(); });
+  ownerFlipBtn.addEventListener('click', () => {
+    ownerFlip = !ownerFlip;
+    renderOwner();
+    wsSend({ type: 'owner_flip', on: ownerFlip });
+  });
+  renderOwner();
+
+  setActionStart();
+  actionBtn.disabled = !modeReady;
+
+})();
+</script>
+
+
+</body>
+</html>
