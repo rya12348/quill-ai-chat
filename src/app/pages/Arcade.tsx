@@ -2,6 +2,7 @@ import { ArrowLeft, Loader2, Maximize2, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
+import { sponsoredOfferPath } from '../../shared/ads'
 import {
   CATALOG,
   GAME_CATEGORY_ORDER,
@@ -18,7 +19,6 @@ import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
 import { DisplayAdSlot, NativeAdCard } from '../components/AdUnit'
-import { GameGate } from '../components/GameGate'
 
 /** The origin a proxied page plays from, when this deployment has one. */
 const CONTENT_ORIGIN = contentOriginFor(window.location.origin)
@@ -52,7 +52,6 @@ const isHero = (index: number) => index % 12 === 0
  */
 function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void }) {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
-  const [started, setStarted] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [frame, setFrame] = useState('')
   const [error, setError] = useState('')
@@ -75,9 +74,6 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
   // plays from the frame origin: the iframe carries the proxy's capability
   // path, and the game's own address never reaches the network.
   useEffect(() => {
-    // Nothing loads until the sheet is dismissed: a proxy session is a Worker
-    // request, and a game nobody started should not spend one.
-    if (!started) return
     setLoaded(false)
     setError('')
     const target = game.url
@@ -112,9 +108,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
     return () => {
       cancelled = true
     }
-  }, [game, started])
-
-  if (!started) return <GameGate game={game} onStart={() => setStarted(true)} onExit={onExit} />
+  }, [game])
 
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">
@@ -204,11 +198,23 @@ function AppTile({ site }: { site: InkSite }) {
   )
 }
 
+/**
+ * The click that opens a game is the click that pays.
+ *
+ * The sponsored tab opens with the tile itself, so there is no sheet and no
+ * second question between somebody and the game they picked. It has to happen
+ * inside the click: a popup blocker refuses a tab opened any later.
+ */
+function openSponsored(): void {
+  window.open(sponsoredOfferPath(), '_blank', 'noopener,noreferrer')
+}
+
 /** One tile of the mosaic. Hero tiles are twice the size and keep their category. */
 function Tile({ game, hero }: { game: CatalogGame; hero: boolean }) {
   return (
     <Link
       to={gamePath(game)}
+      onClick={openSponsored}
       className={cx(
         'group relative block overflow-hidden rounded-lg bg-surface transition-transform duration-150 hover:z-10 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
         hero ? 'col-span-2 row-span-2' : 'col-span-1 row-span-1',
