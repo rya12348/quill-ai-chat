@@ -37,10 +37,16 @@ export type AdNetworkTag = {
 }
 
 export const AD_NETWORK_TAGS: AdNetworkTag[] = [
-  // Monetag Anti-AdBlock — paste here and it loads on the next deploy.
-  // { id: 'monetag-anti-adblock', src: 'https://<host>/tag.min.js', zone: '<zone>' },
-  // Adsterra Anti-AdBlock — paste here and it loads on the next deploy.
-  // { id: 'adsterra-anti-adblock', src: 'https://pl<zone>.<domain>/<a>/<b>/<c>.js', zone: '<zone>' },
+  // Monetag Vignette Banner, zone 12406815 on www.inkbrowser.dpdns.org.
+  // The format is the one Monetag markets as visible to blocker traffic, and it
+  // is the account's own tag host, the same one the popunder in `index.html`
+  // already loads: one `tag.min.js` serves every zone, the zone rides in.
+  { id: 'monetag-vignette', src: 'https://al5sm.com/tag.min.js', zone: '12406815' },
+
+  // Adsterra Social Bar, unit 32604195 on the approved inkbrowser.dpdns.org site.
+  // A strip along the edge of the page rather than a frame in the layout, so a
+  // blocked or empty response leaves the shelf exactly as it was.
+  { id: 'adsterra-social-bar', src: 'https://bauval.org/14/9e8bc7ccdeeb3b4a2e5e70717594cf6c' },
 ]
 
 /**
