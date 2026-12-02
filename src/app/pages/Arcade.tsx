@@ -17,6 +17,7 @@ import { INK_SITES, siteIconPath, sitePath, type InkSite } from '../../shared/si
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
+import { GameGate } from '../components/GameGate'
 
 /** The origin a proxied page plays from, when this deployment has one. */
 const CONTENT_ORIGIN = contentOriginFor(window.location.origin)
@@ -50,6 +51,7 @@ const isHero = (index: number) => index % 12 === 0
  */
 function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void }) {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
+  const [started, setStarted] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [frame, setFrame] = useState('')
   const [error, setError] = useState('')
@@ -72,6 +74,9 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
   // plays from the frame origin: the iframe carries the proxy's capability
   // path, and the game's own address never reaches the network.
   useEffect(() => {
+    // Nothing loads until the sheet is dismissed: a proxy session is a Worker
+    // request, and a game nobody started should not spend one.
+    if (!started) return
     setLoaded(false)
     setError('')
     const target = game.url
@@ -106,7 +111,9 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
     return () => {
       cancelled = true
     }
-  }, [game])
+  }, [game, started])
+
+  if (!started) return <GameGate game={game} onStart={() => setStarted(true)} onExit={onExit} />
 
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">
