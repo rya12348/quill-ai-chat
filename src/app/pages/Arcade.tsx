@@ -171,7 +171,10 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
             title="Game"
             onLoad={onFrameLoad}
             className="h-full w-full border-0 bg-black"
-            allow="autoplay; fullscreen; gamepad; clipboard-read; clipboard-write"
+            // `gamepad *` rather than a bare `gamepad`: a game builds workers and
+            // nested frames of its own, and a policy that stops at the first frame
+            // makes getGamepads() throw inside them, which crashes the loader.
+            allow="autoplay; fullscreen; gamepad *; clipboard-read; clipboard-write"
             allowFullScreen
           />
         )}

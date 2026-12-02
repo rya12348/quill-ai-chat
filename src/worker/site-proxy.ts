@@ -1244,21 +1244,22 @@ return{open:function(){return Promise.resolve(cache)},has:function(){return Prom
 try{Object.defineProperty(window,'caches',{configurable:true,value:memoryCacheStorage()})}catch(error){}
 function memoryIndexedDB(){
 var databases=new Map();
-function request(value){var req={result:value,error:null};setTimeout(function(){if(req.onsuccess)req.onsuccess({target:req})},0);return req}
+function listenable(node){node.addEventListener=function(type,fn){if(!node.__listeners)node.__listeners={};var list=node.__listeners[type]||(node.__listeners[type]=[]);list.push(fn)};node.removeEventListener=function(type,fn){var list=node.__listeners&&node.__listeners[type];if(!list)return;var at=list.indexOf(fn);if(at>=0)list.splice(at,1)};node.dispatchEvent=function(event){event.target=event.target||node;event.currentTarget=node;var list=node.__listeners&&node.__listeners[event.type];if(list){var copy=list.slice();for(var index=0;index<copy.length;index++){try{copy[index].call(node,event)}catch(error){}}}var handler=node['on'+event.type];if(typeof handler==='function'){try{handler.call(node,event)}catch(error){}}return true};node.then=function(onFulfilled,onRejected){return new Promise(function(resolve,reject){node.addEventListener('success',function(){resolve(node.result)});node.addEventListener('error',function(){if(onRejected)reject(node.error);else resolve(node.error)})}).then(onFulfilled,onRejected)};return node}
+function request(value){var req=listenable({result:value,error:null});setTimeout(function(){req.dispatchEvent({type:'success'})},0);return req}
 function createStore(data,keyPath){
 return{createIndex:function(){},put:function(value){var key=keyPath&&value?value[keyPath]:value;data.set(String(key),value);return request(key)},get:function(key){return request(data.get(String(key)))},delete:function(key){data.delete(String(key));return request(undefined)},clear:function(){data.clear();return request(undefined)},openCursor:function(){return request(null)},openKeyCursor:function(){return request(null)}}
 }
 function open(name,version){
 var stores=new Map();
-var db={objectStoreNames:{contains:function(storeName){return stores.has(storeName)}},createObjectStore:function(storeName,options){var data=new Map();var keyPath=options&&options.keyPath;var store=createStore(data,keyPath);stores.set(storeName,{data:data,keyPath:keyPath,store:store});return store},deleteObjectStore:function(storeName){stores.delete(storeName)},close:function(){},transaction:function(names,mode){var tx={objectStore:function(storeName){var record=stores.get(storeName);if(!record){var data=new Map();record={data:data,keyPath:null,store:createStore(data,null)};stores.set(storeName,record)}return record.store},oncomplete:null,onerror:null};setTimeout(function(){if(tx.oncomplete)tx.oncomplete({target:tx})},0);return tx}};
-var req={result:db,error:null};
+var db={objectStoreNames:{contains:function(storeName){return stores.has(storeName)}},createObjectStore:function(storeName,options){var data=new Map();var keyPath=options&&options.keyPath;var store=createStore(data,keyPath);stores.set(storeName,{data:data,keyPath:keyPath,store:store});return store},deleteObjectStore:function(storeName){stores.delete(storeName)},close:function(){},transaction:function(names,mode){var tx=listenable({objectStore:function(storeName){var record=stores.get(storeName);if(!record){var data=new Map();record={data:data,keyPath:null,store:createStore(data,null)};stores.set(storeName,record)}return record.store},oncomplete:null,onerror:null});setTimeout(function(){tx.dispatchEvent({type:'complete'})},0);return tx}};
+var req=listenable({result:db,error:null});
 req.target=req;
 req.transaction=db.transaction([]);
 var event={target:req,currentTarget:req};
-setTimeout(function(){try{if(req.onupgradeneeded)req.onupgradeneeded.call(req,event)}catch(error){}if(req.onsuccess)req.onsuccess(event)},0);
+setTimeout(function(){req.dispatchEvent({type:'upgradeneeded'});req.dispatchEvent({type:'success'})},0);
 return req
 }
-return{open:open}
+return{open:open,deleteDatabase:function(){return request(undefined)}}
 }
 try{Object.defineProperty(window,'indexedDB',{configurable:true,value:memoryIndexedDB()})}catch(error){}
 try{history.replaceState(history.state,'',${JSON.stringify(historyUrl)})}catch(error){}
