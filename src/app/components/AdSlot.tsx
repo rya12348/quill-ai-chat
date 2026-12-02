@@ -5,6 +5,7 @@ import { sponsoredOfferPath } from '../../shared/ads'
 import { SPONSORS, cardFor, type Sponsor } from '../../shared/sponsors'
 import { siteCode } from '../../shared/sites'
 import { cx } from '../lib/cx'
+import { openSponsoredTab } from '../lib/sponsored-tab'
 
 export type Placement = 'shelfTop' | 'shelfBottom'
 
@@ -89,6 +90,7 @@ function OfferLink() {
       data-ink-offer
       href={href}
       target="_blank"
+      onClick={(event) => openSponsoredTab(event, href)}
       rel="noopener noreferrer sponsored"
       className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-faint underline-offset-2 transition-colors hover:text-muted hover:underline"
     >

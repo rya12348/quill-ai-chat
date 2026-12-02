@@ -19,6 +19,7 @@ import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
 import { DisplayAdSlot, NativeAdCard } from '../components/AdUnit'
+import { GameGate } from '../components/GameGate'
 
 /** The origin a proxied page plays from, when this deployment has one. */
 const CONTENT_ORIGIN = contentOriginFor(window.location.origin)
@@ -269,9 +270,16 @@ export function Arcade() {
   const [category, setCategory] = useState<'All' | string>('All')
   const [query, setQuery] = useState('')
   const [visible, setVisible] = useState(PAGE)
+  const [started, setStarted] = useState(false)
 
   const code = params.get('s')
   const playing = code ? gameFromCode(code) : undefined
+
+  // Every game opens on the gate again, so the offer is in front of each start
+  // rather than only the first one of the visit.
+  useEffect(() => {
+    setStarted(false)
+  }, [code])
 
   // An unknown or stale handle falls back to the shelf instead of an empty page.
   useEffect(() => {
@@ -315,6 +323,10 @@ export function Arcade() {
       return true
     })
   }, [category, needle])
+
+  if (playing && !started) {
+    return <GameGate game={playing} onStart={() => setStarted(true)} onExit={() => navigate('/')} />
+  }
 
   if (playing) return <GamePlayer game={playing} onExit={() => navigate('/')} />
 

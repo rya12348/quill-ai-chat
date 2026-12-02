@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { sponsoredOfferPath } from '../../shared/ads'
 import { gameThumbUrl, type CatalogGame } from '../../shared/games'
+import { openSponsoredTab } from '../lib/sponsored-tab'
 
 /**
  * The sheet a game opens on.
@@ -71,7 +72,10 @@ export function GameGate({
               href={offer}
               target="_blank"
               rel="noopener noreferrer sponsored"
-              onClick={onStart}
+              onClick={(event) => {
+                openSponsoredTab(event, offer)
+                onStart()
+              }}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
             >
               <Play className="size-4" />
