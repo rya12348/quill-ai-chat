@@ -17,6 +17,7 @@ import { INK_SITES, siteIconPath, sitePath, type InkSite } from '../../shared/si
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
+import { DisplayAdSlot, NativeAdCard } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 
 /** The origin a proxied page plays from, when this deployment has one. */
@@ -400,6 +401,8 @@ export function Arcade() {
               </span>
             </div>
           )}
+          <DisplayAdSlot />
+          <NativeAdCard />
           <AdSlot placement="shelfTop" />
           <AdSlot placement="shelfBottom" />
         </section>

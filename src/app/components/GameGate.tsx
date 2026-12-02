@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronRight, Play } from 'lucide-react'
+import { useState } from 'react'
 
-import { SPONSORED_OFFER_PATH } from '../../shared/ads'
+import { sponsoredOfferPath } from '../../shared/ads'
 import { gameThumbUrl, type CatalogGame } from '../../shared/games'
 
 /**
@@ -28,6 +29,10 @@ export function GameGate({
   onStart: () => void
   onExit: () => void
 }) {
+  // One coin toss per open sheet, so the two networks split the clicks and the
+  // link does not change under a finger already moving towards it.
+  const [offer] = useState(() => sponsoredOfferPath())
+
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-2">
@@ -63,7 +68,7 @@ export function GameGate({
 
           <div className="p-4">
             <a
-              href={SPONSORED_OFFER_PATH}
+              href={offer}
               target="_blank"
               rel="noopener noreferrer sponsored"
               onClick={onStart}

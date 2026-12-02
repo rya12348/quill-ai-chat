@@ -1,8 +1,14 @@
-# The sponsored click-through, answered by the static asset server.
+# The sponsored click-throughs, answered by the static asset server.
 #
-# `/go/offer` is on Ink's own origin so the network's address never appears in
-# the page, in history, or in a link a classroom filter can read. The Worker
-# answers the same path with the same destination (src/worker/index.ts); this
-# line keeps the click paying even on a deploy that published without attaching
-# the Worker, which is what left the site API-less on 2026-12-02.
-/go/offer  https://uplcm.com/4/12398553  302
+# Both paths are on Ink's own origin so the network's address never appears in
+# the page, in history, or in a link a classroom filter can read. The page picks
+# between them per click (`sponsoredOfferPath()` in src/shared/ads.ts), so half
+# the clicks go to each network and neither can be left holding all of them
+# while it is dry.
+#
+# These rules are why the split is two paths and not one path with a choice
+# inside: a static redirect cannot rotate, and it answers before the Worker, so
+# a single `/go/offer` would always send everyone to the first network. The
+# Worker answers both ids the same way (src/worker/index.ts).
+/go/offer   https://uplcm.com/4/12398553  302
+/go/offer2  https://asiafilm.org/4/25a532a52d05aaef20a1023c3b332bbe  302

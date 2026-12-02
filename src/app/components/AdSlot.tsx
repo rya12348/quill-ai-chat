@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { sponsoredOfferPath } from '../../shared/ads'
 import { SPONSORS, cardFor, type Sponsor } from '../../shared/sponsors'
 import { siteCode } from '../../shared/sites'
 import { cx } from '../lib/cx'
@@ -81,10 +82,12 @@ function SponsorCard({ card, tall }: { card: Sponsor; tall: boolean }) {
  * the worker answers with a redirect to the network's landing page.
  */
 function OfferLink() {
+  // Half the clicks go to each network; which one is decided per page view.
+  const href = sponsoredOfferPath()
   return (
     <a
       data-ink-offer
-      href="/go/offer"
+      href={href}
       target="_blank"
       rel="noopener noreferrer sponsored"
       className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-faint underline-offset-2 transition-colors hover:text-muted hover:underline"

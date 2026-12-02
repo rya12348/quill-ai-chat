@@ -18,7 +18,7 @@ import { ensureSchema, requireDb } from './db'
 import { publicLanes } from './public-ai'
 import { RATE_WINDOWS, rateLimit, tooManyRequests } from './rate-limit'
 import { sandboxConfigured } from './sandbox'
-import { SPONSORED_OFFER_URL } from '../shared/ads'
+import { SPONSORED_OFFER_2_URL, SPONSORED_OFFER_URL } from '../shared/ads'
 import { BUILD_STAMP } from '../shared/build-stamp'
 import { hostForIconCode } from '../shared/sites'
 import type { AppContext, Env } from './env'
@@ -599,11 +599,14 @@ app.post('/api/web-proxy/:token/diag', requireDb, async (c) => {
  * browser goes to Ink, and Ink answers with a redirect. Nothing about the URL
  * they see names the network.
  *
- * The destination is a network Smartlink that picks its own landing page, so the
- * address here is one entry in a map rather than a per-ad link.
+ * Each destination is a network Smartlink that picks its own landing page. There
+ * are two, one per network, and the page alternates the path it links to; this
+ * route answers both, so a click works whichever the Worker or the static asset
+ * server answers first.
  */
 const SPONSORED_OFFERS: Record<string, string> = {
   offer: SPONSORED_OFFER_URL,
+  offer2: SPONSORED_OFFER_2_URL,
 }
 
 app.get('/go/:id', (c) => {

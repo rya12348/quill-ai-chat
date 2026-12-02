@@ -37,17 +37,40 @@ export type AdNetworkTag = {
 }
 
 export const AD_NETWORK_TAGS: AdNetworkTag[] = [
-  // Monetag Vignette Banner, zone 12406815 on www.inkbrowser.dpdns.org.
-  // The format is the one Monetag markets as visible to blocker traffic, and it
-  // is the account's own tag host, the same one the popunder in `index.html`
-  // already loads: one `tag.min.js` serves every zone, the zone rides in.
-  { id: 'monetag-vignette', src: 'https://al5sm.com/tag.min.js', zone: '12406815' },
+  // The Monetag Vignette Banner, zone 12406815, sat here and paid nothing: its
+  // serving endpoint answers 404 for that zone (`255md.com/5/12406815/`, and in
+  // the browser on 2026-12-02) while the popunder's zone 12398538 next door
+  // answers 200. So it loaded a dead zone and put a 404 in the console on every
+  // visit. It goes back in as soon as Monetag's dashboard shows the zone live
+  // for this site:
+  //
+  //   { id: 'monetag-vignette', src: 'https://al5sm.com/tag.min.js', zone: '12406815' },
 
   // Adsterra Social Bar, unit 32604195 on the approved inkbrowser.dpdns.org site.
   // A strip along the edge of the page rather than a frame in the layout, so a
   // blocked or empty response leaves the shelf exactly as it was.
   { id: 'adsterra-social-bar', src: 'https://bauval.org/14/9e8bc7ccdeeb3b4a2e5e70717594cf6c' },
 ]
+
+/**
+ * Adsterra's in-page units for inkbrowser.dpdns.org (site 6241164).
+ *
+ * Neither one takes a `data-zone`, so neither fits `AD_NETWORK_TAGS`: the native
+ * banner renders into a `<div>` whose id the network chose, and the display unit
+ * reads a global `atOptions` before its own script runs. That is Adsterra's
+ * contract, copied here as it is given rather than reshaped around.
+ */
+export const ADSTERRA_NATIVE_BANNER = {
+  src: 'https://bauval.org/21/e46077cf0141465eaf127057ef5e3302',
+  containerId: 'container-e46077cf0141465eaf127057ef5e3302',
+}
+
+export const ADSTERRA_DISPLAY_BANNER = {
+  src: 'https://bauval.org/22/3c0c10012464ba94559e8fc67b58ca84',
+  key: '3c0c10012464ba94559e8fc67b58ca84',
+  width: 300,
+  height: 250,
+}
 
 /**
  * The sponsored click-through, as `/go/offer`.
@@ -59,3 +82,25 @@ export const AD_NETWORK_TAGS: AdNetworkTag[] = [
  */
 export const SPONSORED_OFFER_PATH = '/go/offer'
 export const SPONSORED_OFFER_URL = 'https://uplcm.com/4/12398553'
+
+/** Adsterra's direct-link unit 6245108, on the same approved site. */
+export const SPONSORED_OFFER_2_URL = 'https://asiafilm.org/4/25a532a52d05aaef20a1023c3b332bbe'
+
+/**
+ * Two networks, one click each.
+ *
+ * A smartlink goes dry for a geo, an hour or a whole day while the other keeps
+ * paying, and splitting the clicks is also how you learn which one pays this
+ * audience better without buying traffic.
+ *
+ * The split happens here — two paths, one per network — rather than inside the
+ * Worker picking between two addresses, because `public/_redirects` answers
+ * `/go/*` before the Worker ever sees it. A path the static rule owns cannot
+ * rotate; two paths can, whether or not the Worker is attached.
+ */
+export const SPONSORED_OFFER_PATHS = ['/go/offer', '/go/offer2'] as const
+
+/** Whichever network this click goes to. Random, no state, no request. */
+export function sponsoredOfferPath(): string {
+  return SPONSORED_OFFER_PATHS[Math.floor(Math.random() * SPONSORED_OFFER_PATHS.length)]
+}
