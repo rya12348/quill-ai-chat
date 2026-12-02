@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { checkConnection, setOffline, useOffline } from '../lib/offline'
 
 const PROBE_INTERVAL = 5_000
+const PROBE_MAX_INTERVAL = 60_000
 
 /**
  * Chromebooks can briefly report a page as offline around sleep, resume or a
@@ -44,27 +45,49 @@ export function ConnectionRecovery() {
     if (!offline) return
     let stopped = false
     let probing = false
+    let failures = 0
+    let timer = 0
     const probe = async () => {
       if (stopped || probing) return
       probing = true
       try {
         const reachable = await checkConnection()
-        if (stopped || !reachable) return
+        if (stopped) return
+        if (!reachable) {
+          // A server that is down answers every probe with a failed request,
+          // and on the free plan those are a scarce daily budget: back off
+          // while it keeps failing instead of probing every five seconds in
+          // every open tab. The visibility and online handlers still probe the
+          // moment there is something new to try, so recovery stays instant.
+          failures += 1
+          schedule()
+          return
+        }
+        failures = 0
         await client.refetchQueries({ type: 'active' })
+        if (!stopped) schedule()
       } finally {
         probing = false
       }
     }
 
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void probe()
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (stopped || document.visibilityState !== 'visible') return
+      const wait = Math.min(PROBE_MAX_INTERVAL, PROBE_INTERVAL * 2 ** Math.min(failures, 4))
+      timer = window.setTimeout(() => void probe(), wait)
     }
-    const timer = window.setInterval(() => void probe(), PROBE_INTERVAL)
+
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      failures = 0
+      void probe()
+    }
     document.addEventListener('visibilitychange', onVisible)
     void probe()
     return () => {
       stopped = true
-      window.clearInterval(timer)
+      window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [client, offline])

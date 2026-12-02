@@ -125,12 +125,6 @@ export function Settings() {
               ? 'A legacy browser session is active'
               : 'Using the local development user',
       badge: auth === 'guest' ? 'Guest' : auth === 'account' ? 'Email' : undefined,
-      action:
-        auth === 'guest' ? (
-          <Link to="/auth" className="text-[12px] font-medium text-fg underline decoration-line-strong underline-offset-2">
-            Create an account
-          </Link>
-        ) : undefined,
     },
   ]
   return (
@@ -156,14 +150,7 @@ export function Settings() {
                   Traffic
                 </Link>
               )}
-              {auth === 'guest' ? (
-                <Link
-                  to="/auth"
-                  className="inline-flex h-8 items-center rounded-tile border border-line-strong bg-surface px-3 text-[12px] font-medium text-fg transition-colors hover:bg-surface-2"
-                >
-                  Sign in
-                </Link>
-              ) : auth === 'account' || auth === 'freebuff' ? (
+              {auth === 'account' || auth === 'freebuff' ? (
                 <Button
                   onClick={() => {
                     void fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).finally(() => window.location.assign('/'))

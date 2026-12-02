@@ -32,7 +32,7 @@ import { Review } from './pages/Review'
 import { Room } from './pages/Room'
 import { Settings } from './pages/Settings'
 import { SharedChat } from './pages/SharedChat'
-import { SetupNeeded, SignIn } from './pages/SignIn'
+import { SetupNeeded } from './pages/SignIn'
 import { WebBrowser } from './pages/WebBrowser'
 
 // PDF libraries are large and only needed on the PDF tools page. Keep them out
@@ -104,8 +104,8 @@ function PageTraffic() {
  * The shelf sat behind "Sign in to Ink": a shared link, a TikTok bio or a
  * Discord post all died on that screen, before anyone saw a game. A guest
  * identity costs one request and no typing, so the first thing a visitor sees
- * is the shelf. Signing in stays at `/auth` for anyone who wants their chats
- * kept, and a guest can still chat.
+ * is the shelf. There is no account form anywhere: a guest can chat, play and
+ * keep its chats in this browser, and that is the whole of Ink.
  *
  * One attempt per tab per minute. A browser that refuses to store the cookie
  * would otherwise reload forever; after that the gate falls back to the form.
@@ -159,7 +159,23 @@ function GuestEntry() {
     }
   }, [location.pathname, location.search])
 
-  if (failed) return <SignIn />
+  // The hand-out failed, so the API is unreachable. A form would not help
+  // either, and Ink no longer has one: offer the retry and stay out of the way.
+  if (failed) {
+    return (
+      <SetupNeeded
+        message=""
+        onRetry={() => {
+          try {
+            sessionStorage.removeItem('ink.guest-entry')
+          } catch {
+            // Storage can be blocked; the reload still retries the hand-out.
+          }
+          window.location.reload()
+        }}
+      />
+    )
+  }
   return (
     <div className="grid min-h-dvh place-items-center">
       <Spinner />
@@ -267,9 +283,6 @@ export function App() {
             <BacktickNewTab />
             <Routes>
               <Route path="/s/:token" element={<SharedChat />} />
-              {/* Direct auth entry lets a guest create or sign into an account. */}
-              <Route path="/auth" element={<SignIn />} />
-              <Route path="/signin" element={<Navigate to="/auth" replace />} />
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="*" element={<Gate />} />

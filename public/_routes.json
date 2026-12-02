@@ -4,6 +4,8 @@
   "exclude": [
     "/talk",
     "/talk/*",
+    "/service/sw.js",
+    "/service/__uv/*",
     "/assets/*",
     "/game-covers/*",
     "/puffer/*",

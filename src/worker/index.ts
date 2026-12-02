@@ -439,6 +439,16 @@ const STREAM_HEADERS = [
 /** A rewritten asset is a small document, script or stylesheet, never a game. */
 const MAX_REWRITE_BYTES = 4_000_000
 
+/**
+ * Art, fonts, audio and video do not change under the same address within a
+ * session, and they are the bulk of a proxied page. Letting the browser keep
+ * them means a second play of the same game costs no Worker request at all,
+ * which matters on the free plan's daily request budget. Scripts, stylesheets
+ * and documents stay `no-store`: those are rewritten on the way out and must
+ * never go stale.
+ */
+const CACHEABLE_ASSET_TYPE = /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font)/i
+
 function streamHeaders(upstream: Headers): Record<string, string> {
   const out: Record<string, string> = {}
   for (const name of STREAM_HEADERS) {
@@ -715,14 +725,15 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
         },
       })
     }
-    return new Response(result.stream, {
-      status: result.status,
-      headers: {
-        ...capabilityHeaders(c.req.raw),
-        ...streamHeaders(result.headers),
-        'content-type': result.contentType,
-      },
-    })
+    const headers: Record<string, string> = {
+      ...capabilityHeaders(c.req.raw),
+      ...streamHeaders(result.headers),
+      'content-type': result.contentType,
+    }
+    if (result.status === 200 && !ranged && CACHEABLE_ASSET_TYPE.test(type)) {
+      headers['cache-control'] = 'private, max-age=3600'
+    }
+    return new Response(result.stream, { status: result.status, headers })
   } catch (error) {
     const failure = error instanceof SiteError ? error : new SiteError(502, 'The asset could not be loaded.')
     if (!(error instanceof SiteError)) console.error(error)
