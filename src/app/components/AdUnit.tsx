@@ -50,7 +50,23 @@ export function NativeAdCard() {
   return (
     <div className="mt-5 px-1">
       <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">Sponsored</span>
-      <div id={ADSTERRA_NATIVE_BANNER.containerId} className="mt-1.5" />
+      <div
+        id={ADSTERRA_NATIVE_BANNER.containerId}
+        className="mt-1.5"
+        // Adsterra writes its cards with `href="//"` and only replaces that once
+        // it has a real click URL. `//` resolves against the current page, so the
+        // click lands on Ink's own home — the card looks broken and the click is
+        // lost. A card with a real destination is left completely alone.
+        onClickCapture={(event) => {
+          const anchor = (event.target as HTMLElement | null)?.closest('a')
+          if (!anchor) return
+          const href = anchor.getAttribute('href') ?? ''
+          if (href === '//' || href === '/' || href === '') {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
+      />
     </div>
   )
 }
