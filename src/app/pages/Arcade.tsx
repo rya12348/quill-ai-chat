@@ -111,6 +111,24 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
     }
   }, [game])
 
+  /**
+   * A game document can only reach this frame through Ink's own routes. Ink's
+   * own shell reaching it means the Worker never answered and Pages served the
+   * app instead — which used to look like the game was "a home screen". Say so
+   * plainly rather than framing the front page.
+   */
+  const onFrameLoad = () => {
+    setLoaded(true)
+    try {
+      const document = frameRef.current?.contentDocument
+      if (document && document.title === 'Ink' && document.getElementById('root')) {
+        setError('This game did not load. Go back and try it again.')
+      }
+    } catch {
+      // Cross-origin means a real page did load, which is what we want.
+    }
+  }
+
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-2">
@@ -151,7 +169,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
             ref={frameRef}
             src={frame}
             title="Game"
-            onLoad={() => setLoaded(true)}
+            onLoad={onFrameLoad}
             className="h-full w-full border-0 bg-black"
             allow="autoplay; fullscreen; gamepad; clipboard-read; clipboard-write"
             allowFullScreen

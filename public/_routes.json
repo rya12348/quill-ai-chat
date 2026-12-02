@@ -2,6 +2,7 @@
   "version": 1,
   "include": ["/*"],
   "exclude": [
+    "/",
     "/talk",
     "/talk/*",
     "/service/sw.js",
