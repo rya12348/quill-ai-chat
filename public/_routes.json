@@ -6,6 +6,7 @@
     "/talk/*",
     "/service/sw.js",
     "/service/__uv/*",
+    "/ad/*",
     "/assets/*",
     "/game-covers/*",
     "/puffer/*",

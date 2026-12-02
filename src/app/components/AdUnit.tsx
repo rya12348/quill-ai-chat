@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 
 import { ADSTERRA_DISPLAY_BANNER, ADSTERRA_NATIVE_BANNER } from '../../shared/ads'
 
@@ -58,44 +58,42 @@ export function NativeAdCard() {
 /**
  * The 300×250 display unit.
  *
- * Adsterra's iframe format reads a global `atOptions` before its script runs, and
- * the script renders wherever it sits — so it is appended inside this slot,
- * after the global is set, and the slot is emptied on unmount so a second mount
- * cannot leave two frames stacked.
+ * Adsterra's iframe format writes its own frame with `document.write`, so a
+ * script appended after the shelf has parsed renders nothing at all — which is
+ * exactly what it did. The tag therefore lives in `public/ad/banner.html`, where
+ * it runs while that document is being parsed, and this is the sized box it runs
+ * in. The frame is sandboxed without `allow-same-origin`, so the network's code
+ * cannot read Ink's storage from inside it.
  */
 export function DisplayAdSlot() {
-  const slot = useRef<HTMLDivElement | null>(null)
-
+  // The shelf's own background, handed to the frame so an unfilled unit sits as
+  // empty space rather than a white block.
+  const [bg, setBg] = useState('')
   useEffect(() => {
-    const element = slot.current
-    if (!element || window.top !== window.self) return
-
-    const target = window as unknown as { atOptions?: Record<string, unknown> }
-    target.atOptions = {
-      key: ADSTERRA_DISPLAY_BANNER.key,
-      format: 'iframe',
-      height: ADSTERRA_DISPLAY_BANNER.height,
-      width: ADSTERRA_DISPLAY_BANNER.width,
-      params: {},
-    }
-
-    const script = document.createElement('script')
-    script.async = true
-    script.dataset.cfasync = 'false'
-    script.src = ADSTERRA_DISPLAY_BANNER.src
-    element.appendChild(script)
-
-    return () => {
-      element.replaceChildren()
-    }
+    const body = window.getComputedStyle(document.body).backgroundColor
+    const root = window.getComputedStyle(document.documentElement).backgroundColor
+    const painted = (colour: string) => colour && colour !== 'transparent' && !/rgba\(0, 0, 0, 0\)/.test(colour)
+    if (painted(body)) setBg(body)
+    else if (painted(root)) setBg(root)
   }, [])
+
+  if (typeof window !== 'undefined' && window.top !== window.self) return null
 
   return (
     <div className="mt-5 flex flex-col items-center">
       <span className="mb-1.5 self-start px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">
         Sponsored
       </span>
-      <div ref={slot} style={{ minHeight: ADSTERRA_DISPLAY_BANNER.height }} />
+      <iframe
+        src={bg ? `/ad/banner?bg=${encodeURIComponent(bg)}` : '/ad/banner'}
+        title="Sponsored"
+        width={ADSTERRA_DISPLAY_BANNER.width}
+        height={ADSTERRA_DISPLAY_BANNER.height}
+        loading="lazy"
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        className="border-0 bg-transparent"
+        style={{ width: ADSTERRA_DISPLAY_BANNER.width, height: ADSTERRA_DISPLAY_BANNER.height }}
+      />
     </div>
   )
 }
