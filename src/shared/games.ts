@@ -84,7 +84,6 @@ export function gameCategoryColor(category: string): string {
 const FEATURED = [
   'retro-bowl',
   'subway-surfers',
-  'gta-3',
   'temple-run-2',
   'smash-karts',
   'minecraft',
