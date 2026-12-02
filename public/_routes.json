@@ -2,7 +2,6 @@
   "version": 1,
   "include": ["/*"],
   "exclude": [
-    "/",
     "/talk",
     "/talk/*",
     "/service/sw.js",
@@ -22,8 +21,6 @@
     "/browser/*",
     "/fonts/*",
     "/icons/*",
-    "/_redirects",
-    "/_routes.json",
     "/ads.txt",
     "/robots.txt",
     "/analysis-runner.html",
