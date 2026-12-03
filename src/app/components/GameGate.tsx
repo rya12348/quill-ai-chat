@@ -1,9 +1,9 @@
-import { ArrowLeft, ChevronRight, Play } from 'lucide-react'
+import { ArrowLeft, Play } from 'lucide-react'
 import { useState } from 'react'
 
 import { sponsoredOfferPath } from '../../shared/ads'
 import { gameThumbUrl, type CatalogGame } from '../../shared/games'
-import { openSponsoredTab } from '../lib/sponsored-tab'
+
 
 /**
  * The sheet a game opens on.
@@ -17,9 +17,9 @@ import { openSponsoredTab } from '../lib/sponsored-tab'
  * session costs the Worker a request, and there is no point spending one on a
  * game nobody started.
  *
- * Nothing is withheld. "Play" loads the game, and "Skip to the game" does the
- * same without the tab — a gate that hides the game until an ad is clicked earns
- * once and loses the visitor.
+ * There is one way in. "Play" opens the sponsored tab and starts the game in the
+ * same press, so the click that pays for the game is the click that wanted it. A
+ * separate skip made that choice free, and everyone took it.
  */
 export function GameGate({
   game,
@@ -68,14 +68,17 @@ export function GameGate({
           </div>
 
           <div className="p-4">
+            {/*
+              A plain `target="_blank"` link, with no script in the way. The tab is
+              the browser's own decision, so Ink is never navigated to the offer and
+              a refused tab costs the visitor nothing: the click handler starts the
+              game either way.
+            */}
             <a
               href={offer}
               target="_blank"
               rel="noopener noreferrer sponsored"
-              onClick={(event) => {
-                openSponsoredTab(event, offer)
-                onStart()
-              }}
+              onClick={() => onStart()}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
             >
               <Play className="size-4" />
@@ -84,14 +87,6 @@ export function GameGate({
             <p className="mt-2 text-center text-[11px] leading-snug text-faint">
               Play opens a sponsored tab. It is what pays for the games.
             </p>
-            <button
-              type="button"
-              onClick={onStart}
-              className="mt-3 inline-flex h-9 w-full items-center justify-center gap-1 rounded-control border border-line text-[12.5px] font-medium text-muted transition-colors hover:bg-bg hover:text-fg"
-            >
-              Skip to the game
-              <ChevronRight className="size-3.5" />
-            </button>
           </div>
         </div>
       </div>

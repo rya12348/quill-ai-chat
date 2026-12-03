@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { sponsoredOfferPath } from '../../shared/ads'
-import { SPONSORS, cardFor, type Sponsor } from '../../shared/sponsors'
+import { cardFor, type Sponsor } from '../../shared/sponsors'
 import { siteCode } from '../../shared/sites'
 import { cx } from '../lib/cx'
 import { openSponsoredTab } from '../lib/sponsored-tab'
@@ -101,11 +101,23 @@ function OfferLink() {
 }
 
 /**
- * A display slot on the shelf: a sold sponsor's card, otherwise Ink's own.
+ * A display slot on the shelf.
+ *
+ * A sold sponsor fills it. With nothing sold the slot is only the sponsored
+ * click-through: Ink's own pages are not advertised here, because a card about
+ * one of Ink's pages is not an ad, it is clutter in the one place a person is
+ * trying to get to the games.
  */
 export function AdSlot({ placement }: { placement: Placement }) {
-  const card = SPONSORS.find((candidate) => candidate.active && candidate.placement === placement) ?? cardFor(placement)
-  if (!card) return null
+  const card = cardFor(placement)
+
+  if (!card) {
+    return (
+      <div className="mt-4 flex justify-end">
+        <OfferLink />
+      </div>
+    )
+  }
 
   return (
     <div>

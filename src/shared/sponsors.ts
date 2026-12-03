@@ -1,17 +1,13 @@
 /**
  * Sponsored placements.
  *
- * An ad network cannot be the revenue for this audience. Every school
- * Chromebook runs a blocker, and a blocker is a domain list — the frame is
- * refused before it is ever requested, so an impression unit earns nothing and
- * leaves an empty box. That is why the always-visible placement here is a card
- * Ink renders itself: our own markup, our own origin, no request to block.
+ * A card here is a sold placement: real copy, a real destination, and markup Ink
+ * renders itself, so there is no third-party request for a blocker to refuse.
  *
- * The paid click-through is separate: the Monetag tag in `index.html` opens the
- * sponsored tab, and `/go/offer` redirects to its landing page.
- *
- * Add one object here and it renders in every slot that asks for it. Keep
- * `active` false to hold a card back.
+ * Add one object and it renders in the slot its `placement` names. Keep
+ * `active` false to hold a card back. While nothing is sold the slots carry only
+ * the sponsored click-through — Ink does not advertise its own pages in an ad
+ * slot.
  */
 export type Sponsor = {
   id: string
@@ -32,39 +28,10 @@ export type Sponsor = {
 }
 
 export const SPONSORS: Sponsor[] = [
-  // Nothing sold yet. The house cards below fill the space until one is.
+  // Nothing sold yet.
 ]
 
-/** Ink's own cards, used while a placement is unsold. */
-export const HOUSE_CARDS: Sponsor[] = [
-  {
-    id: 'house-library',
-    placement: 'shelfTop',
-    eyebrow: 'Ink',
-    headline: 'Your chats are kept',
-    body: 'Close the tab, come back a week later, carry on from the same sentence.',
-    cta: 'Open Library',
-    app: '/library',
-    tint: '#6366F1',
-    active: true,
-  },
-  {
-    id: 'house-dive',
-    placement: 'shelfBottom',
-    eyebrow: 'Krillion',
-    headline: 'Seven prompts. Twenty-five seconds.',
-    body: 'The daily dive: one round a day, deeper answers score more.',
-    cta: 'Take the dive',
-    app: '/butter',
-    tint: '#0EA5E9',
-    active: true,
-  },
-]
-
-/** Whichever card a placement should show: a sold one first, then Ink's own. */
+/** The card a placement should show, if one is sold. */
 export function cardFor(placement: Sponsor['placement']): Sponsor | undefined {
-  return (
-    SPONSORS.find((card) => card.active && card.placement === placement) ??
-    HOUSE_CARDS.find((card) => card.active && card.placement === placement)
-  )
+  return SPONSORS.find((card) => card.active && card.placement === placement)
 }

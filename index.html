@@ -22,9 +22,11 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   </head>
   <body>
-    <!-- Monetag OnClick (Popunder), zone 12398538: one sponsored tab on the
-         first click of a visit. Monetag owns the frequency rule. -->
-    <script>(function(s){s.dataset.zone='12398538',s.src='https://al5sm.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
+    <!-- Monetag OnClick (zone 12398538) used to sit here and it clickjacked the
+         page: with `window.open` replaced by a stub it still took the whole tab to
+         its smartlink on the first click, so pressing Play on a game left Ink
+         instead of starting the game. The paid click now comes only from Ink's own
+         `/go/offer`, which cannot navigate this tab. -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

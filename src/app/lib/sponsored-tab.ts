@@ -14,6 +14,17 @@ import type { MouseEvent } from 'react'
  * Modified and non-primary clicks are left alone so "open in new tab" and
  * friends keep doing what the browser normally does with them.
  */
+/**
+ * The same tab, opened from a click that has no anchor to cancel.
+ *
+ * A gate button uses this: there is no `target="_blank"` and no link for the
+ * page's own ad script to intercept, so nothing can send the current tab to the
+ * offer instead of the game. A refused tab simply never opens.
+ */
+export function openSponsoredWindow(href: string): void {
+  window.open(href, '_blank', 'noopener,noreferrer')
+}
+
 export function openSponsoredTab(event: MouseEvent<HTMLAnchorElement>, href: string): void {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
   event.preventDefault()
