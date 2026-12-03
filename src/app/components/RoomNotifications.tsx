@@ -14,6 +14,69 @@ import { startNotificationTabs, waitForVisibleNotificationTab, withNotificationC
 
 const INCOMING_EVENT = 'ink:room:incoming'
 const POLL_INTERVAL_MS = 10_000
+const INVITE_POLL_INTERVAL_MS = 15_000
+/**
+ * A hidden tab asks far less often. These two polls were the largest single
+ * charge on the free daily request allowance: every open Ink tab, visible or
+ * hidden, asked for activity every ten seconds and invites every fifteen, which
+ * is 15,800 Worker requests a day for a tab nobody was looking at. Six of those
+ * spent the whole 100,000 allowance. A hidden tab now asks once a minute, which
+ * still brings a background notification inside a minute.
+ */
+const HIDDEN_POLL_INTERVAL_MS = 60_000
+
+/**
+ * Run `task` on a timer that knows what a missed poll costs.
+ *
+ * The visible cadence is the product: notices arrive within seconds. The hidden
+ * cadence and the failure backoff are the budget. A dropped poll used to be
+ * retried on the next tick at full speed even while the server answered 504,
+ * which spent requests on a server that was already failing; a run of failures
+ * now doubles the gap up to five minutes, and coming back to the tab resets it.
+ */
+function pollOnDelay(
+  task: () => Promise<void>,
+  options: { visibleMs: number; hiddenMs: number; firstMs: number },
+): () => void {
+  let cancelled = false
+  let running = false
+  let failures = 0
+  let timer = 0
+  const delay = () =>
+    Math.min(
+      300_000,
+      (document.visibilityState === 'visible' ? options.visibleMs : options.hiddenMs) * 2 ** Math.min(failures, 3),
+    )
+  const schedule = (ms: number) => {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(() => void run(), ms)
+  }
+  const run = async () => {
+    if (cancelled || running) return
+    running = true
+    try {
+      await task()
+      failures = 0
+    } catch {
+      failures += 1
+    } finally {
+      running = false
+      if (!cancelled) schedule(delay())
+    }
+  }
+  const onVisibility = () => {
+    if (document.visibilityState !== 'visible') return
+    failures = 0
+    void run()
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+  timer = window.setTimeout(() => void run(), options.firstMs)
+  return () => {
+    cancelled = true
+    window.clearTimeout(timer)
+    document.removeEventListener('visibilitychange', onVisibility)
+  }
+}
 
 /** Routes that fill the window, where a room notice has nowhere to appear. */
 const BROWSING_ROUTES = new Set(['/browser/live', '/math', '/proxy'])
@@ -242,14 +305,9 @@ export function RoomNotifications() {
 
   useEffect(() => {
     if (BROWSING_ROUTES.has(location.pathname)) return
-    let cancelled = false
-    let inFlight = false
-    const poll = async () => {
-      if (cancelled || inFlight) return
-      inFlight = true
-      try {
+    return pollOnDelay(
+      async () => {
         const invites = await api<RoomInvites>('/rooms/invites')
-        if (cancelled) return
         // The title and app badge are the fallback that works with browser
         // notifications blocked. Count only while the tab is hidden; once the
         // person returns, the in-app notice or room list takes over.
@@ -259,24 +317,9 @@ export function RoomNotifications() {
         if (!invites.items.length) return
         void client.invalidateQueries({ queryKey: ['rooms'] })
         await deliverInvites(invites.items)
-      } catch {
-        /* a dropped poll recovers on the next interval */
-      } finally {
-        inFlight = false
-      }
-    }
-    const first = window.setTimeout(() => void poll(), 1_800)
-    const interval = window.setInterval(() => void poll(), 15_000)
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') void poll()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      cancelled = true
-      window.clearTimeout(first)
-      window.clearInterval(interval)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
+      },
+      { visibleMs: INVITE_POLL_INTERVAL_MS, hiddenMs: HIDDEN_POLL_INTERVAL_MS, firstMs: 1_800 },
+    )
   }, [client, deliverInvites, location.pathname])
 
   useEffect(() => {
@@ -304,19 +347,14 @@ export function RoomNotifications() {
     // The browser owns the whole window, so a notice could not be seen there.
     // Polling anyway spends requests and bandwidth while a game streams.
     if (BROWSING_ROUTES.has(location.pathname)) return
-    let cancelled = false
-    let inFlight = false
     // The browser clock may be ahead of or behind the Worker. Leave the cursor
     // unset until the first response establishes it from the server's asOf.
     let cursor: number | null = null
     let baseline = false
 
-    const poll = async () => {
-      if (cancelled || inFlight) return
-      inFlight = true
-      try {
+    return pollOnDelay(
+      async () => {
         const activity = await api<RoomActivity>(`/rooms/activity?after=${cursor ?? Date.now()}`)
-        if (cancelled) return
         if (!baseline) {
           // This response is only a clock baseline. Ignore its items so old
           // room history is not replayed, then continue from server time.
@@ -329,25 +367,9 @@ export function RoomNotifications() {
         // otherwise use the server timestamp for the next poll.
         cursor = activity.items.length >= 50 && last ? last.createdAt : activity.asOf
         await deliver(activity.items)
-      } catch {
-        /* a dropped poll recovers on the next interval */
-      } finally {
-        inFlight = false
-      }
-    }
-
-    const first = window.setTimeout(() => void poll(), 1_200)
-    const interval = window.setInterval(() => void poll(), POLL_INTERVAL_MS)
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') void poll()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      cancelled = true
-      window.clearTimeout(first)
-      window.clearInterval(interval)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
+      },
+      { visibleMs: POLL_INTERVAL_MS, hiddenMs: HIDDEN_POLL_INTERVAL_MS, firstMs: 1_200 },
+    )
   }, [deliver, settings.browser, settings.inApp, location.pathname])
 
   useEffect(() => {
