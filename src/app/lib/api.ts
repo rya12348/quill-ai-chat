@@ -137,9 +137,11 @@ export function useRoom(roomId: string, refetchInterval = 60_000) {
     // messages whose retention window has closed. The room shortens this while
     // realtime is reconnecting so no manual refresh is needed.
     refetchInterval,
-    // Keep the snapshot current while the room tab is hidden so unread counts
-    // and notifications still work if the realtime socket drops.
-    refetchIntervalInBackground: true,
+    // A hidden tab keeps its unread counts from the app-wide activity poll,
+    // which already runs once a minute there. Polling the full snapshot in the
+    // background as well spent the free daily request allowance on a room
+    // nobody was looking at.
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   })

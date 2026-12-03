@@ -650,13 +650,23 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
     // API calls, media ranges and game assets are streamed: buffering them
     // capped a game at 40 MB and made every byte arrive at the end.
     const result = await fetchSiteStream(target, c.req.raw, token)
+    const type = result.contentType.toLowerCase()
+    // Art, fonts, audio and video are the bulk of a proxied page and never
+    // change under one address. Letting the browser keep them means a replay of
+    // the same page costs no Worker request, which matters on the free plan's
+    // daily budget. Scripts, stylesheets and documents stay uncached: they are
+    // rewritten on the way out and must never go stale.
+    const keep =
+      result.status === 200 && CACHEABLE_ASSET_TYPE.test(type) && c.req.method !== 'POST'
+        ? 'private, max-age=3600'
+        : 'private, no-store'
     return new Response(result.stream, {
       status: result.status,
       headers: {
         ...capabilityHeaders(c.req.raw),
         ...streamHeaders(result.headers),
         'content-type': result.contentType,
-        'cache-control': 'private, no-store',
+        'cache-control': keep,
       },
     })
   } catch (error) {

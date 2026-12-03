@@ -908,6 +908,12 @@ export interface RoomActivityItem extends RoomMessage {
 export interface RoomActivity {
   items: RoomActivityItem[]
   asOf: number
+  /**
+   * Unseen invitations, carried on the same answer. They had their own poll,
+   * which doubled the cost of staying in touch: the two together were 85% of
+   * the project's free daily request allowance.
+   */
+  invites?: RoomInvite[]
 }
 
 /** One UTC day of aggregate traffic. No individual visitor is exposed. */

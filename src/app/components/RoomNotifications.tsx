@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 
 import { ROOM_ID, ROOM_MESSAGE_TTL_MS } from '../../shared/config'
-import type { RoomActivity, RoomActivityItem, RoomInvite, RoomInvites, RoomMessage } from '../../shared/types'
+import type { RoomActivity, RoomActivityItem, RoomInvite, RoomMessage } from '../../shared/types'
 import { api } from '../lib/api'
 import { addAttention, clearAttention, setAttentionCount, setInviteAttention } from '../lib/attention'
 import { cx } from '../lib/cx'
@@ -13,8 +13,10 @@ import { ensureBrowserNotificationPermission, getNotificationSettings, useNotifi
 import { startNotificationTabs, waitForVisibleNotificationTab, withNotificationClaim } from '../lib/notification-tabs'
 
 const INCOMING_EVENT = 'ink:room:incoming'
-const POLL_INTERVAL_MS = 10_000
-const INVITE_POLL_INTERVAL_MS = 15_000
+// One poll carries messages and invitations together. They used to be two
+// requests, every ten and fifteen seconds, and the pair was 85% of the free
+// daily request allowance.
+const POLL_INTERVAL_MS = 15_000
 /**
  * A hidden tab asks far less often. These two polls were the largest single
  * charge on the free daily request allowance: every open Ink tab, visible or
@@ -304,25 +306,6 @@ export function RoomNotifications() {
   }, [])
 
   useEffect(() => {
-    if (BROWSING_ROUTES.has(location.pathname)) return
-    return pollOnDelay(
-      async () => {
-        const invites = await api<RoomInvites>('/rooms/invites')
-        // The title and app badge are the fallback that works with browser
-        // notifications blocked. Count only while the tab is hidden; once the
-        // person returns, the in-app notice or room list takes over.
-        const hidden = document.visibilityState !== 'visible'
-        const preferences = getNotificationSettings()
-        setInviteAttention(hidden && preferences.inApp ? invites.items.map((invite) => invite.roomId) : [])
-        if (!invites.items.length) return
-        void client.invalidateQueries({ queryKey: ['rooms'] })
-        await deliverInvites(invites.items)
-      },
-      { visibleMs: INVITE_POLL_INTERVAL_MS, hiddenMs: HIDDEN_POLL_INTERVAL_MS, firstMs: 1_800 },
-    )
-  }, [client, deliverInvites, location.pathname])
-
-  useEffect(() => {
     const incoming = (event: Event) => {
       const detail = (event as CustomEvent<IncomingDetail>).detail
       if (!detail?.messages?.length) return
@@ -355,9 +338,21 @@ export function RoomNotifications() {
     return pollOnDelay(
       async () => {
         const activity = await api<RoomActivity>(`/rooms/activity?after=${cursor ?? Date.now()}`)
+        // Invitations arrive on this same answer. The title and app badge are
+        // the fallback that works with browser notifications blocked, so count
+        // them only while the tab is hidden; once the person returns, the
+        // in-app notice or the room list takes over.
+        const invites = activity.invites ?? []
+        const hidden = document.visibilityState !== 'visible'
+        const preferences = getNotificationSettings()
+        setInviteAttention(hidden && preferences.inApp ? invites.map((invite) => invite.roomId) : [])
+        if (invites.length) {
+          void client.invalidateQueries({ queryKey: ['rooms'] })
+          await deliverInvites(invites)
+        }
         if (!baseline) {
-          // This response is only a clock baseline. Ignore its items so old
-          // room history is not replayed, then continue from server time.
+          // The first answer is only a clock baseline. Ignore its messages so
+          // old room history is not replayed, then continue from server time.
           baseline = true
           cursor = activity.asOf
           return
@@ -370,7 +365,7 @@ export function RoomNotifications() {
       },
       { visibleMs: POLL_INTERVAL_MS, hiddenMs: HIDDEN_POLL_INTERVAL_MS, firstMs: 1_200 },
     )
-  }, [deliver, settings.browser, settings.inApp, location.pathname])
+  }, [client, deliver, deliverInvites, settings.browser, settings.inApp, location.pathname])
 
   useEffect(() => {
     const onVisible = () => {

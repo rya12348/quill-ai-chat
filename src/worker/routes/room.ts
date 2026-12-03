@@ -661,7 +661,9 @@ room.get('/rooms/activity', async (c) => {
     ...mapRoomMessage(row),
     roomName: row.room_name,
   }))
-  const body: RoomActivity = { items, asOf: at }
+  // Invitations ride on this answer instead of a second poll. Two loops asking
+  // every ten and fifteen seconds were 85% of the project's daily allowance.
+  const body: RoomActivity = { items, asOf: at, invites: await listRoomInvites(c.get('db'), user.sub, at) }
   return privateJson(c, body)
 })
 
