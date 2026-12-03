@@ -65,6 +65,10 @@ const PUBLIC_ORIGINS = new Set([
   // The public .org address the app moved to (a CNAME to the Pages project).
   'https://www.inkbrowser.dpdns.org',
   'https://inkbrowser.dpdns.org',
+  // A second free domain, registered by pull request. Only this exact label is
+  // trusted: every other `*.is-a-good.dev` name belongs to a different person,
+  // and a shared wildcard here would let one of them pass the origin check.
+  'https://ink.is-a-good.dev',
   // A second hostname on the same free domain. A filter that blocks the exact
   // `www` address leaves this one reachable, so it has to sign in and accept its
   // own mutations like the original.
