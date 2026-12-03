@@ -51,6 +51,7 @@ import { settings } from './routes/settings'
 import { shares } from './routes/shares'
 import { traffic } from './routes/traffic'
 import { contentOriginFor, isContentHost } from '../shared/proxy-origin'
+import { isTalkHost } from '../shared/talk-host'
 
 const app = new Hono<AppContext>()
 
@@ -161,6 +162,20 @@ app.use('*', async (c, next) => {
       /* SSE streams already carry the context headers */
     }
   }
+})
+
+// One address for the stranger chat. Its root hands off to the page Ink serves
+// itself under `/talk/`, so the link someone shares needs no path and nothing
+// passes through the proxy. Pages forwards the original host, so the forwarded
+// host counts as well.
+app.use('*', async (c, next) => {
+  const request = c.req.raw
+  if (request.method !== 'GET' && request.method !== 'HEAD') return next()
+  const url = new URL(request.url)
+  const forwarded = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+  const talk = isTalkHost(url.hostname) || Boolean(forwarded && isTalkHost(forwarded))
+  if (talk && (url.pathname === '/' || url.pathname === '/index.html')) return c.redirect('/talk/', 302)
+  return next()
 })
 
 // The content hostnames exist only to isolate browsed sites from the app
