@@ -84,9 +84,6 @@ export function GameGate({
               <Play className="size-4" />
               Play
             </a>
-            <p className="mt-2 text-center text-[11px] leading-snug text-faint">
-              Play opens a sponsored tab. It is what pays for the games.
-            </p>
           </div>
         </div>
       </div>
