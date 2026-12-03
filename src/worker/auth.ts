@@ -65,6 +65,10 @@ const PUBLIC_ORIGINS = new Set([
   // The public .org address the app moved to (a CNAME to the Pages project).
   'https://www.inkbrowser.dpdns.org',
   'https://inkbrowser.dpdns.org',
+  // A second hostname on the same free domain. A filter that blocks the exact
+  // `www` address leaves this one reachable, so it has to sign in and accept its
+  // own mutations like the original.
+  'https://play.inkbrowser.dpdns.org',
   // The backup deployment on the second Cloudflare account. Same code, its own
   // request allowance, so the site stays reachable when the main account's is
   // spent. Its origin signs in and accepts its own mutations like any other.

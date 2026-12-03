@@ -26,6 +26,9 @@
 const CONTENT_ORIGINS: Record<string, string> = {
   'https://www.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
   'https://inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  // The second hostname on the same domain. Same app, same D1, so it frames its
+  // games from the same isolated host.
+  'https://play.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
