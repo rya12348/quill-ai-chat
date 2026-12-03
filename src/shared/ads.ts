@@ -37,14 +37,17 @@ export type AdNetworkTag = {
 }
 
 export const AD_NETWORK_TAGS: AdNetworkTag[] = [
+  // Monetag In-Page Push, zone 12406908 on site 3603329 (verified
+  // 01.12.2026). The one Monetag format that pays without taking a click: it
+  // drops a small card in the corner of the page instead of opening a popunder,
+  // so it cannot hijack a Play button the way the old OnClick zone 12398538
+  // did. Its tag is Monetag's own, `nap5k.com/tag.min.js` with `data-zone`.
+  { id: 'monetag-inpage-push', src: 'https://nap5k.com/tag.min.js', zone: '12406908' },
+
   // The Monetag Vignette Banner, zone 12406815, sat here and paid nothing: its
   // serving endpoint answers 404 for that zone (`255md.com/5/12406815/`, and in
-  // the browser on 2026-12-02) while the popunder's zone 12398538 next door
-  // answers 200. So it loaded a dead zone and put a 404 in the console on every
-  // visit. It goes back in as soon as Monetag's dashboard shows the zone live
-  // for this site:
-  //
-  //   { id: 'monetag-vignette', src: 'https://al5sm.com/tag.min.js', zone: '12406815' },
+  // the browser on 2026-12-02). It stays out until the dashboard shows the zone
+  // live for this site again.
 
   // Adsterra Social Bar, unit 32604195 on the approved inkbrowser.dpdns.org site.
   // A strip along the edge of the page rather than a frame in the layout, so a

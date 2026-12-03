@@ -184,28 +184,10 @@ app.use('*', async (c, next) => {
   return c.notFound()
 })
 
-// Ink moved off the jo3.org address. That host is kept only to tell visitors
-// where the app lives now; it serves neither the shell nor its APIs, so the old
-// link can never be mistaken for a working copy.
-const MOVED_ORIGIN = 'https://www.inkbrowser.dpdns.org'
-
-function isMovedHost(hostname: string): boolean {
-  return /(^|\.)jo3\.org$/i.test(hostname)
-}
-
-function movedPage(): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ink has moved</title><style>html,body{margin:0;height:100%}body{display:flex;align-items:center;justify-content:center;background:#0b0c10;color:#e8e8ea;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px}.card{max-width:34rem;text-align:center}h1{font-size:1.75rem;font-weight:600;margin:0 0 .75rem}p{margin:0 0 1.25rem;color:#a7a9b1;line-height:1.6}a{display:inline-block;background:#e8e8ea;color:#0b0c10;text-decoration:none;font-weight:600;padding:.7rem 1.2rem;border-radius:.6rem}code{color:#a7a9b1}</style></head><body><div class="card"><h1>Ink has moved</h1><p>This address no longer serves Ink. The site now lives at:</p><a href="${MOVED_ORIGIN}">${MOVED_ORIGIN}</a></div></body></html>`
-}
-
-app.use('*', async (c, next) => {
-  if (!isMovedHost(new URL(c.req.url).hostname)) return next()
-  c.header('Cache-Control', 'public, max-age=300')
-  if (new URL(c.req.url).pathname.startsWith('/api/')) {
-    return c.json({ error: 'moved', to: MOVED_ORIGIN }, 410)
-  }
-  return c.html(movedPage())
-})
-
+// jo3.org serves Ink again. This used to be a hard gate that answered every
+// *.jo3.org host with an "Ink has moved" page and a 410 for /api/*, which is
+// why the old address could not run the app. Those origins are already in
+// PUBLIC_ORIGINS in `auth.ts`, so the shell and its APIs work there again.
 app.get('/api/auth/status', (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json({ mode: authMode(c.env, c.req.raw), database: Boolean(c.env.DB), ai: aiConfigured(c.env) })
