@@ -77,6 +77,8 @@ const PUBLIC_ORIGINS = new Set([
   'https://hub.inkbrowser.dpdns.org',
   'https://open.inkbrowser.dpdns.org',
   'https://arc.inkbrowser.dpdns.org',
+  // The games and apps shelf on its own address, without the proxy entries.
+  'https://games.inkbrowser.dpdns.org',
   // The backup deployment on the second Cloudflare account. Same code, its own
   // request allowance, so the site stays reachable when the main account's is
   // spent. Its origin signs in and accepts its own mutations like any other.

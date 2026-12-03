@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { BRAND } from '../../shared/config'
+import { isGamesHost } from '../../shared/games-host'
 import type { Conversation } from '../../shared/types'
 import { isLocalTunnelHost } from '../../shared/traffic'
 import { useConversations, useDeleteConversation, useMe, useRenameConversation } from '../lib/api'
@@ -43,6 +44,9 @@ export function Shell() {
   // Remembered between visits; the drawer is separate and always starts closed.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') === 'closed')
   const location = useLocation()
+  // The games-only address is a shelf, not a browser: it offers no proxy or
+  // agent entry points.
+  const gamesOnly = isGamesHost(window.location.hostname)
   const isChatSurface =
     location.pathname === '/chat' || location.pathname === '/room' || location.pathname.startsWith('/c/')
   // Butter's two pages are the game's own pages: the shipped dive and party fill
@@ -69,16 +73,18 @@ export function Shell() {
           >
             <Bot className="size-4" />
           </NavLink>
-          <NavLink
-            to="/browser"
-            aria-label="AI Agent"
-            title="AI Agent"
-            className={({ isActive }) =>
-              cx('mt-2 grid size-9 place-items-center rounded-tile transition-colors', isActive ? 'bg-surface text-fg shadow-card' : 'text-muted hover:bg-surface hover:text-fg')
-            }
-          >
-            <Monitor className="size-4" />
-          </NavLink>
+          {!gamesOnly && (
+            <NavLink
+              to="/browser"
+              aria-label="AI Agent"
+              title="AI Agent"
+              className={({ isActive }) =>
+                cx('mt-2 grid size-9 place-items-center rounded-tile transition-colors', isActive ? 'bg-surface text-fg shadow-card' : 'text-muted hover:bg-surface hover:text-fg')
+              }
+            >
+              <Monitor className="size-4" />
+            </NavLink>
+          )}
           <NavLink
             to="/buffy/code"
             aria-label="Buffy Code"
@@ -120,9 +126,11 @@ export function Shell() {
               </Button>
               <Logo size={24} />
               <div className="ml-auto flex items-center gap-1">
-                <Link to="/browser" aria-label="Open AI Agent" title="AI Agent" className="grid size-9 place-items-center rounded-tile text-muted transition-colors hover:bg-surface-2 hover:text-fg">
-                  <Monitor className="size-5" />
-                </Link>
+                {!gamesOnly && (
+                  <Link to="/browser" aria-label="Open AI Agent" title="AI Agent" className="grid size-9 place-items-center rounded-tile text-muted transition-colors hover:bg-surface-2 hover:text-fg">
+                    <Monitor className="size-5" />
+                  </Link>
+                )}
               </div>
             </header>
           )}
@@ -148,6 +156,8 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
   const [chatsOpen, setChatsOpen] = useState(false)
   const [params] = useSearchParams()
   const showTraffic = Boolean(me && (me.capabilities.auth !== 'guest' || isLocalTunnelHost(window.location.hostname)))
+  // Same rule as the shell, for the open sidebar and the drawer.
+  const gamesOnly = isGamesHost(window.location.hostname)
   const selectedProject = params.get('project')
   // Opening a project is a request to see its chats, so reveal the history too.
   useEffect(() => {
@@ -249,15 +259,17 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
           <PenLine className="size-4" />
           Humanizer
         </NavLink>
-        <NavLink
-          to="/browser"
-          className={({ isActive }) =>
-            cx('relative mt-0.5 flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
-          }
-        >
-          <Monitor className="size-4" />
-            AI Agent
-        </NavLink>
+        {!gamesOnly && (
+          <NavLink
+            to="/browser"
+            className={({ isActive }) =>
+              cx('relative mt-0.5 flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
+            }
+          >
+            <Monitor className="size-4" />
+              AI Agent
+          </NavLink>
+        )}
         {showTraffic && (
           <NavLink
             to="/analytics"
@@ -287,15 +299,17 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
           <Fish className="size-4" />
           Butter Party
         </NavLink>
-        <NavLink
-          to="/math"
-          className={({ isActive }) =>
-            cx('relative mt-0.5 flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
-          }
-        >
-          <Globe2 className="size-4" />
-            Browser
-        </NavLink>
+        {!gamesOnly && (
+          <NavLink
+            to="/math"
+            className={({ isActive }) =>
+              cx('relative mt-0.5 flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
+            }
+          >
+            <Globe2 className="size-4" />
+              Browser
+          </NavLink>
+        )}
           </div>
         )}
       </div>

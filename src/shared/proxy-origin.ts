@@ -36,6 +36,7 @@ const CONTENT_ORIGINS: Record<string, string> = {
   'https://hub.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
   'https://open.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
   'https://arc.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  'https://games.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
