@@ -18,7 +18,7 @@ import { INK_SITES, isStaticAppPath, siteIconPath, sitePath, type InkSite } from
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
-import { DisplayAdSlot, NativeAdCard } from '../components/AdUnit'
+import { DisplayAdSlot, NativeAdCard, PlayAdStrip } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 
 /** The origin a proxied page plays from, when this deployment has one. */
@@ -179,6 +179,9 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           />
         )}
       </div>
+      {/* The only placement on this page: the shelf's units are below the game
+          grid and a player never sees them again once a game is open. */}
+      <PlayAdStrip />
     </main>
   )
 }
