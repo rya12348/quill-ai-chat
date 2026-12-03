@@ -69,6 +69,14 @@ const PUBLIC_ORIGINS = new Set([
   // `www` address leaves this one reachable, so it has to sign in and accept its
   // own mutations like the original.
   'https://play.inkbrowser.dpdns.org',
+  // Five more hostnames on the same free domain: alternate addresses for when
+  // one is filtered or blocked. Same Pages project, same D1, so each one signs
+  // in and accepts its own mutations like the original.
+  'https://app.inkbrowser.dpdns.org',
+  'https://go.inkbrowser.dpdns.org',
+  'https://hub.inkbrowser.dpdns.org',
+  'https://open.inkbrowser.dpdns.org',
+  'https://arc.inkbrowser.dpdns.org',
   // The backup deployment on the second Cloudflare account. Same code, its own
   // request allowance, so the site stays reachable when the main account's is
   // spent. Its origin signs in and accepts its own mutations like any other.

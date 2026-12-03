@@ -29,6 +29,13 @@ const CONTENT_ORIGINS: Record<string, string> = {
   // The second hostname on the same domain. Same app, same D1, so it frames its
   // games from the same isolated host.
   'https://play.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  // The alternate hostnames on the same domain frame their games from the same
+  // isolated host, so a blocked `www` or `play` still plays. Same app, same D1.
+  'https://app.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  'https://go.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  'https://hub.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  'https://open.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  'https://arc.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
