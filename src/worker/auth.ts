@@ -71,6 +71,7 @@ const PUBLIC_ORIGINS = new Set([
   // and a wildcard would let one of them pass the origin check.
   'https://ink.runs-on.dev',
   'https://ink.runs-at.dev',
+  'https://inkapp.weblet.tech',
   'https://ink.is-a-good.dev',
   // A second hostname on the same free domain. A filter that blocks the exact
   // `www` address leaves this one reachable, so it has to sign in and accept its
