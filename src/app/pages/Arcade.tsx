@@ -14,7 +14,7 @@ import {
   type CatalogGame,
 } from '../../shared/games'
 import { contentOriginFor } from '../../shared/proxy-origin'
-import { INK_SITES, siteIconPath, sitePath, type InkSite } from '../../shared/sites'
+import { INK_SITES, isStaticAppPath, siteIconPath, sitePath, type InkSite } from '../../shared/sites'
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
@@ -188,13 +188,12 @@ function AppTile({ site }: { site: InkSite }) {
   const [failed, setFailed] = useState(false)
   const icon = site.icon ?? siteIconPath(site.url)
   const showIcon = Boolean(icon) && !failed
+  const to = sitePath(site)
 
-  return (
-    <Link
-      to={sitePath(site)}
-      className="group flex flex-col items-center gap-1.5 focus-visible:outline-none"
-      title={site.name}
-    >
+  const className = 'group flex flex-col items-center gap-1.5 focus-visible:outline-none'
+
+  const label = (
+    <>
       <span
         className="grid aspect-square w-full place-items-center overflow-hidden rounded-[16px] border border-line bg-surface shadow-card transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:shadow-dialog group-focus-visible:ring-2 group-focus-visible:ring-accent/40"
         style={showIcon ? undefined : { backgroundColor: site.color }}
@@ -216,6 +215,24 @@ function AppTile({ site }: { site: InkSite }) {
       <span className="line-clamp-1 w-full text-center text-[12px] font-medium text-muted transition-colors group-hover:text-fg">
         {site.name}
       </span>
+    </>
+  )
+
+  // A page the host serves itself, like `/talk/`, has no route to navigate to:
+  // `<Link>` matched the catch-all, redirected to the shelf, and the tile did
+  // nothing. These tiles are real anchors so the browser asks the host for the
+  // document.
+  if (isStaticAppPath(to)) {
+    return (
+      <a href={to} className={className} title={site.name}>
+        {label}
+      </a>
+    )
+  }
+
+  return (
+    <Link to={to} className={className} title={site.name}>
+      {label}
     </Link>
   )
 }

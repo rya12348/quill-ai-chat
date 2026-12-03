@@ -112,6 +112,20 @@ export function sitePath(site: InkSite): string {
 }
 
 /**
+ * True when a tile opens a document the host serves itself, not a route in the
+ * app.
+ *
+ * `/talk/` is a static file in `public/`, and the router has no route for it, so
+ * a `<Link>` sent the click to the catch-all and straight back to the shelf:
+ * tapping Omegle looked like nothing happened. Those tiles have to be real
+ * anchors so the host is asked for the page. The trailing slash is the marker —
+ * every route in `App.tsx` is slash-less.
+ */
+export function isStaticAppPath(path: string): boolean {
+  return path.endsWith('/')
+}
+
+/**
  * The site a "show poki.com" / "open poki.com" line asks for.
  *
  * The command is answered by Ink itself instead of being sent to a model: the
