@@ -45,6 +45,11 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 export function contentOriginFor(origin: string): string | undefined {
   const fixed = CONTENT_ORIGINS[origin]
   if (fixed) return fixed
+  // Any other hostname on the free domain is the same app, so it frames its
+  // games from the isolated host too; new hostnames need no edit here.
+  if (/^https:\/\/[a-z0-9-]+\.inkbrowser\.dpdns\.org$/i.test(origin)) {
+    return 'https://pxy.inkbrowser.dpdns.org'
+  }
   // Loopback development already runs an isolated hostname for exactly this
   // reason (`ISOLATED_PREVIEW_HOST`); it is the same app on a different origin.
   try {

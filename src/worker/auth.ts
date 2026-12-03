@@ -87,11 +87,21 @@ const PUBLIC_ORIGINS = new Set([
   'https://ink-backup.pages.dev',
 ])
 
+// Hostnames are added to the free domain at the DNS level, so a host is
+// recognised by its shape rather than by a list that has to be edited for every
+// one. Anything under the domain is the same deployment, the same D1 and the
+// same auth, so it has to sign in and accept its own mutations like `www`.
+const INK_HOST = /^https:\/\/[a-z0-9-]+\.inkbrowser\.dpdns\.org$/i
+
+function isPublicOrigin(origin: string): boolean {
+  return PUBLIC_ORIGINS.has(origin) || INK_HOST.test(origin)
+}
+
 function publicForwardedOrigin(request: Request): string | undefined {
   const host = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
   if (!host) return undefined
   const origin = `https://${host}`
-  return PUBLIC_ORIGINS.has(origin) ? origin : undefined
+  return isPublicOrigin(origin) ? origin : undefined
 }
 
 /**
@@ -341,7 +351,7 @@ export function appOrigin(env: Env, request: Request): string {
   const publicForwarded = publicForwardedOrigin(request)
   if (publicForwarded) return publicForwarded
   const requestOrigin = new URL(request.url).origin
-  if (PUBLIC_ORIGINS.has(requestOrigin)) return requestOrigin
+  if (isPublicOrigin(requestOrigin)) return requestOrigin
   if (configured) return configured
   return requestOrigin
 }
@@ -384,7 +394,7 @@ export function buildEnabledFor(env: Env, request: Request): boolean {
  */
 export function allowsMutation(env: Env, request: Request): boolean {
   const origin = request.headers.get('origin')?.trim()
-  if (origin && PUBLIC_ORIGINS.has(origin)) return true
+  if (origin && isPublicOrigin(origin)) return true
   // A stale APP_ORIGIN must not break the origin that is actually serving the
   // app. The browser's Origin header matching the request URL is the same
   // same-origin signal, independent of deployment configuration.
