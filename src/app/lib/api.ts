@@ -118,13 +118,17 @@ export const useRooms = () =>
     staleTime: 0,
     retry: 3,
     retryDelay: (attempt) => Math.min(4_000, 500 * 2 ** attempt),
-    refetchInterval: 60_000,
+    // The room list changes when somebody creates or joins a room, and a new
+    // room reaches this tab through realtime and through the activity poll
+    // instead. Three minutes of staleness costs nothing anyone can see, and the
+    // minute it used to spend was one request per open tab, all day.
+    refetchInterval: 180_000,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   })
 
 /** One room's durable snapshot. Realtime broadcasts are merged on top. */
-export function useRoom(roomId: string, refetchInterval = 60_000) {
+export function useRoom(roomId: string, refetchInterval = 120_000) {
   return useQuery({
     queryKey: ['room', roomId],
     queryFn: () => api<RoomSnapshot>(`/rooms/${encodeURIComponent(roomId)}`),
@@ -200,7 +204,10 @@ export function useRoomPeople(enabled = true) {
     queryFn: () => api<RoomPeople>('/rooms/people'),
     enabled,
     staleTime: 10_000,
-    refetchInterval: enabled ? 30_000 : false,
+    // The people picker is opened, used and closed. A directory that is a
+    // minute old is the same directory, and half a minute cost two requests a
+    // minute for a panel nobody had open.
+    refetchInterval: enabled ? 60_000 : false,
     refetchOnWindowFocus: true,
   })
 }

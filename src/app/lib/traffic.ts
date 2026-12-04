@@ -4,6 +4,7 @@ import { useLocation } from 'react-router'
 import { isVisitorId, trafficPath } from '../../shared/traffic'
 
 const VISITOR_KEY = 'ink:traffic-visitor:v1'
+const BEACON_KEY = 'ink:traffic-beacon:v1'
 let memoryVisitorId: string | undefined
 
 /**
@@ -47,6 +48,16 @@ export function usePageTraffic() {
     const path = trafficPath(location.pathname)
     if (!path || path === last.current) return
     last.current = path
+    // One beacon per tab session, not one per route. The count that matters is
+    // how many people arrive; every extra page a visitor opens used to cost
+    // another Worker request for a row in a panel, and a visitor who reads three
+    // pages cost three. The first path still names where they landed.
+    try {
+      if (window.sessionStorage.getItem(BEACON_KEY)) return
+      window.sessionStorage.setItem(BEACON_KEY, '1')
+    } catch {
+      // Storage can be unavailable in private or restricted contexts.
+    }
     void fetch('/api/traffic', {
       method: 'POST',
       credentials: 'same-origin',
