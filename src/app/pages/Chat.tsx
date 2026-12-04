@@ -28,6 +28,7 @@ import { buildDataset, isDataFile, readDataFile } from '../lib/dataset'
 import { getDataset, putDataset } from '../lib/dataset-store'
 import { checkConnection, useOffline } from '../lib/offline'
 import { draftKey, readDraft, takeLegacyPendingMessage, writeDraft } from '../lib/outbox'
+import { useIdle } from '../lib/use-idle'
 import { dismissTurn, refreshConversationTitle, settleAnalysis, startTurn, useTurn } from '../lib/turn'
 
 // Versioned so the new mid-list default reaches people who had the old first model saved.
@@ -129,7 +130,12 @@ export function Chat() {
   // idle, poll the saved conversation with an ETag so another tab or device
   // appears without a manual browser reload. Pause the timer offline; the app's
   // reconnect probe refreshes active queries when the server answers again.
-  const page = useConversation(id, { refetchInterval: 4_000, paused: Boolean(turn) || offline })
+  // A chat nobody has touched for five minutes stops asking as well: the timer
+  // is four seconds, which is fifteen requests a minute against the free daily
+  // allowance for a page with nobody in front of it. Any input resumes it, and
+  // returning to the tab refetches at once.
+  const awayFromChat = useIdle()
+  const page = useConversation(id, { refetchInterval: 4_000, paused: Boolean(turn) || offline || awayFromChat })
   const { data: projectData } = useProjects()
   const projects = projectData?.items ?? []
   const setConversationModel = useSetConversationModel()
