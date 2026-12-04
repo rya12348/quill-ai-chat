@@ -70,15 +70,23 @@ function displayTitle(title: string): string {
  * once, here, and never again.
  */
 const ffText = (value: string): string =>
-  value.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'").replace(/,/g, '\\,')
+  value
+    .replace(/\\/g, '\\\\')
+    // An apostrophe is drawn as the typographic one. Escaping it (`\'`) inside a
+    // quoted `text='…'` unbalanced the quoting and swallowed the rest of the
+    // filter graph, which is why Papa's Freezeria, Baldi's Basics and Freddy's
+    // failed while every other clip rendered; U+2019 needs no escaping at all.
+    .replace(/'/g, '\u2019')
+    .replace(/:/g, '\\:')
+    .replace(/,/g, '\\,')
 
 /**
  * One centred line. `expansion=none` keeps the text literal, so a title with a
  * percent sign (100% Golf) is drawn as typed instead of being read as a
  * drawtext expression.
  */
-const line = (font: string, text: string, size: number, color: string, y: string, extra = ''): string =>
-  `drawtext=fontfile=${font}:text='${ffText(text)}':expansion=none:fontsize=${size}:fontcolor=${color}:x=(w-text_w)/2:y=${y}${extra}`
+const line = (font: string, text: string, size: number, colour: string, y: string, extra = ''): string =>
+  `drawtext=fontfile=${font}:text='${ffText(text)}':expansion=none:fontsize=${size}:fontcolor=${colour}:x=(w-text_w)/2:y=${y}${extra}`
 
 /** Big text is one or two short lines; drawtext does not wrap on its own. */
 function wrap(text: string, perLine: number): string[] {
@@ -172,8 +180,11 @@ async function caption(game: CatalogGame, name: string): Promise<string> {
 /** One clip. ffmpeg reads its filter graph from a file, so nothing is re-escaped by a shell. */
 async function clip(game: CatalogGame, index: number, directory: string): Promise<string> {
   const name = displayTitle(game.title)
-  const cover = join(ROOT, 'dist', 'client', gameThumbUrl(game).replace(/^\//, ''))
-  if (!existsSync(cover)) throw new Error(`no cover for ${game.slug}: ${cover}`)
+  // The covers live in `public/` (tracked) and are copied into `dist/client/` by
+  // a build. Taking whichever exists means a runner needs no build at all.
+  const relative = gameThumbUrl(game).replace(/^\//, '')
+  const cover = [join(ROOT, 'dist', 'client', relative), join(ROOT, 'public', relative)].find((path) => existsSync(path))
+  if (!cover) throw new Error(`no cover for ${game.slug}: ${relative}`)
   const out = join(directory, `${String(index).padStart(2, '0')}-${game.slug}.mp4`)
   // The graph goes in as one argument: `execFile` runs no shell, so ffmpeg's
   // own escaping rules are the only ones that apply.
@@ -197,15 +208,31 @@ async function clip(game: CatalogGame, index: number, directory: string): Promis
   return out
 }
 
-/** The two fonts the clip uses, copied out of Windows once. */
+/**
+ * The two fonts the clip uses, copied next to the queue once.
+ *
+ * Windows has Arial Black and Bold; the Linux runner that makes the daily clips
+ * does not, so DejaVu or Liberation Bold stands in there and an env var can
+ * point at any other pair. A missing font is a hard error rather than a clip
+ * drawn in ffmpeg's default face.
+ */
 async function ensureFonts(): Promise<void> {
   await mkdir(join(ROOT, FONT_DIR), { recursive: true })
-  for (const [name, source] of [
-    ['ariblk.ttf', 'C:/Windows/Fonts/ariblk.ttf'],
-    ['arialbd.ttf', 'C:/Windows/Fonts/arialbd.ttf'],
+  const fallbacks = [
+    '',
+    'C:/Windows/Fonts/ariblk.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+  ]
+  for (const [name, chosen] of [
+    ['ariblk.ttf', process.env.SHORTS_FONT ?? ''],
+    ['arialbd.ttf', process.env.SHORTS_FONT_BOLD ?? ''],
   ] as const) {
     const target = join(ROOT, FONT_DIR, name)
-    if (!existsSync(target)) await copyFile(source, target)
+    if (existsSync(target)) continue
+    const source = [chosen, ...fallbacks].find((candidate) => candidate && existsSync(candidate))
+    if (!source) throw new Error(`no font for ${name}: set SHORTS_FONT / SHORTS_FONT_BOLD`)
+    await copyFile(source, target)
   }
 }
 

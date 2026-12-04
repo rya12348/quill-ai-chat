@@ -1,0 +1,75 @@
+# Fifteen Shorts a day, posted without any computer being on.
+#
+# The runner makes the clips from the covers already in the repo, uploads them to
+# YouTube with a publish time each, and commits the record of what went out. None
+# of it needs your machine, and none of it touches Cloudflare or the site.
+#
+# Secrets required (Settings -> Secrets and variables -> Actions):
+#   YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN   - from scripts/post/youtube-auth.mjs
+#
+# Run it by hand any time from the Actions tab: "Run workflow".
+name: shorts
+
+on:
+  schedule:
+    # 05:30 UTC daily. GitHub can delay a scheduled run by a few minutes at busy
+    # times, which does not matter: each clip carries its own publish time.
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+    inputs:
+      count:
+        description: 'How many clips to make and post'
+        required: false
+        default: '15'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shorts
+  cancel-in-progress: false
+
+jobs:
+  shorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: ffmpeg and fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+
+      - name: install
+        run: npm ci --no-audit --no-fund
+
+      - name: make the day's clips
+        run: npx tsx scripts/shorts-queue.ts --count "${{ github.event.inputs.count || '15' }}"
+        env:
+          SHORTS_FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          SHORTS_FONT_BOLD: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+
+      - name: post them
+        run: npx tsx scripts/post/youtube.ts --count "${{ github.event.inputs.count || '15' }}"
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+
+      - name: record what went out
+        run: |
+          if [ -z "$(git status --porcelain ops/shorts-uploaded.json)" ]; then
+            echo "nothing new to record"
+            exit 0
+          fi
+          git config user.name "ink-shorts"
+          git config user.email "shorts@inkbrowser.dpdns.org"
+          git add ops/shorts-uploaded.json
+          git commit -q -m "shorts: $(date -u +%F)"
+          git push
