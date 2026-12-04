@@ -507,6 +507,21 @@ function gameHeaders(type: string, cache: string): Record<string, string> {
   }
 }
 
+/**
+ * How long a game asset may be reused. Build files are named after their own
+ * content hash and never change, so the browser can keep them for a year — every
+ * request a visitor does not repeat is a Worker request not spent. This changes
+ * nothing about the page; only how long the browser holds what it already has.
+ */
+const IMMUTABLE_ASSET = /^(?:Build|StreamingAssets|screenshots|TemplateData|assets)\//i
+const STABLE_ASSET = /\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|gif|mp3|ogg|wav|wasm|data)$/i
+
+function assetCache(path: string): string {
+  if (IMMUTABLE_ASSET.test(path)) return 'public, max-age=31536000, immutable'
+  if (STABLE_ASSET.test(path)) return 'public, max-age=86400'
+  return 'public, max-age=900'
+}
+
 export async function proxyPokiGameAsset(
   gameId: string,
   version: string,
@@ -521,9 +536,8 @@ export async function proxyPokiGameAsset(
   }
   const upstream = new URL(`https://${gameId}.gdn.poki.com/${version}/${path}`)
   if (search) upstream.search = search
-  let response: Response
-  try {
-    response = await fetch(upstream.href, {
+  const fetchAsset = (url: URL) =>
+    fetch(url.href, {
       redirect: 'follow',
       signal: signalWithTimeout(signal, 30_000),
       headers: {
@@ -533,6 +547,17 @@ export async function proxyPokiGameAsset(
         'user-agent': USER_AGENT,
       },
     })
+
+  let response: Response
+  try {
+    response = await fetchAsset(upstream)
+    // Poki's loader asks for screenshots/1.jpg and friends; the files it stores
+    // are .png. A 404 here made the loader ask for four more variants of the
+    // same picture, so follow the path once with the extension it does have.
+    if (!response.ok && /\.jpe?g$/i.test(path)) {
+      await response.body?.cancel()
+      response = await fetchAsset(new URL(upstream.href.replace(/\.jpe?g$/i, '.png')))
+    }
   } catch {
     return new Response('Game asset unavailable.', { status: 502, headers: textHeaders() })
   }
@@ -563,14 +588,14 @@ export async function proxyPokiGameAsset(
     // Worker cannot hold two rewritten copies of it, so oversized files are
     // streamed back untouched: their own assets resolve relative to this path.
     if (text.length > MAX_GAME_HTML_CHARS) {
-      return new Response(text, { status: 200, headers: gameHeaders(type, 'public, max-age=300') })
+      return new Response(text, { status: 200, headers: gameHeaders(type, assetCache(path)) })
     }
     return new Response(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin)), {
       status: 200,
-      headers: gameHeaders(type, 'public, max-age=300'),
+      headers: gameHeaders(type, assetCache(path)),
     })
   }
-  return new Response(response.body, { status: 200, headers: gameHeaders(type, 'public, max-age=300') })
+  return new Response(response.body, { status: 200, headers: gameHeaders(type, assetCache(path)) })
 }
 
 /**
@@ -621,15 +646,18 @@ export async function proxyPokiCdnAsset(
     })
   }
   const type = response.headers.get('content-type') ?? 'application/octet-stream'
+  // Telemetry is posted here, and a cached POST answer would replay a stale
+  // result on the next report, so only a read may be reused.
+  const cache = method === 'GET' || method === 'HEAD' ? assetCache(path) : 'no-store'
   if (isTextualAsset(type, path)) {
     const text = await response.text()
     if (text.length > MAX_GAME_HTML_CHARS) {
-      return new Response(text, { status: 200, headers: gameHeaders(type, 'public, max-age=300') })
+      return new Response(text, { status: 200, headers: gameHeaders(type, cache) })
     }
     return new Response(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin)), {
       status: 200,
-      headers: gameHeaders(type, 'public, max-age=300'),
+      headers: gameHeaders(type, cache),
     })
   }
-  return new Response(response.body, { status: 200, headers: gameHeaders(type, 'public, max-age=300') })
+  return new Response(response.body, { status: 200, headers: gameHeaders(type, cache) })
 }
