@@ -45,3 +45,6 @@ bench/
 tmp-bench/
 tmp-dent/
 g.json
+
+# The daily Shorts queue is generated media, not source.
+shorts/
