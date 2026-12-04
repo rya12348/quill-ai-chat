@@ -36,6 +36,15 @@ const HIDDEN_POLL_INTERVAL_MS = 60_000
  */
 const HIDDEN_STOP_MS = 3 * 60_000
 /**
+ * How often a tab on any other page asks.
+ *
+ * The shelf is where most tabs spend their time, and a notice there arrives as
+ * a toast that can wait a minute without anyone noticing. A room or a chat
+ * keeps the fast cadence, because that is where a message has to appear while
+ * the person is looking at it.
+ */
+const AWAY_POLL_INTERVAL_MS = 60_000
+/**
  * A tab nobody has touched in this long is treated as hidden.
  *
  * A screen left open on a game, or a Chromebook closed without sleeping, still
@@ -369,6 +378,8 @@ export function RoomNotifications() {
     let cursor: number | null = null
     let baseline = false
 
+    const chatSurface =
+      location.pathname === '/room' || location.pathname === '/chat' || location.pathname.startsWith('/c/')
     return pollOnDelay(
       async () => {
         const activity = await api<RoomActivity>(`/rooms/activity?after=${cursor ?? Date.now()}`)
@@ -397,7 +408,13 @@ export function RoomNotifications() {
         cursor = activity.items.length >= 50 && last ? last.createdAt : activity.asOf
         await deliver(activity.items)
       },
-      { visibleMs: POLL_INTERVAL_MS, hiddenMs: HIDDEN_POLL_INTERVAL_MS, firstMs: 1_200 },
+      {
+        // A room or an open chat is where a notice is the product; everywhere
+        // else it is a toast, and a minute late costs nothing.
+        visibleMs: chatSurface ? POLL_INTERVAL_MS : AWAY_POLL_INTERVAL_MS,
+        hiddenMs: HIDDEN_POLL_INTERVAL_MS,
+        firstMs: 1_200,
+      },
     )
   }, [client, deliver, deliverInvites, settings.browser, settings.inApp, location.pathname])
 
