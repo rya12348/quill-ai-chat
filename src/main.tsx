@@ -51,9 +51,36 @@ if ((import.meta.env.DEV || codespaces) && canUseServiceWorker) {
 // a dev server, and a cached shell there would hide source edits.
 if (import.meta.env.PROD && !codespaces && canUseServiceWorker) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {
-      /* offline on a first visit: the page still works without it */
+    /**
+     * A deploy takes over an open tab, and the tab reloads itself into it.
+     *
+     * `sw.js` installs with `skipWaiting()` and claims its clients, so the new
+     * worker controls the page the moment it is found. Without this listener the
+     * tab kept running the old bundle — and its old timers — until someone
+     * happened to reload, which on a quieter fix meant most of a day. A tab that
+     * was not already controlled is a first visit, not an update, so it is left
+     * alone.
+     */
+    const controlledBefore = Boolean(navigator.serviceWorker.controller)
+    let reloading = false
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!controlledBefore || reloading) return
+      reloading = true
+      window.location.reload()
     })
+    void navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((registration) => {
+        // A tab left open never looks for a new worker on its own, so ask: the
+        // check is one request for a static file, and on a match the worker above
+        // reloads the page. Focus covers the tab someone comes back to.
+        const check = () => void registration.update().catch(() => undefined)
+        window.setInterval(check, 5 * 60_000)
+        window.addEventListener('focus', check)
+      })
+      .catch(() => {
+        /* offline on a first visit: the page still works without it */
+      })
     // The in-app browser renders every real site through its own worker under
     // /service/. Without this registration each proxied address answers 404 and
     // a shortcut opens on a blank frame, so it is registered on every load.
