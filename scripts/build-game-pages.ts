@@ -1,0 +1,293 @@
+/**
+ * A crawlable page for every game on the shelf.
+ *
+ * The arcade is one document: opening a tile never changes Ink's address, so a
+ * search for a game's name has nothing of Ink's to offer. This writes a real
+ * page per game — `/play/<slug>` — with the game's name in the title, a
+ * paragraph about it, links to its neighbours and a Play button that only loads
+ * the game when someone presses it. That is the surface a search engine can
+ * rank and a stranger can land on.
+ *
+ * It is generated after `postbuild` on purpose, straight into `dist/client`:
+ *
+ * - These files are static, so Pages answers them without ever invoking the
+ *   Worker. `/play/*` is excluded in `public/_routes.json`; if it were not, a
+ *   crawler walking 1,500 pages would spend the daily request budget doing it.
+ * - After `postbuild` they are outside the service worker's precache list and
+ *   its version hash: 1,500 pages must not land in every visitor's cache, and a
+ *   regenerated page must not rotate the shell's cache name.
+ *
+ * A page carries no third-party script. The game itself is behind the Play
+ * press, so a crawler and a bounced visit cost nothing; the ad slot is Ink's own
+ * `/ad/banner` frame and the sponsor link is `/go/offer`, both on this origin.
+ */
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { CATALOG, gameFrameUrl, gameThumbUrl, gameSourceUrl, type CatalogGame } from '../src/shared/games'
+
+const ORIGIN = 'https://www.inkbrowser.dpdns.org'
+const OUT = fileURLToPath(new URL('../dist/client', import.meta.url))
+
+/**
+ * A game's name as a page heading.
+ *
+ * Most shelf titles are names ("Retro Bowl"). A few come from Poki as a line of
+ * marketing ("Play Geometry Dash Inspired games for Free on Poki"), which reads
+ * as spam in a title tag, so the trailing clause is dropped and what is left is
+ * trimmed of the stray "Play"/"-" it leaves behind.
+ */
+function displayTitle(title: string): string {
+  // One shelf title is a Poki tagline rather than a name: "Play Geometry Dash
+  // Inspired games for Free on Poki". The name is the part before the pitch.
+  const pitched = title.match(/^play\s+(.+?)\s+(?:inspired\s+)?games?\s+(?:for\s+free\s+)?on\s+poki\s*$/i)
+  if (pitched?.[1]) return pitched[1].trim()
+
+  const cleaned = title
+    .replace(/\s*[|–-]\s*play .*?on poki.*$/i, '')
+    .replace(/\s*[|–-]\s*poki.*$/i, '')
+    .replace(/\s*\bplay\b\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return cleaned.length >= 2 ? cleaned : title
+}
+
+const escapeHtml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** The sentence that makes a page about this game rather than about the shelf. */
+function about(game: CatalogGame, name: string): string {
+  const category = game.category.toLowerCase()
+  const genre: Record<string, string> = {
+    sports: 'You pick a team, call the plays and take the shot clock down with you.',
+    action: 'Short rounds, fast reflexes and a reason to hit restart one more time.',
+    racing: 'Tracks are short, crashes are expected, and the timer never stops.',
+    arcade: 'One button to start, no story to sit through, and a score to beat.',
+    shooting: 'Aim, fire, reload — the whole loop fits in a browser tab.',
+    puzzle: 'Scores come from thinking a move ahead rather than tapping faster.',
+    simulation: 'Small decisions stack up: stock the shelves, serve the next customer, grow the place.',
+    adventure: 'There is a map to work through and something waiting at the end of it.',
+    horror: 'It is played for the jump, so headphones make it what it is.',
+    clicker: 'Numbers go up, and the game is in choosing what to spend them on.',
+  }
+  const line = genre[category] ?? 'It runs in the tab, so there is nothing to install to start.'
+  return `${name} is a ${category} game you can play in this browser tab, with no download and no account. ${line} Progress is kept by the game itself, so closing the tab does not send you back to the first level.`
+}
+
+/** Six neighbours in the same category, so a page is not a dead end. */
+function neighbours(game: CatalogGame, count = 6): CatalogGame[] {
+  const same = CATALOG.filter((other) => other !== game && other.category === game.category)
+  const start = Math.max(0, same.findIndex((other) => other.slug > game.slug))
+  const picked: CatalogGame[] = []
+  for (let step = 0; picked.length < count && step < same.length; step += 1) {
+    const candidate = same[(start + step) % same.length]
+    if (candidate && !picked.includes(candidate)) picked.push(candidate)
+  }
+  return picked
+}
+
+const CSS = `
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;background:#f4efe4;color:#151310;font:16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:#151310}
+header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid #ded7c8}
+header .brand{font-weight:650;letter-spacing:-.02em;text-decoration:none}
+header a{font-size:14px;text-decoration:none;color:#5d574c}
+main{max-width:880px;margin:0 auto;padding:22px 18px 56px}
+h1{font-size:clamp(26px,5vw,38px);letter-spacing:-.03em;margin:0 0 6px}
+.byline{margin:0 0 18px;color:#5d574c;font-size:14px}
+#stage{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#151310;border:1px solid #ded7c8}
+#stage img{width:100%;height:100%;object-fit:cover;opacity:.55}
+#play{position:absolute;display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border:0;border-radius:12px;background:#f4efe4;color:#151310;font:600 16px/1 inherit;cursor:pointer}
+#play:hover{opacity:.92}
+#play[disabled]{opacity:.6;cursor:default}
+.frame{width:100%;height:100%;border:0;background:#000}
+h2{font-size:19px;letter-spacing:-.02em;margin:30px 0 8px}
+p{margin:0 0 12px}
+ol,ul{margin:0 0 12px;padding-left:20px}
+li{margin:4px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;list-style:none;padding:0}
+.grid a{display:block;padding:10px 12px;border:1px solid #ded7c8;border-radius:12px;text-decoration:none;font-size:14px;background:#fffdf8}
+.ad{display:flex;flex-direction:column;align-items:center;margin:32px 0 8px}
+.ad span{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#7c7568;align-self:flex-start}
+.ad iframe{border:0}
+.offer{font-size:12px;color:#7c7568}
+footer{border-top:1px solid #ded7c8;padding:16px 18px;font-size:12.5px;color:#7c7568}
+@media (prefers-color-scheme:dark){body{background:#151310;color:#f4efe4}header{border-color:#332f28}header a{color:#b3aa9a}h1,.byline{color:inherit}.byline{color:#b3aa9a}#stage{border-color:#332f28}.grid a{background:#1e1b17;border-color:#332f28;color:#f4efe3}.ad span,.offer,footer{color:#a49b8b}footer{border-color:#332f28}}
+`
+
+function page(game: CatalogGame): string {
+  const name = displayTitle(game.title)
+  // Pages serves a directory as `/play/<slug>/` and redirects the bare form to
+  // it, so the canonical and every link use the address that answers 200.
+  const url = `${ORIGIN}/play/${game.slug}/`
+  const cover = gameThumbUrl(game).startsWith('http') ? gameThumbUrl(game) : `${ORIGIN}${gameThumbUrl(game)}`
+  const classic = Boolean(game.url)
+  const description = `Play ${name} free in your browser tab — no download, no account. A ${game.category.toLowerCase()} game on Ink, where ${CATALOG.length} games run in one tab.`
+  const frame = classic ? '' : gameFrameUrl(game)
+  const links = neighbours(game)
+    .map((other) => `<li><a href="/play/${other.slug}/">${escapeHtml(displayTitle(other.title))}</a></li>`)
+    .join('')
+
+  const structured = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'VideoGame',
+    name,
+    url,
+    image: cover,
+    genre: game.category,
+    applicationCategory: 'Game',
+    operatingSystem: 'Any (browser)',
+    playMode: 'SinglePlayer',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  })
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(name)} — Play Unblocked on Ink</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${url}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ink" />
+    <meta property="og:title" content="${escapeHtml(name)} — Play Unblocked on Ink" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:image" content="${cover}" />
+    <meta property="og:url" content="${url}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script type="application/ld+json">${structured}</script>
+    <style>${CSS}</style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Ink</a>
+      <a href="/">All games</a>
+      <a href="/play/">A–Z</a>
+    </header>
+    <main>
+      <h1>${escapeHtml(name)}</h1>
+      <p class="byline">${escapeHtml(game.category)} · plays in your browser tab</p>
+
+      <div id="stage">
+        <img src="${cover}" alt="${escapeHtml(name)}" width="640" height="360" />
+        <button id="play" type="button">Play ${escapeHtml(name)}</button>
+      </div>
+
+      <h2>About ${escapeHtml(name)}</h2>
+      <p>${escapeHtml(about(game, name))}</p>
+
+      <h2>How to play</h2>
+      <ol>
+        <li>Press Play — the game loads in this page, no install and no sign-in.</li>
+        <li>Use the arrow keys, WASD or the on-screen controls the game shows.</li>
+        <li>Press fullscreen for the larger view; the game keeps its own progress.</li>
+      </ol>
+
+      <h2>More ${escapeHtml(game.category.toLowerCase())} games</h2>
+      <ul class="grid">${links}</ul>
+
+      <div class="ad">
+        <span>Sponsored</span>
+        <iframe src="/ad/banner?bg=%23f4efe4" title="Sponsored" width="300" height="250" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+        <a class="offer" href="/go/offer" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
+      </div>
+    </main>
+    <footer>Ink · <a href="/">every app and game</a> · ${CATALOG.length.toLocaleString()} games in one tab</footer>
+    <script>
+      (function () {
+        var button = document.getElementById('play')
+        var stage = document.getElementById('stage')
+        if (!button || !stage) return
+        button.addEventListener('click', function () {
+          var frame = document.createElement('iframe')
+          frame.className = 'frame'
+          frame.title = ${JSON.stringify(name)}
+          frame.allow = 'camera; microphone; fullscreen; autoplay; clipboard-read; clipboard-write; gamepad'
+          frame.allowFullscreen = true
+          ${
+            classic
+              ? `// A hand-listed classic is a real website: the frame needs a proxy
+          // session first, exactly as the arcade opens it.
+          button.disabled = true
+          fetch('/api/proxy/session', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ url: ${JSON.stringify(gameSourceUrl(game))} }),
+          })
+            .then(function (response) { return response.json() })
+            .then(function (body) {
+              var path = body && body.session && body.session.proxyPath
+              if (!path) throw new Error('no session')
+              frame.src = path
+              stage.replaceChildren(frame)
+            })
+            .catch(function () { location.href = '/' })`
+              : `frame.src = ${JSON.stringify(frame)}
+          stage.replaceChildren(frame)`
+          }
+        })
+      })()
+    </script>
+  </body>
+</html>
+`
+}
+
+/** Every game, A→Z: the hub the individual pages link back from. */
+function indexPage(): string {
+  const sorted = [...CATALOG].sort((a, b) => displayTitle(a.title).localeCompare(displayTitle(b.title)))
+  const items = sorted
+    .map((game) => `<li><a href="/play/${game.slug}/">${escapeHtml(displayTitle(game.title))}</a></li>`)
+    .join('')
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>All ${sorted.length.toLocaleString()} unblocked games — Ink</title>
+    <meta name="description" content="Every game on Ink in one list: ${sorted.length.toLocaleString()} unblocked games that play in your browser tab, no download and no account." />
+    <link rel="canonical" href="${ORIGIN}/play/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>${CSS}</style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Ink</a>
+      <a href="/">All games</a>
+    </header>
+    <main>
+      <h1>All ${sorted.length.toLocaleString()} games</h1>
+      <p class="byline">Every game on Ink, A to Z. Each one opens in the tab you already have.</p>
+      <ul class="grid">${items}</ul>
+    </main>
+    <footer>Ink · <a href="/">every app and game</a></footer>
+  </body>
+</html>
+`
+}
+
+function sitemap(): string {
+  const urls = [`${ORIGIN}/play/`, ...CATALOG.map((game) => `${ORIGIN}/play/${game.slug}/`)]
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((url) => `  <url><loc>${url}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`).join('\n')}
+</urlset>
+`
+}
+
+const started = Date.now()
+await mkdir(join(OUT, 'play'), { recursive: true })
+for (const game of CATALOG) {
+  const directory = join(OUT, 'play', game.slug)
+  await mkdir(directory, { recursive: true })
+  await writeFile(join(directory, 'index.html'), page(game))
+}
+await writeFile(join(OUT, 'play', 'index.html'), indexPage())
+await writeFile(join(OUT, 'sitemap-games.xml'), sitemap())
+console.log(`game pages: ${CATALOG.length + 1} written, sitemap with ${CATALOG.length + 1} URLs (${Date.now() - started}ms)`)

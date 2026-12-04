@@ -7,7 +7,7 @@
     "dev": "node scripts/uv-assets.mjs && vite",
     "buffy": "node scripts/buffy-bridge.mjs",
     "local-bridge": "node scripts/local-bridge.mjs",
-    "build": "node scripts/uv-assets.mjs && node --max-old-space-size=8192 node_modules/vite/bin/vite.js build && node scripts/postbuild.mjs",
+    "build": "node scripts/uv-assets.mjs && node --max-old-space-size=8192 node_modules/vite/bin/vite.js build && node scripts/postbuild.mjs && tsx scripts/build-game-pages.ts",
     "deploy:pages": "node scripts/check-pages-config.mjs && npm run build && node scripts/deploy-pages.mjs",
     "db:backup": "node scripts/db-backup.mjs",
     "db:restore": "node scripts/db-restore.mjs",
