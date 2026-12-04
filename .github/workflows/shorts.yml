@@ -1,4 +1,4 @@
-# Fifteen Shorts a day, posted without any computer being on.
+# Twelve Shorts a day, posted without any computer being on.
 #
 # The runner makes the clips from the covers already in the repo, uploads them to
 # YouTube with a publish time each, and commits the record of what went out. None
@@ -20,7 +20,7 @@ on:
       count:
         description: 'How many clips to make and post'
         required: false
-        default: '15'
+        default: '12'
 
 permissions:
   contents: write
@@ -50,13 +50,13 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: make the day's clips
-        run: npx tsx scripts/shorts-queue.ts --count "${{ github.event.inputs.count || '15' }}"
+        run: npx tsx scripts/shorts-queue.ts --count "${{ github.event.inputs.count || '12' }}"
         env:
           SHORTS_FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
           SHORTS_FONT_BOLD: /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 
       - name: post them
-        run: npx tsx scripts/post/youtube.ts --count "${{ github.event.inputs.count || '15' }}"
+        run: npx tsx scripts/post/youtube.ts --count "${{ github.event.inputs.count || '12' }}"
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
