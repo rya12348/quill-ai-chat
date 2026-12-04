@@ -4,6 +4,7 @@ import { useLocation } from 'react-router'
 
 import { contentOriginFor } from '../../shared/proxy-origin'
 import { siteUrlFromCode } from '../../shared/sites'
+import { PlayAdStrip } from '../components/AdUnit'
 
 /**
  * The site this tab should open.
@@ -219,22 +220,28 @@ export function WebBrowser() {
   }
 
   return (
-    <main className="fixed inset-0 z-50 bg-white" aria-label="Browser">
-      {frame ? (
-        <iframe
-          ref={frameRef}
-          src={frame}
-          title="Browser"
-          className="h-full w-full border-0 bg-white"
-          allow="camera; microphone; fullscreen; autoplay; clipboard-read; clipboard-write; gamepad"
-          allowFullScreen
-        />
-      ) : (
-        <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg">
-          <Loader2 className="size-5 animate-spin text-faint" />
-          <p className="text-[13px] text-muted">Opening {label}…</p>
-        </div>
-      )}
+    <main className="fixed inset-0 z-50 flex flex-col bg-white" aria-label="Browser">
+      <div className="min-h-0 flex-1">
+        {frame ? (
+          <iframe
+            ref={frameRef}
+            src={frame}
+            title="Browser"
+            className="h-full w-full border-0 bg-white"
+            allow="camera; microphone; fullscreen; autoplay; clipboard-read; clipboard-write; gamepad"
+            allowFullScreen
+          />
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg">
+            <Loader2 className="size-5 animate-spin text-faint" />
+            <p className="text-[13px] text-muted">Opening {label}…</p>
+          </div>
+        )}
+      </div>
+      {/* The app view is where a session spends its time, and it had no
+          sponsorship of its own: a bar along the bottom of the frame is the one
+          placement that does not cover the site a person opened. */}
+      <PlayAdStrip />
     </main>
   )
 }

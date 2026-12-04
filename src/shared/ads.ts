@@ -34,6 +34,12 @@ export type AdNetworkTag = {
   zone?: string
   /** The format the zone serves, when the tag takes one as `data-format`. */
   format?: string
+  /**
+   * True when one script load is one ad, so the tag is attached again on the
+   * next page view instead of once per tab. A push card is spent on the page it
+   * arrived with; a session that stays in the app all period saw exactly one.
+   */
+  perPageView?: boolean
 }
 
 export const AD_NETWORK_TAGS: AdNetworkTag[] = [
@@ -42,12 +48,17 @@ export const AD_NETWORK_TAGS: AdNetworkTag[] = [
   // drops a small card in the corner of the page instead of opening a popunder,
   // so it cannot hijack a Play button the way the old OnClick zone 12398538
   // did. Its tag is Monetag's own, `nap5k.com/tag.min.js` with `data-zone`.
-  { id: 'monetag-inpage-push', src: 'https://nap5k.com/tag.min.js', zone: '12406908' },
+  { id: 'monetag-inpage-push', src: 'https://nap5k.com/tag.min.js', zone: '12406908', perPageView: true },
 
-  // The Monetag Vignette Banner, zone 12406815, sat here and paid nothing: its
-  // serving endpoint answers 404 for that zone (`255md.com/5/12406815/`, and in
-  // the browser on 2026-12-02). It stays out until the dashboard shows the zone
-  // live for this site again.
+  // Monetag Vignette Banner, zone 12416625 on site 3603329, created in the
+  // dashboard on 04.12.2026. Its tag is `n6wxm.com/vignette.min.js` with
+  // `data-zone`, and it is a full-page native interstitial that the network
+  // caps itself rather than a frame in the layout, so it takes no space from
+  // the shelf. Once per tab on purpose: a vignette is not asked for on every
+  // route, and a publisher who does that earns a warning, not impressions.
+  // (The earlier vignette zone 12406815 answered 404 and is gone; this is a
+  // freshly created zone, not that one.)
+  { id: 'monetag-vignette', src: 'https://n6wxm.com/vignette.min.js', zone: '12416625' },
 
   // Adsterra Social Bar, unit 32604195 on the approved inkbrowser.dpdns.org site.
   // A strip along the edge of the page rather than a frame in the layout, so a

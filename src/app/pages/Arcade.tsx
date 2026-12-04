@@ -411,6 +411,12 @@ export function Arcade() {
       </section>
 
       <div className="mx-auto w-full max-w-[1680px] px-2 pb-16 pt-5 md:px-4">
+        {/* Above the fold. Every other unit sits under a full grid of games,
+            where a session that only looks at the first screen produced no
+            impression at all; this is the one 300×250 a visitor sees without
+            scrolling. */}
+        <DisplayAdSlot />
+
         {shownApps.length > 0 && (
           <section className="mt-4 px-1" aria-labelledby="arcade-apps">
             <h2 id="arcade-apps" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">

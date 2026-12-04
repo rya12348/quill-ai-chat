@@ -16,6 +16,7 @@ import { OfflineBanner } from './components/OfflineBanner'
 import { Shell } from './components/Shell'
 import { Spinner, ToastProvider } from './components/ui'
 import { ApiError, useMe } from './lib/api'
+import { refreshAdTags } from './lib/ad-tags'
 import { usePageTraffic } from './lib/traffic'
 import { Analytics } from './pages/Analytics'
 import { Arcade } from './pages/Arcade'
@@ -95,6 +96,19 @@ function GamesRedirect() {
 /** Counts SPA page views; the static asset server cannot see them. */
 function PageTraffic() {
   usePageTraffic()
+  return null
+}
+
+/**
+ * A route change is this app's page view, so a per-page-view ad tag is attached
+ * again for it. Monetag's in-page push spends one card per script load; without
+ * this the whole session showed the one card the first load brought.
+ */
+function PageViewAds() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    refreshAdTags()
+  }, [pathname])
   return null
 }
 
@@ -278,6 +292,7 @@ export function App() {
         <AppErrorBoundary>
           <BrowserRouter>
             <PageTraffic />
+            <PageViewAds />
             <ConnectionRecovery />
             <OfflineBanner />
             <BacktickNewTab />
