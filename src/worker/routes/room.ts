@@ -630,8 +630,28 @@ room.get('/rooms', async (c) => {
   return privateJson(c, body)
 })
 
+/**
+ * The poll brake, while `POLL_BRAKE_UNTIL` has not passed.
+ *
+ * Returns the 429 a client already knows how to take: `pollOnDelay` doubles the
+ * gap after every failed poll, up to five minutes, and resets as soon as one
+ * succeeds. So one setting slows every tab that is still awake — including tabs
+ * running a bundle from before the shelf stopped polling, which no reload can
+ * reach — and lifts itself when the daily allowance resets. Notices keep
+ * working, a couple of minutes late, instead of the site answering nothing at
+ * all.
+ */
+function pollBrake(c: Context<AppContext>): Response | null {
+  const until = Date.parse(c.env.POLL_BRAKE_UNTIL ?? '')
+  if (!Number.isFinite(until) || Date.now() >= until) return null
+  c.header('retry-after', '120')
+  return c.json({ error: 'Timed out for now', code: 'poll-paused', retryAfter: 120 }, 429)
+}
+
 /** New messages in every room this account can read, for app-wide notices. */
 room.get('/rooms/activity', async (c) => {
+  const braked = pollBrake(c)
+  if (braked) return braked
   const user = c.get('user')
   const at = now()
   const cutoff = roomMessageCutoff(at)
@@ -725,6 +745,8 @@ room.patch('/rooms/people/:personId/label', async (c) => {
 
 /** Unseen direct invitations, for the app-wide notification poll. */
 room.get('/rooms/invites', async (c) => {
+  const braked = pollBrake(c)
+  if (braked) return braked
   const user = c.get('user')
   const at = now()
   return privateJson(c, { items: await listRoomInvites(c.get('db'), user.sub, at), asOf: at })

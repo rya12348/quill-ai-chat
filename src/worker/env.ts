@@ -14,6 +14,16 @@ export interface Env {
   // Temporary switch; it does not lift platform limits.
   AGENT_UNLIMITED?: string
   /**
+   * ISO time until which the room-notice poll answers 429.
+   *
+   * The free plan's 100,000 daily requests reset at 00:00 UTC, and a tab that
+   * has not reloaded since the shelf stopped polling is still on its old timer.
+   * While this is in the future, every open tab backs off on its own (each
+   * failed poll doubles the gap up to five minutes) without anyone reloading.
+   * It expires by itself, so leaving it set cannot silence notices for days.
+   */
+  POLL_BRAKE_UNTIL?: string
+  /**
    * Comma-separated model substrings the agent should try first, best first —
    * e.g. "gpt-oss-120b,qwen3.8". A lane that is not listed keeps its normal
    * order after the listed ones. Empty means the built-in order.

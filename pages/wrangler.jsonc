@@ -14,7 +14,11 @@
     "BROWSER_PROVIDER": "steel",
     "RESEARCH_ENABLED": "1",
     "ANALYZE_ENABLED": "1",
-    "BUILD_ENABLED": "1"
+    "BUILD_ENABLED": "1",
+    // While this is in the future the room-notice poll answers 429, so every open
+    // tab backs off to a few minutes a poll and the daily allowance lasts the
+    // day. Set it to the next 00:00 UTC to time-box a busy day.
+    "POLL_BRAKE_UNTIL": "2026-12-05T00:00:00Z"
   },
   "browser": {
     "binding": "BROWSER"
