@@ -107,3 +107,14 @@ export const SPONSORED_OFFER_PATHS = ['/go/offer', '/go/offer2'] as const
 export function sponsoredOfferPath(): string {
   return SPONSORED_OFFER_PATHS[Math.floor(Math.random() * SPONSORED_OFFER_PATHS.length)]
 }
+
+/**
+ * Both click-throughs in the order a two-step gate spends them.
+ *
+ * The pair is chosen once per sheet so the two networks split the clicks and the
+ * links do not change under a finger already moving towards them.
+ */
+export function sponsoredOfferPair(): [string, string] {
+  const [first, second] = SPONSORED_OFFER_PATHS
+  return Math.random() < 0.5 ? [first, second] : [second, first]
+}

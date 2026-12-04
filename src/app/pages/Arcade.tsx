@@ -20,6 +20,7 @@ import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
 import { DisplayAdSlot, NativeAdCard, PlayAdStrip } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
+import { AppGate } from '../components/AppGate'
 
 /** The origin a proxied page plays from, when this deployment has one. */
 const CONTENT_ORIGIN = contentOriginFor(window.location.origin)
@@ -187,7 +188,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
 }
 
 /** One app tile: the icon, then the name under it, the way a home screen does it. */
-function AppTile({ site }: { site: InkSite }) {
+function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path: string) => void }) {
   const [failed, setFailed] = useState(false)
   const icon = site.icon ?? siteIconPath(site.url)
   const showIcon = Boolean(icon) && !failed
@@ -221,22 +222,13 @@ function AppTile({ site }: { site: InkSite }) {
     </>
   )
 
-  // A page the host serves itself, like `/talk/`, has no route to navigate to:
-  // `<Link>` matched the catch-all, redirected to the shelf, and the tile did
-  // nothing. These tiles are real anchors so the browser asks the host for the
-  // document.
-  if (isStaticAppPath(to)) {
-    return (
-      <a href={to} className={className} title={site.name}>
-        {label}
-      </a>
-    )
-  }
-
+  // The tile opens the gate rather than the app: two sponsored pages are the
+  // price of the session, and the app's own page is not requested until the
+  // second press. It stays a button so nothing navigates twice.
   return (
-    <Link to={to} className={className} title={site.name}>
+    <button type="button" onClick={() => onOpen(site, to)} className={className} title={site.name}>
       {label}
-    </Link>
+    </button>
   )
 }
 
@@ -308,6 +300,8 @@ function Tile({ game, hero }: { game: CatalogGame; hero: boolean }) {
 export function Arcade() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  // The app a tile asked for, held here so the gate outlives the tile component.
+  const [gate, setGate] = useState<{ site: InkSite; path: string } | null>(null)
   const [category, setCategory] = useState<'All' | string>('All')
   const [query, setQuery] = useState('')
   const [visible, setVisible] = useState(PAGE)
@@ -365,6 +359,23 @@ export function Arcade() {
     })
   }, [category, needle])
 
+  if (gate) {
+    return (
+      <AppGate
+        site={gate.site}
+        onOpen={() => {
+          const path = gate.path
+          setGate(null)
+          // A page the host serves itself is a document, not a route, so the
+          // browser has to ask for it rather than the router.
+          if (isStaticAppPath(path)) window.location.assign(path)
+          else navigate(path)
+        }}
+        onExit={() => setGate(null)}
+      />
+    )
+  }
+
   if (playing && !started) {
     return <GameGate game={playing} onStart={() => setStarted(true)} onExit={() => navigate('/')} />
   }
@@ -407,7 +418,7 @@ export function Arcade() {
             </h2>
             <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(62px,1fr))] gap-x-2.5 gap-y-3">
               {shownApps.map((site) => (
-                <AppTile key={site.id} site={site} />
+                <AppTile key={site.id} site={site} onOpen={(next, path) => setGate({ site: next, path })} />
               ))}
             </div>
           </section>
