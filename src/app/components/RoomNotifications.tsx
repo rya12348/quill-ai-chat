@@ -26,6 +26,24 @@ const POLL_INTERVAL_MS = 15_000
  * still brings a background notification inside a minute.
  */
 const HIDDEN_POLL_INTERVAL_MS = 60_000
+/**
+ * A hidden tab stops asking altogether.
+ *
+ * A minute was still 1,440 requests a day per tab left in a pocket, and the free
+ * allowance is 100,000: overnight windows are where the whole month's headroom
+ * went. Three minutes is longer than any in-app hand-off between two Ink pages,
+ * so nothing that matters is missed, and returning to the tab polls at once.
+ */
+const HIDDEN_STOP_MS = 3 * 60_000
+/**
+ * A tab nobody has touched in this long is treated as hidden.
+ *
+ * A screen left open on a game, or a Chromebook closed without sleeping, still
+ * reports itself visible, so the visibility rule alone never caught it. The
+ * hidden cadence costs a quarter of the requests and still brings a notice
+ * inside a minute; any key, tap or scroll restores the fast one.
+ */
+const IDLE_AFTER_MS = 10 * 60_000
 
 /**
  * Run `task` on a timer that knows what a missed poll costs.
@@ -44,11 +62,14 @@ function pollOnDelay(
   let running = false
   let failures = 0
   let timer = 0
+  // A tab that loaded in the background has no visibilitychange to learn from,
+  // so the clock starts hidden in that case.
+  let hiddenSince = document.visibilityState === 'visible' ? 0 : Date.now()
+  let lastInput = Date.now()
+  const quiet = () => document.visibilityState !== 'visible' || Date.now() - lastInput > IDLE_AFTER_MS
+  const stopped = () => document.visibilityState !== 'visible' && hiddenSince > 0 && Date.now() - hiddenSince > HIDDEN_STOP_MS
   const delay = () =>
-    Math.min(
-      300_000,
-      (document.visibilityState === 'visible' ? options.visibleMs : options.hiddenMs) * 2 ** Math.min(failures, 3),
-    )
+    Math.min(300_000, (quiet() ? options.hiddenMs : options.visibleMs) * 2 ** Math.min(failures, 3))
   const schedule = (ms: number) => {
     window.clearTimeout(timer)
     timer = window.setTimeout(() => void run(), ms)
@@ -63,20 +84,33 @@ function pollOnDelay(
       failures += 1
     } finally {
       running = false
-      if (!cancelled) schedule(delay())
+      // A stopped tab keeps no timer at all: coming back to it runs the poll in
+      // the visibility handler, so the first answer is as fresh as before.
+      if (!cancelled && !stopped()) schedule(delay())
     }
   }
   const onVisibility = () => {
-    if (document.visibilityState !== 'visible') return
-    failures = 0
-    void run()
+    if (document.visibilityState === 'visible') {
+      hiddenSince = 0
+      lastInput = Date.now()
+      failures = 0
+      void run()
+      return
+    }
+    hiddenSince = Date.now()
+  }
+  const onInput = () => {
+    lastInput = Date.now()
   }
   document.addEventListener('visibilitychange', onVisibility)
+  const inputEvents = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+  for (const event of inputEvents) window.addEventListener(event, onInput, { passive: true })
   timer = window.setTimeout(() => void run(), options.firstMs)
   return () => {
     cancelled = true
     window.clearTimeout(timer)
     document.removeEventListener('visibilitychange', onVisibility)
+    for (const event of inputEvents) window.removeEventListener(event, onInput)
   }
 }
 
