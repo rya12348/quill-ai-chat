@@ -10,6 +10,8 @@
     "/assets/*",
     "/play",
     "/play/*",
+    "/l",
+    "/l/*",
     "/sitemap-games.xml",
     "/game-covers/*",
     "/puffer/*",

@@ -272,6 +272,58 @@ function indexPage(): string {
 `
 }
 
+/**
+ * `/l/` — every Ink link on one plain white page.
+ *
+ * No stylesheet, no image, no script: default black on white with default
+ * blue links. It is the address a Short can show, because a school filter that
+ * blocks the shelf by category or by name has nothing here to match on, and it
+ * still works when the shortcut a person saved has been blocked.
+ *
+ * Nothing links to it from the site; it is typed from a video, so it has to be
+ * short and it has to stay readable on a phone at arm's length.
+ */
+function plainIndex(): string {
+  const sorted = [...CATALOG].sort((a, b) => displayTitle(a.title).localeCompare(displayTitle(b.title)))
+  const pages = [
+    ['/', 'All apps and games'],
+    ['/play/', 'Games A to Z'],
+    ['/butter', 'Butterfly Catch'],
+    ['/butter/packs', 'Butter packs'],
+    ['/chat', 'Chat'],
+    ['/math', 'Browser'],
+    ['/tools/pdf', 'PDF tools'],
+    ['/humanizer', 'Humanizer'],
+    ['/library', 'Library'],
+    ['/room', 'Rooms'],
+  ] as const
+  const pageLinks = pages.map(([href, label]) => `<li><a href="${href}">${escapeHtml(label)}</a></li>`).join('\n')
+  const gameLinks = sorted
+    .map((game) => `<li><a href="/play/${game.slug}/">${escapeHtml(displayTitle(game.title))}</a></li>`)
+    .join('\n')
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ink</title>
+</head>
+<body>
+<h1>Ink</h1>
+<p>Every page, as a plain link.</p>
+<h2>Pages</h2>
+<ul>
+${pageLinks}
+</ul>
+<h2>Games</h2>
+<ul>
+${gameLinks}
+</ul>
+</body>
+</html>
+`
+}
+
 function sitemap(): string {
   const urls = [`${ORIGIN}/play/`, ...CATALOG.map((game) => `${ORIGIN}/play/${game.slug}/`)]
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -289,5 +341,7 @@ for (const game of CATALOG) {
   await writeFile(join(directory, 'index.html'), page(game))
 }
 await writeFile(join(OUT, 'play', 'index.html'), indexPage())
+await mkdir(join(OUT, 'l'), { recursive: true })
+await writeFile(join(OUT, 'l', 'index.html'), plainIndex())
 await writeFile(join(OUT, 'sitemap-games.xml'), sitemap())
 console.log(`game pages: ${CATALOG.length + 1} written, sitemap with ${CATALOG.length + 1} URLs (${Date.now() - started}ms)`)

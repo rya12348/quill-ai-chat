@@ -40,7 +40,9 @@ const STATE = join(ROOT, 'shorts', '.state.json')
 const FONT_DIR = 'shorts/.fonts'
 const FONT = `${FONT_DIR}/ariblk.ttf`
 const FONT_BOLD = `${FONT_DIR}/arialbd.ttf`
-const SITE = 'inkbrowser.dpdns.org'
+// The clip shows `/l`, not the shelf: that page is plain white links, so a
+// viewer who types it gets a page a school filter has no reason to recognise.
+const SITE = 'inkbrowser.dpdns.org/l'
 
 const args = process.argv.slice(2)
 const flag = (name: string, fallback: string): string => {
@@ -154,7 +156,10 @@ async function caption(game: CatalogGame, name: string): Promise<string> {
   return [
     `title: ${name} on a school Chromebook #shorts`,
     '',
-    `Play ${name} in your browser tab — no download, no install: https://www.inkbrowser.dpdns.org/play/${game.slug}/`,
+    `Every game as plain links: https://www.inkbrowser.dpdns.org/l/`,
+    `${name} directly: https://www.inkbrowser.dpdns.org/play/${game.slug}/`,
+    '',
+    `No download, no install — it plays in your browser tab.`,
     '',
     `${CATALOG.length} games in one tab, next to a browser and your school tools.`,
     '',
