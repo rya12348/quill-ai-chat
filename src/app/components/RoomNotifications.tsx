@@ -125,6 +125,15 @@ function pollOnDelay(
 
 /** Routes that fill the window, where a room notice has nowhere to appear. */
 const BROWSING_ROUTES = new Set(['/browser/live', '/math', '/proxy'])
+/**
+ * The shelf, where a tab costs nothing at all.
+ *
+ * Almost every open Ink tab sits on this page, and a notice has no room to
+ * appear over a game anyway. Every request here was spent on a popup nobody was
+ * going to see, so the shelf asks nothing until the person opens a room or a
+ * chat, where the poll starts again straight away.
+ */
+const SHELF_ROUTES = new Set(['/', '/arcade', '/games'])
 const NOTICE_LIFETIME_MS = 7_000
 
 type IncomingDetail = {
@@ -373,6 +382,8 @@ export function RoomNotifications() {
     // The browser owns the whole window, so a notice could not be seen there.
     // Polling anyway spends requests and bandwidth while a game streams.
     if (BROWSING_ROUTES.has(location.pathname)) return
+    // The shelf is the one place a tab can sit forever without asking.
+    if (SHELF_ROUTES.has(location.pathname)) return
     // The browser clock may be ahead of or behind the Worker. Leave the cursor
     // unset until the first response establishes it from the server's asOf.
     let cursor: number | null = null
