@@ -42,6 +42,13 @@ const COUNT = Math.max(1, Math.min(20, Number(flag('count', '15')) || 15))
 const FIRST_IN_MINUTES = Math.max(0, Number(flag('first-in', '120')) || 0)
 const GAP_MINUTES = Math.max(5, Number(flag('gap', '45')) || 45)
 
+/**
+ * YouTube's own per-channel 24-hour upload cap, which is separate from the API
+ * project's quota and is shared with Studio and the phone app. There is nothing
+ * to retry: the rest of the day's clips wait for tomorrow.
+ */
+class UploadLimitReached extends Error {}
+
 type Entry = { file: string; title: string }
 type State = { uploaded: Record<string, { videoId: string; at: string; publishAt: string }> }
 
@@ -110,7 +117,11 @@ async function upload(token: string, file: Buffer, meta: unknown): Promise<strin
     },
     body: JSON.stringify(meta),
   })
-  if (!init.ok) throw new Error(`start failed ${init.status}: ${(await init.text()).slice(0, 300)}`)
+  if (!init.ok) {
+    const text = (await init.text()).slice(0, 300)
+    if (text.includes('uploadLimitExceeded')) throw new UploadLimitReached('channel daily upload limit reached')
+    throw new Error(`start failed ${init.status}: ${text}`)
+  }
   const location = init.headers.get('location')
   if (!location) throw new Error('start answered without an upload URL')
 
@@ -178,6 +189,10 @@ for (const [index, entry] of pending.entries()) {
     uploaded += 1
     console.log(`  ${uploaded}/${pending.length} ${entry.file} -> ${videoId} (publish ${publishAt})`)
   } catch (error) {
+    if (error instanceof UploadLimitReached) {
+      console.log(`youtube: the channel's daily upload limit is used up, ${pending.length - index} clips wait for tomorrow`)
+      break
+    }
     failed += 1
     console.error(`  ${entry.file} FAILED: ${error instanceof Error ? error.message : String(error)}`)
   }
