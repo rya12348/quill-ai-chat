@@ -187,9 +187,46 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
   )
 }
 
+/**
+ * True once the node is within `margin` of the viewport.
+ *
+ * The app tiles sit below the game grid, and their icons are fetched through
+ * the Worker. `loading="lazy"` alone did not stop that: a browser loads lazy
+ * images up to ~1250px ahead, so a phone landing on the shelf pulled every icon
+ * for a row nobody had scrolled to yet — nine Worker requests on the first page
+ * view of the site. The margin here is deliberately small, and the row is one
+ * screen below the fold on the devices most of this traffic arrives on.
+ */
+function useNearViewport<T extends HTMLElement>(margin = '150px') {
+  const ref = useRef<T | null>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    if (near) return
+    const node = ref.current
+    if (!node) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setNear(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNear(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: margin },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [margin, near])
+  return [ref, near] as const
+}
+
 /** One app tile: the icon, then the name under it, the way a home screen does it. */
 function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path: string) => void }) {
   const [failed, setFailed] = useState(false)
+  const [tileRef, near] = useNearViewport<HTMLSpanElement>()
   const icon = site.icon ?? siteIconPath(site.url)
   const showIcon = Boolean(icon) && !failed
   const to = sitePath(site)
@@ -199,10 +236,11 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
   const label = (
     <>
       <span
+        ref={tileRef}
         className="grid aspect-square w-full place-items-center overflow-hidden rounded-[16px] border border-line bg-surface shadow-card transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:shadow-dialog group-focus-visible:ring-2 group-focus-visible:ring-accent/40"
         style={showIcon ? undefined : { backgroundColor: site.color }}
       >
-        {showIcon ? (
+        {showIcon && near ? (
           <img
             src={icon}
             alt=""
