@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ButterMenu } from '../components/ButterMenu'
+import { visibleInterval } from '../lib/visible-poll'
 
 /**
  * Butter Party — Ink's table, dressed as the real Puffer Party.
@@ -1187,8 +1188,7 @@ export function Butter() {
   useEffect(() => {
     if (code) return
     void refreshRooms()
-    const timer = window.setInterval(() => void refreshRooms(), 5000)
-    return () => window.clearInterval(timer)
+    return visibleInterval(() => void refreshRooms(), 5000)
   }, [code, refreshRooms])
 
   // Poll the table. The fuse is a wall-clock deadline, so the tab only has to
@@ -1225,11 +1225,12 @@ export function Butter() {
       }
     }
     void pull()
-    const poll = window.setInterval(pull, 1000)
+    // A tab left open on the couch should not poll a table nobody is watching.
+    const poll = visibleInterval(pull, 1000)
     const beat = window.setInterval(() => frame((n) => n + 1), 80)
     return () => {
       alive = false
-      window.clearInterval(poll)
+      poll()
       window.clearInterval(beat)
     }
   }, [code, pid])
