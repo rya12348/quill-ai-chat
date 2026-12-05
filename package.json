@@ -26,6 +26,7 @@
     "check": "npm run typecheck && npm run build",
     "verify": "node scripts/verify-page.mjs",
     "verify:smoke": "node scripts/verify-smoke.mjs",
+    "indexnow": "node scripts/indexnow.mjs",
     "doctor": "node scripts/doctor.mjs"
   },
   "dependencies": {
