@@ -26,10 +26,45 @@ const BODYLESS = new Set([204, 205, 304])
 // that never changes (content-hashed bundles, fonts, images) is kept here and
 // answered without touching the network again. Navigations are never cached:
 // those carry the session and must stay fresh.
-const ASSET_CACHE = 'ink-proxy-assets-v1'
-// Code, styles, fonts and images only. Media is left out on purpose: a single
-// video would fill the browser's storage allowance for every other file.
-const CACHEABLE_FILE = /\.(?:js|mjs|css|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico)$/i
+const ASSET_CACHE = 'ink-proxy-assets-v2'
+// Code, styles, fonts, images and the data files a game engine loads. Video is
+// left out on purpose: one video would fill the browser's storage allowance for
+// every other file.
+const CACHEABLE_FILE =
+  /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|txt|xml)$/i
+
+// Kept for two weeks, twelve megabytes a file, four hundred files, oldest
+// dropped first. Without the caps a game's textures would eventually fill the
+// browser's storage and the browser would start refusing everything at once.
+const KEPT_TTL = 14 * 24 * 60 * 60 * 1000
+const KEPT_FILE_MAX = 12 * 1024 * 1024
+const KEPT_FILES_MAX = 400
+const KEPT_AT = 'x-ink-kept-at'
+
+async function keepFile(key, response) {
+  if (!response.ok) return
+  const body = await response.blob()
+  if (!body.size || body.size > KEPT_FILE_MAX) return
+  const headers = new Headers(response.headers)
+  headers.set(KEPT_AT, String(Date.now()))
+  const cache = await caches.open(ASSET_CACHE)
+  await cache.put(key, new Response(body, { status: response.status, statusText: response.statusText, headers }))
+
+  const keys = await cache.keys()
+  if (keys.length <= KEPT_FILES_MAX) return
+  const dated = []
+  for (const request of keys) {
+    const held = await cache.match(request)
+    dated.push([Number(held?.headers.get(KEPT_AT) ?? 0), request])
+  }
+  dated.sort((a, b) => a[0] - b[0])
+  for (const [, request] of dated.slice(0, keys.length - KEPT_FILES_MAX)) await cache.delete(request)
+}
+
+function stillHeld(response) {
+  const keptAt = Number(response.headers.get(KEPT_AT) ?? 0)
+  return keptAt > 0 && Date.now() - keptAt < KEPT_TTL
+}
 
 /** The real address behind a proxied request, when it has one. */
 function targetOf(url) {
@@ -559,10 +594,10 @@ async function handleRequest(event) {
     event.request.mode !== 'navigate' &&
     CACHEABLE_FILE.test(target.pathname)
   if (cacheable) {
-    const cached = await caches.match(event.request, { cacheName: ASSET_CACHE })
-    if (cached) {
+    const held = await caches.match(event.request, { cacheName: ASSET_CACHE })
+    if (held && stillHeld(held)) {
       stats.cached += 1
-      return cached
+      return held
     }
   }
   // A proxied navigation that never settles would leave the tab loading
@@ -581,13 +616,7 @@ async function handleRequest(event) {
       event.request.url,
     )
     if (cacheable && final.ok && !(final.headers.get('content-type') || '').startsWith('text/html')) {
-      const copy = final.clone()
-      event.waitUntil(
-        caches
-          .open(ASSET_CACHE)
-          .then((cache) => cache.put(event.request, copy))
-          .catch(() => undefined),
-      )
+      event.waitUntil(keepFile(event.request, final.clone()).catch(() => undefined))
     }
     return final
   } catch (error) {

@@ -15,6 +15,10 @@
 //   and show a non-fatal message instead of a browser network error.
 // - static assets: cache first (they are content-hashed), fetched and stored
 //   on first use.
+// - a proxied game's own files: cache first for two weeks, keyed by the file's
+//   address rather than the session token, so the second and third play of the
+//   same game cost the server nothing. This is the difference between a
+//   handler costing forty requests on every play and costing forty once.
 //
 // The install step precaches the complete built shell, including every hashed
 // JS/CSS/font file referenced by index.html. Without those assets an offline
@@ -50,11 +54,77 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const keep = new Set([SHELL, ASSETS])
       const names = await caches.keys()
-      await Promise.all(names.filter((name) => name.startsWith('stet-') && !keep.has(name)).map((name) => caches.delete(name)))
+      await Promise.all(
+        names
+          .filter(
+            (name) =>
+              (name.startsWith('stet-') && !keep.has(name)) ||
+              (name.startsWith('ink-game-files-') && name !== GAME_CACHE),
+          )
+          .map((name) => caches.delete(name)),
+      )
       await self.clients.claim()
     })(),
   )
 })
+
+// A proxied game asks for its files through the capability path
+// (/api/web-proxy/<token>/p/<site>/<file>). The token changes every session, so
+// the key is everything after it: the same file from the same site is one entry
+// whichever session asked. Two weeks, twelve megabytes a file, four hundred
+// files, oldest dropped first, so a shared school Chromebook never runs out of
+// storage for the sake of a game it played last month.
+const GAME_CACHE = 'ink-game-files-v2'
+const GAME_TTL = 14 * 24 * 60 * 60 * 1000
+const GAME_FILE_MAX = 12 * 1024 * 1024
+const GAME_FILES_MAX = 400
+const GAME_KEPT_AT = 'x-ink-kept-at'
+const GAME_FILE =
+  /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|txt|xml)$/i
+
+const gameKeyFor = (url) =>
+  new URL(`/api/web-proxy${url.pathname.replace(/^\/api\/web-proxy\/[0-9a-f]{48}/, '')}${url.search}`, url.origin).href
+
+async function keepGameFile(key, response) {
+  if (!response.ok) return
+  const body = await response.blob()
+  if (!body.size || body.size > GAME_FILE_MAX) return
+  const headers = new Headers(response.headers)
+  headers.set(GAME_KEPT_AT, String(Date.now()))
+  const cache = await caches.open(GAME_CACHE)
+  await cache.put(key, new Response(body, { status: response.status, statusText: response.statusText, headers }))
+
+  const keys = await cache.keys()
+  if (keys.length <= GAME_FILES_MAX) return
+  const dated = []
+  for (const request of keys) {
+    const held = await cache.match(request)
+    dated.push([Number(held?.headers.get(GAME_KEPT_AT) ?? 0), request])
+  }
+  dated.sort((a, b) => a[0] - b[0])
+  for (const [, request] of dated.slice(0, keys.length - GAME_FILES_MAX)) await cache.delete(request)
+}
+
+async function cacheFirstGameFile(event, request, url) {
+  const key = gameKeyFor(url)
+  try {
+    const cache = await caches.open(GAME_CACHE)
+    const held = await cache.match(key)
+    if (held) {
+      const keptAt = Number(held.headers.get(GAME_KEPT_AT) ?? 0)
+      if (keptAt && Date.now() - keptAt < GAME_TTL) return held
+    }
+    const response = await fetch(request)
+    if (response.ok && GAME_FILE.test(url.pathname)) {
+      event.waitUntil(keepGameFile(key, response.clone()).catch(() => {}))
+    }
+    return response
+  } catch (error) {
+    const held = await caches.match(key)
+    if (held) return held
+    throw error
+  }
+}
 
 const isApi = (url) => url.pathname.startsWith('/api/')
 const isStatic = (url) => url.pathname.startsWith('/assets/') || /\.(?:css|js|mjs|woff2?|ttf|png|svg|ico|webmanifest|json)$/i.test(url.pathname)
@@ -138,15 +208,19 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   if (url.pathname === '/sw.js') return
   // The proxied site space belongs to the /service/ worker. A frame inside a
-  // proxied page can end up seen by this worker instead, and answering a
-  // site's own request from the app's cache — or with the app's 404 for
-  // /service/ paths — leaves the frame empty. Never touch it here.
-  if (
-    url.pathname.startsWith('/service/') ||
-    url.pathname.startsWith('/api/web-proxy/') ||
-    url.pathname.startsWith('/api/poki-')
-  )
+  // proxied page can end up seen by this worker instead, and answering a site's
+  // own request with the app's 404 for /service/ paths leaves the frame empty.
+  // Never touch that here.
+  if (url.pathname.startsWith('/service/') || url.pathname.startsWith('/api/poki-')) return
+  // A proxied page's files are the exception: keeping them is the point. The
+  // document itself carries the session and stays live, and a range request is
+  // a seek inside a media file rather than a file worth keeping.
+  if (url.pathname.startsWith('/api/web-proxy/')) {
+    if (request.method === 'GET' && url.pathname.includes('/p/') && !request.headers.get('range')) {
+      event.respondWith(cacheFirstGameFile(event, request, url))
+    }
     return
+  }
 
   if (request.method !== 'GET') {
     if (!isApi(url)) return

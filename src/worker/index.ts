@@ -445,8 +445,13 @@ const MAX_REWRITE_BYTES = 4_000_000
  * the way out, so they get an hour rather than a week; documents stay `no-store`.
  */
 const ASSET_CACHE = 'private, max-age=604800'
-const REWRITTEN_CACHE = 'private, max-age=3600'
-const CACHEABLE_ASSET_TYPE = /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font)/i
+const REWRITTEN_CACHE = 'private, max-age=86400'
+// `application/octet-stream` is in the first list on purpose: a game engine's
+// data files are usually served as a bare binary, not as wasm or an image, and
+// those are the largest things a WebGL game asks for. A day for code, a week for
+// everything that cannot change under its own address.
+const CACHEABLE_ASSET_TYPE =
+  /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font|octet-stream|gltf-binary|vnd\.unityweb)/i
 const REWRITTEN_ASSET_TYPE = /text\/css|javascript|ecmascript/i
 
 function streamHeaders(upstream: Headers): Record<string, string> {
