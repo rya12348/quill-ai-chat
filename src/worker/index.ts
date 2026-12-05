@@ -25,7 +25,7 @@ import type { AppContext, Env } from './env'
 import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
-import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, SiteError, webProxyPath } from './site-proxy'
+import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
 import { account } from './routes/account'
 import { analytics } from './routes/analytics'
 import { analysis } from './routes/analysis'
@@ -51,7 +51,7 @@ import { room } from './routes/room'
 import { settings } from './routes/settings'
 import { shares } from './routes/shares'
 import { traffic } from './routes/traffic'
-import { contentOriginFor, isContentHost } from '../shared/proxy-origin'
+import { contentOriginCandidates, isContentHost } from '../shared/proxy-origin'
 import { isTalkHost } from '../shared/talk-host'
 
 const app = new Hono<AppContext>()
@@ -81,7 +81,7 @@ const APP_CSP = [
 
 // These responses are intentionally embeddable or need their own policy:
 // live-site previews, Poki assets, and the Pyodide runner pages.
-const SECURITY_EXEMPT_PREFIXES = ['/api/web-proxy/', '/api/poki-game/', '/api/poki-play/', '/api/poki-cdn/', '/analysis-runner.html', '/proof-runner.html']
+const SECURITY_EXEMPT_PREFIXES = ['/api/web-proxy/', '/api/poki-game/', '/api/poki-play/', '/api/poki-cdn/', '/api/frame-host', '/analysis-runner.html', '/proof-runner.html']
 
 /**
  * True when this request is being served on the host that carries proxied
@@ -101,9 +101,12 @@ function contentHostRequest(request: Request): boolean {
 function permissionsPolicy(env: Env, request: Request): string {
   const closed = 'geolocation=(), payment=(), usb=()'
   if (contentHostRequest(request)) return `camera=(self), microphone=(self), ${closed}`
-  const content = contentOriginFor(appOrigin(env, request))
-  if (!content) return `camera=(), microphone=(), ${closed}`
-  return `camera=(self "${content}"), microphone=(self "${content}"), ${closed}`
+  // Every frame host is listed: a filter can block the first one, and a frame
+  // moved to the next still needs to be allowed to ask for the camera.
+  const contents = contentOriginCandidates(appOrigin(env, request))
+  if (!contents.length) return `camera=(), microphone=(), ${closed}`
+  const listed = contents.map((origin) => `"${origin}"`).join(' ')
+  return `camera=(self ${listed}), microphone=(self ${listed}), ${closed}`
 }
 
 app.use('*', async (c, next) => {
@@ -194,7 +197,11 @@ app.use('*', async (c, next) => {
     path.startsWith('/api/web-proxy/') ||
     path.startsWith('/api/poki-game/') ||
     path.startsWith('/api/poki-cdn/') ||
-    path.startsWith('/api/poki-play/')
+    path.startsWith('/api/poki-play/') ||
+    // The app asks a frame host whether it is reachable before framing it, and
+    // a filter's block is the only answer the app needs to tell apart. The route
+    // returns nothing but that.
+    path === '/api/frame-host'
   )
     return next()
   return c.notFound()
@@ -280,6 +287,21 @@ app.get('/api/health', (c) => {
 // that can only see the repository can compare `git rev-parse origin/main` with
 // this answer and know whether the site is the code it is reading. The stamp is
 // filled in at upload (scripts/stamp-worker.mjs), so a local build says `dev`.
+/**
+ * Whether this host answers at all.
+ *
+ * A network filter blocks a host by name, and a blocked host is silent: nothing
+ * comes back. The app asks this question of each frame host before it frames
+ * anything, so one blocked host moves the frames to the next instead of leaving
+ * every game and every site stuck. It is the one route on a frame host that
+ * another origin may read, and it carries no data of its own.
+ */
+app.get('/api/frame-host', (c) => {
+  c.header('Access-Control-Allow-Origin', '*')
+  c.header('Cross-Origin-Resource-Policy', 'cross-origin')
+  c.header('Cache-Control', 'no-store')
+  return c.body('ok', 200, { 'content-type': 'text/plain; charset=utf-8' })
+})
 app.get('/api/version', (c) => {
   c.header('Cache-Control', 'no-store')
   let stamp: { commit?: unknown; builtAt?: unknown } = {}
@@ -660,6 +682,27 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
     // capped a game at 40 MB and made every byte arrive at the end.
     const result = await fetchSiteStream(target, c.req.raw, token)
     const type = result.contentType.toLowerCase()
+    // A portal that fetches a game's page and writes it into a frame itself
+    // never passes through a document route, so the page kept its own
+    // addresses and the engine's loader, Wasm and data files went straight to
+    // the site's CDN. Rewrite the page here, so those files are fetched
+    // through the proxy too.
+    if (type.startsWith('text/html') && result.stream && !result.headers.get('content-range')) {
+      const length = Number(result.headers.get('content-length') ?? '0')
+      if (length === 0 || length <= MAX_REWRITE_BYTES) {
+        const body = await new Response(result.stream).arrayBuffer()
+        const proxyUrl = new URL(webProxyPath(token), proxyOriginFor(c.env, c.req.raw)).href
+        return new Response(rewriteGameDocument(new TextDecoder().decode(body), target, proxyUrl), {
+          status: result.status,
+          headers: {
+            ...capabilityHeaders(c.req.raw),
+            ...streamHeaders(result.headers),
+            'content-type': result.contentType,
+            'cache-control': 'private, no-store',
+          },
+        })
+      }
+    }
     // Art, fonts, audio and video are the bulk of a proxied page and never
     // change under one address. Letting the browser keep them means a replay of
     // the same page costs no Worker request, which matters on the free plan's

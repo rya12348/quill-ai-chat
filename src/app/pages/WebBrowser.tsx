@@ -2,7 +2,7 @@ import { Loader2, RotateCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 
-import { contentOriginFor } from '../../shared/proxy-origin'
+import { useFrameOrigin } from '../lib/useFrameOrigin'
 import { siteUrlFromCode } from '../../shared/sites'
 import { PlayAdStrip } from '../components/AdUnit'
 
@@ -79,21 +79,18 @@ function normalize(raw: string): string | null {
 }
 
 /**
- * The origin that serves the frame, when this deployment has one.
+ * A proxy capability path, moved onto the frame origin.
  *
  * A proxied page on Ink's own origin is sandboxed to an opaque origin, and
  * Chrome refuses a camera or microphone there with `SecurityError: Invalid
- * security origin` before any prompt can appear. The content origin is the same
- * Worker and database on a second hostname, so the frame keeps a real origin to
- * ask from and Ink's own origin stays out of its reach.
+ * security origin` before any prompt can appear. A frame host is the same Worker
+ * and database on a second hostname, so the frame keeps a real origin to ask
+ * from and Ink's own origin stays out of its reach.
  */
-const CONTENT_ORIGIN = contentOriginFor(window.location.origin)
-const FRAME_ORIGIN = CONTENT_ORIGIN ?? window.location.origin
-
-function frameUrl(path: string): string {
-  if (!CONTENT_ORIGIN) return path
+function frameUrl(path: string, contentOrigin: string | undefined): string {
+  if (!contentOrigin) return path
   try {
-    return new URL(path, CONTENT_ORIGIN).href
+    return new URL(path, contentOrigin).href
   } catch {
     return path
   }
@@ -128,6 +125,10 @@ export function WebBrowser() {
   const [frame, setFrame] = useState('')
   const [error, setError] = useState('')
   const frameRef = useRef<HTMLIFrameElement | null>(null)
+  // The first frame host that answers; a blocked one is skipped instead of
+  // leaving every site in Ink stuck on a page that never loads.
+  const frameChoice = useFrameOrigin()
+  const frameOrigin = frameChoice.origin ?? window.location.origin
 
   // A proxied page is sandboxed with no top navigation, so it cannot move this
   // tab itself. It asks its parent to move the frame instead; without this the
@@ -148,20 +149,20 @@ export function WebBrowser() {
       if (message.type !== 'stet:preview-navigate' || typeof message.url !== 'string') return
       let next: URL
       try {
-        next = new URL(message.url, FRAME_ORIGIN)
+        next = new URL(message.url, frameOrigin)
       } catch {
         return
       }
       // Only a capability route on the frame's own origin may take over the
       // frame: that keeps the session token, and therefore the cookie jar, the
       // same across the whole visit.
-      if (next.origin !== FRAME_ORIGIN) return
+      if (next.origin !== frameOrigin) return
       if (!next.pathname.startsWith('/api/web-proxy/') && !next.pathname.startsWith('/api/poki-game/')) return
       setFrame(next.href)
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [])
+  }, [frameOrigin])
 
   // The tab title is visible to a classroom filter and to browser history, so
   // it stays neutral while the page is open: the site's name is only on screen.
@@ -191,15 +192,16 @@ export function WebBrowser() {
         setError(body?.message || 'That page could not be opened.')
         return
       }
-      setFrame(frameUrl(path))
+      setFrame(frameUrl(path, frameChoice.origin))
     } catch {
       setError('That page could not be opened.')
     }
-  }, [requested])
+  }, [requested, frameChoice.origin])
 
   useEffect(() => {
+    if (!frameChoice.ready) return
     void open()
-  }, [open])
+  }, [open, frameChoice.ready])
 
   if (error) {
     return (

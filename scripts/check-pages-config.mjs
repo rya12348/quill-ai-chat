@@ -12,7 +12,46 @@ if (!existsSync(configPath)) {
   process.exit(1)
 }
 
-const config = JSON.parse(readFileSync(configPath, 'utf8'))
+/**
+ * The deployment config is JSONC: it carries comments explaining the vars.
+ * JSON.parse refuses those, so drop the comments first, leaving every string
+ * value — the DB ids, the origin — byte for byte intact.
+ */
+function parseJsonc(text) {
+  let out = ''
+  let inString = false
+  let escape = false
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (inString) {
+      out += char
+      if (escape) escape = false
+      else if (char === '\\') escape = true
+      else if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') {
+      inString = true
+      out += char
+      continue
+    }
+    if (char === '/' && text[index + 1] === '/') {
+      while (index < text.length && text[index] !== '\n') index += 1
+      out += '\n'
+      continue
+    }
+    if (char === '/' && text[index + 1] === '*') {
+      index += 2
+      while (index < text.length && !(text[index] === '*' && text[index + 1] === '/')) index += 1
+      index += 1
+      continue
+    }
+    out += char
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1')
+}
+
+const config = JSON.parse(parseJsonc(readFileSync(configPath, 'utf8')))
 const fail = (message) => {
   console.error(`pages config: ${message}`)
   process.exit(1)

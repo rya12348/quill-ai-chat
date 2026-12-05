@@ -1216,6 +1216,33 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
   return rewritten.replace(/(["'])\/_next\//g, (_match, quote: string) => `${quote}${assetRoot}/_next/`)
 }
 
+/**
+ * A portal that fetches a game's page itself and writes it into a frame
+ * (`frame.document.write(html)`) never passes through a document route, so the
+ * page kept its own addresses: the engine's loader, its Wasm and data files and
+ * the promo overlay were then fetched straight from the site's CDN, outside the
+ * proxy, where a network filter reads exactly those hosts. Rewrite the page's own
+ * addresses here, exactly as the document route does, and drop the ad markup it
+ * carries, so those files come back through the proxy too.
+ */
+export function rewriteGameDocument(html: string, target: string, proxyUrl: string): string {
+  let siteOrigin = ''
+  try {
+    siteOrigin = new URL(target).origin
+  } catch {
+    /* keep the empty origin: no address is rewritten without one */
+  }
+  // The engine's loader resolves its data and Wasm files against the page's
+  // own base, not against the proxied loader address, so they are fetched with
+  // the site's real host. The page needs the same runtime shim a proxied
+  // document gets, which sends those requests back through the proxy.
+  return addNetworkShim(
+    proxyAssetTags(stripAdMarkup(stripGameAdScripts(html)), target, proxyUrl),
+    proxyUrl,
+    siteOrigin,
+  )
+}
+
 function addBase(html: string, base: string): string {
   const tag = `<base href="${escapeHtml(base)}">`
   if (/<head(?:\s[^>]*)?>/i.test(html)) return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${tag}`)
@@ -1381,15 +1408,6 @@ setTimeout(function(){
 },14000);
 function isProxy(url){if(url.origin!==appOrigin)return false;var path=url.pathname;return path.indexOf('/api/web-proxy/')===0||path.indexOf('/api/poki-game/')===0||path.indexOf('/api/poki-play/')===0||path.indexOf('/api/poki-cdn/')===0}
 function isGame(url){for(var i=0;i<gameHosts.length;i++)if(url.hostname===gameHosts[i])return true;return false}
-// A game's address in the service worker's proxy. A game belongs there: the
-// capability frame gives its document an opaque origin, and a page it copies
-// into a frame resolves its own build scripts against the portal instead of
-// the game, so the engine never starts.
-function servicePath(href){
-  var encoded='';
-  for(var i=0;i<href.length;i++){encoded+=(i%2)?String.fromCharCode(href.charCodeAt(i)^2):href.charAt(i)}
-  return '/service/'+encodeURIComponent(encoded)
-}
 // A frame holding a copied game document names its real address in its own
 // base tag and loader. Replace the copy with a real load of that address.
 function rescue(frame){
@@ -1402,17 +1420,14 @@ function rescue(frame){
   if(!canvas)return;
   var base=doc.querySelector('base[href]');
   if(!base||!base.getAttribute('href'))return;
-  var loader=null;
-  var list=doc.querySelectorAll('script[src]');
-  for(var i=0;i<list.length;i++){if(/game\.loader\.js/.test(list[i].getAttribute('src')||'')){loader=list[i];break}}
-  if(!loader)return;
   var href=base.getAttribute('href');
   if(href.charAt(href.length-1)!=='/')href+='/'
-  var rel=loader.getAttribute('src')||'';
-  while(rel.slice(0,2)==='./')rel=rel.slice(2);
-  while(rel.charAt(0)==='/')rel=rel.slice(1);
-  var address=href+rel;
-  var path=servicePath(address);
+  // The page is the directory the base names; its loader lives a level down and
+  // is a script, not a document, so loading that address as a page handed the
+  // frame pure JavaScript. The capability route serves the page itself with the
+  // page's own asset addresses rewritten back into the proxy, so the engine's
+  // build files arrive through Ink instead of the site's CDN directly.
+  var path=proxy+'?url='+encodeURIComponent(href);
   if(frame.getAttribute('src')===path)return;
   frame.setAttribute('src',path);
 }
@@ -1455,13 +1470,13 @@ function fix(frame){
   if(isProxy(url))return;
   // FreezeNova's pre.html is an ad wrapper; its sibling index.html is the
   // actual game. Start the game without waiting for the ad callback, and load
-  // that real address through the service worker's proxy rather than the
-  // capability frame, so the game document is the document the browser runs.
-  var wrapper=url.pathname.slice(-9)==='/pre.html';
-  if(wrapper)url.pathname=url.pathname.slice(0,-9)+'/index.html';
+  // that real address through the capability proxy, which rewrites the game's
+  // own asset addresses back into the proxy too. The service worker route
+  // answered 404 there, so a frame left holding the portal's raw copy fetched
+  // the engine's build files straight from the site's CDN.
+  if(url.pathname.slice(-9)==='/pre.html')url.pathname=url.pathname.slice(0,-9)+'/index.html';
   var game=isGame(url);
   var target=(game&&gameStart?gameStart:proxy)+'?url='+encodeURIComponent(url.href);
-  if(wrapper)target=servicePath(url.href);
   if(frame.getAttribute('src')===target)return;
   allowFrame(frame);
   if(game&&play(target))return;
@@ -1482,7 +1497,7 @@ try{new MutationObserver(function(records){
 document.addEventListener('DOMContentLoaded',function(){scan(document.documentElement)},{once:true});
 scan(document.documentElement);
 // A player that copied a game's HTML into its frame leaves an inert document:
-// point the frame at the game's real address through the service worker.
+// point the frame at the game's real address through the capability proxy.
 setTimeout(function(){
   var frames=document.querySelectorAll('iframe');
   for(var i=0;i<frames.length;i++){try{rescue(frames[i])}catch(error){}}
@@ -1502,10 +1517,8 @@ setTimeout(function(){
     if(!raw||/^(?:about:|data:|blob:|javascript:)/i.test(raw))continue;
     var deferred;try{deferred=new URL(raw,document.baseURI)}catch(error){continue}
     if(deferred.protocol!=='http:'&&deferred.protocol!=='https:')continue;
-    var wasWrapper=deferred.pathname.slice(-9)==='/pre.html';
-    if(wasWrapper)deferred.pathname=deferred.pathname.slice(0,-9)+'/index.html';
+    if(deferred.pathname.slice(-9)==='/pre.html')deferred.pathname=deferred.pathname.slice(0,-9)+'/index.html';
     var deferredTarget=(isGame(deferred)&&gameStart?gameStart:proxy)+'?url='+encodeURIComponent(deferred.href);
-    if(wasWrapper)deferredTarget=servicePath(deferred.href);
     frame.setAttribute('src',deferredTarget);
     frame.style.pointerEvents='auto';
     allowFrame(frame);

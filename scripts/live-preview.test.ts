@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { installPokiGameBridge, isPokiAssetHost, isPokiGameWrapperUrl, rewritePokiUrls, rewriteWrapperGameUri } from '../src/worker/poki-game'
-import { assetProxyPath, fetchSitePage, findSiteTarget, googleSearchQuery, installFrameBridge, normalizeSiteUrl, parseGoogleLuckyRedirect, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, searchQueryFor, SiteError } from '../src/worker/site-proxy'
+import { assetProxyPath, fetchSitePage, findSiteTarget, googleSearchQuery, installFrameBridge, normalizeSiteUrl, parseGoogleLuckyRedirect, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, searchQueryFor, SiteError } from '../src/worker/site-proxy'
 
 const TOKEN = '0123456789abcdef0123456789abcdef0123456789abcdef'
 const ORIGIN = 'https://stet-5180.app.github.dev'
@@ -380,6 +380,36 @@ test('a pre.html ad wrapper is replaced by its sibling game document', () => {
   const html = installFrameBridge('<iframe src="https://cdn.example/game/pre.html"></iframe>', { proxyUrl: PROXY_URL })
   assert.match(html, /url\.pathname\.slice\(-9\)/)
   assert.match(html, /'\/index\.html'/)
+  // The game document goes through the capability proxy. The service worker
+  // route answered 404 there, and a frame left holding the portal's own copy
+  // then fetched the engine's build files straight from the site's CDN.
+  assert.match(html, /target=\(game&&gameStart\?gameStart:proxy\)\+'\?url='/)
+  assert.doesNotMatch(html, /\/service\/'\+/)
+  assert.doesNotMatch(html, /servicePath/)
+})
+
+test('a page a portal copies into a frame is fetched through the proxy too', () => {
+  const html = rewriteGameDocument(
+    '<html><head><script src="/assets/promo/promo.js"></script><base href="https://d1b8.cloudfront.net/2026/unity/game/"><script src="Build/game.loader.js"></script><script src="/assets/scripts/game.js"></script></head><body><canvas id="unity-canvas"></canvas></body></html>',
+    'https://d1b8.cloudfront.net/2026/unity/game/index.html',
+    PROXY_URL,
+  )
+  assert.doesNotMatch(html, /assets\/promo\/promo\.js/)
+  assert.ok(html.includes(`${PROXY_URL}/p/https/d1b8.cloudfront.net/2026/unity/game/Build/game.loader.js`))
+  assert.ok(html.includes(`${PROXY_URL}/p/https/d1b8.cloudfront.net/assets/scripts/game.js`))
+  assert.ok(html.includes('unity-canvas'))
+  // The engine resolves its data and Wasm files against the page's own base, so
+  // the page also needs the runtime shim that sends those requests through the
+  // proxy.
+  assert.ok(html.includes("/net?url='"))
+})
+
+test('a copied game document is reopened at its own page, not its loader', () => {
+  const html = installFrameBridge('<iframe src="https://cdn.example/game/index.html"></iframe>', { proxyUrl: PROXY_URL })
+  // The base names the game's directory; the loader lives a level below it and
+  // is a script, so loading that address as a page handed the frame JavaScript.
+  assert.match(html, /var path=proxy\+'\?url='\+encodeURIComponent\(href\)/)
+  assert.doesNotMatch(html, /game\\.loader\\.js/)
 })
 
 test('embedded game ad loaders are stripped without touching Unity', () => {

@@ -13,7 +13,7 @@ import {
   gameThumbUrl,
   type CatalogGame,
 } from '../../shared/games'
-import { contentOriginFor } from '../../shared/proxy-origin'
+import { useFrameOrigin } from '../lib/useFrameOrigin'
 import { INK_SITES, isStaticAppPath, siteIconPath, sitePath, type InkSite } from '../../shared/sites'
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
@@ -22,14 +22,11 @@ import { DisplayAdSlot, NativeAdCard, PlayAdStrip } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 import { AppGate } from '../components/AppGate'
 
-/** The origin a proxied page plays from, when this deployment has one. */
-const CONTENT_ORIGIN = contentOriginFor(window.location.origin)
-
 /** A proxy capability path, moved onto the frame origin. */
-function framedUrl(path: string): string {
-  if (!CONTENT_ORIGIN) return path
+function framedUrl(path: string, contentOrigin: string | undefined): string {
+  if (!contentOrigin) return path
   try {
-    return new URL(path, CONTENT_ORIGIN).href
+    return new URL(path, contentOrigin).href
   } catch {
     return path
   }
@@ -57,6 +54,8 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
   const [loaded, setLoaded] = useState(false)
   const [frame, setFrame] = useState('')
   const [error, setError] = useState('')
+  // The first frame host that answers, so a blocked host does not stop the game.
+  const frameChoice = useFrameOrigin()
 
   useEffect(() => {
     const previous = document.title
@@ -83,6 +82,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
       setFrame(gameFrameUrl(game))
       return
     }
+    if (!frameChoice.ready) return
     let cancelled = false
     setFrame('')
     void (async () => {
@@ -102,7 +102,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           setError(body?.message || 'That game could not be opened.')
           return
         }
-        setFrame(framedUrl(path))
+        setFrame(framedUrl(path, frameChoice.origin))
       } catch {
         if (!cancelled) setError('That game could not be opened.')
       }
@@ -110,7 +110,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
     return () => {
       cancelled = true
     }
-  }, [game])
+  }, [game, frameChoice.ready, frameChoice.origin])
 
   /**
    * A game document can only reach this frame through Ink's own routes. Ink's

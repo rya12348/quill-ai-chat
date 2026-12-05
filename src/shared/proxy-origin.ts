@@ -37,6 +37,13 @@ const CONTENT_ORIGINS: Record<string, string> = {
   'https://open.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
   'https://arc.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
   'https://games.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  // The free `.dev` address: a TLD a school filter does not block as a group,
+  // so this host keeps working when the whole dpdns.org domain is filtered. It
+  // frames its games from the same isolated host as the others.
+  'https://ink.is-cool.dev': 'https://pxy.inkbrowser.dpdns.org',
+  // The free name on a `.ci` root: same app, same D1, its own origin for the
+  // frames so proxied games keep a real origin to ask for a camera from.
+  'https://inkgames.us.ci': 'https://pxy.inkbrowser.dpdns.org',
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
@@ -61,6 +68,33 @@ export function contentOriginFor(origin: string): string | undefined {
     // A malformed origin has no content origin.
   }
   return undefined
+}
+
+/**
+ * Other hostnames a proxied page may load from, tried when the first is blocked.
+ *
+ * A network filter blocks a host by name, and Ink frames every game and every
+ * site from one host, so a block on that host used to take the whole shelf with
+ * it. Each of these is the same Worker and the same database on a different
+ * origin, so a frame moved to one still has an origin of its own.
+ */
+const CONTENT_FALLBACKS = ['https://ink-harbor-2f9.pages.dev']
+
+/**
+ * The frame hosts to try, best first. Empty when this deployment has none, in
+ * which case frames stay on Ink's own origin.
+ */
+export function contentOriginCandidates(origin: string): string[] {
+  const primary = contentOriginFor(origin)
+  if (!primary) return []
+  const seen = new Set<string>()
+  const candidates: string[] = []
+  for (const candidate of [primary, ...CONTENT_FALLBACKS]) {
+    if (candidate === origin || seen.has(candidate)) continue
+    seen.add(candidate)
+    candidates.push(candidate)
+  }
+  return candidates
 }
 
 /**
