@@ -93,6 +93,15 @@ const PUBLIC_ORIGINS = new Set([
   // request allowance, so the site stays reachable when the main account's is
   // spent. Its origin signs in and accepts its own mutations like any other.
   'https://ink-backup.pages.dev',
+  // A free `.dev` name from a subdomain registry. `.dev` is not a TLD a school
+  // filter blocks as a group the way it blocks the free DDNS families, so this
+  // address survives a wildcard on the dpdns.org domain. Same Pages project,
+  // same D1, so it signs in and accepts its own mutations like the original.
+  'https://ink.is-cool.dev',
+  // A free name on a `.ci` root from a registry that has no history of proxy
+  // or unblocked-games forks, so a filter has no verdict on it. Same Pages
+  // project, same D1, so it signs in and accepts its own mutations like `www`.
+  'https://inkgames.us.ci',
 ])
 
 // Hostnames are added to the free domain at the DNS level, so a host is

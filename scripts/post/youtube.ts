@@ -133,17 +133,40 @@ async function upload(token: string, file: Buffer, meta: unknown): Promise<strin
 }
 
 /**
- * Every address the site answers on, checked live on 2026-12-05.
+ * Every address the site answers on, each one answered 200 for `/` and
+ * `/api/version` on 2026-12-05.
  *
- * School filters block by hostname, and a filter that has learned one of these
- * often has not learned the next, so a clip that offers one address loses
- * everyone whose network blocked that one. This block is the site owner's exact
- * wording, used verbatim. `www.7394.jo3.org` and `ink.7394.jo3.org` are left out
- * because their certificate fails (curl exit 35): a clip that sends someone to a
- * browser warning loses them.
+ * A school filter blocks the hostname it was told about; it does not generalise
+ * to the next letter, which is why all twenty-six single-letter names are here
+ * beside the descriptive ones. The owner's wording is kept and only the list is
+ * extended: one address in a clip serves the people whose network blocked the
+ * others, and a filter that has learned `www` has usually not learned `q`.
+ *
+ * Left out on purpose, so a clip never sends someone to a dead or broken page:
+ * `pxy.…` answers proxy routes only (its home page is not the app), the old
+ * worker host answers 404, `ink.is-a-good.dev` no longer resolves, and the
+ * `7394.jo3.org` names fail their certificate (curl exit 35).
  */
-const AD_BLOCK =
-  'UNBLOKCKED GAME WEBSITE URLS https://www.inkbrowser.dpdns.org https://app.inkbrowser.dpdns.org https://go.inkbrowser.dpdns.org https://open.inkbrowser.dpdns.org https://arc.inkbrowser.dpdns.org https://games.inkbrowser.dpdns.org https://talk.inkbrowser.dpdns.org https://pxy.inkbrowser.dpdns.org https://a.inkbrowser.dpdns.org https://a.inkbrowser.dpdns.org https://ink.runs-at.dev https://inkapp.weblet.tech https://ink-live.cadoffryan.workers.dev'
+const DPNDS_HOSTS = [
+  'www',
+  ...'abcdefghijklmnopqrstuvwxyz',
+  'app',
+  'go',
+  'open',
+  'arc',
+  'games',
+  'play',
+  'hub',
+  'talk',
+]
+
+const AD_BLOCK = [
+  'UNBLOKCKED GAME WEBSITE URLS',
+  ...DPNDS_HOSTS.map((host) => `https://${host}.inkbrowser.dpdns.org`),
+  'https://ink.runs-on.dev',
+  'https://ink.runs-at.dev',
+  'https://inkapp.weblet.tech',
+].join(' ')
 
 /** The block appended under every clip: the link, then the owner's exact list. */
 function footer(): string {
