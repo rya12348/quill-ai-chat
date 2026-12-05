@@ -156,12 +156,12 @@ function page(game: CatalogGame): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${escapeHtml(name)} — Play Unblocked on Ink</title>
+    <title>${escapeHtml(name)} — Play on Ink</title>
     <meta name="description" content="${escapeHtml(description)}" />
     <link rel="canonical" href="${url}" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ink" />
-    <meta property="og:title" content="${escapeHtml(name)} — Play Unblocked on Ink" />
+    <meta property="og:title" content="${escapeHtml(name)} — Play on Ink" />
     <meta property="og:description" content="${escapeHtml(description)}" />
     <meta property="og:image" content="${cover}" />
     <meta property="og:url" content="${url}" />
@@ -270,8 +270,8 @@ function indexPage(): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>All ${sorted.length.toLocaleString()} unblocked games — Ink</title>
-    <meta name="description" content="Every game on Ink in one list: ${sorted.length.toLocaleString()} unblocked games that play in your browser tab, no download and no account." />
+    <title>All ${sorted.length.toLocaleString()} games — Ink</title>
+    <meta name="description" content="Every game on Ink in one list: ${sorted.length.toLocaleString()} games that play in your browser tab, no download and no account." />
     <link rel="canonical" href="${ORIGIN}/play/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <style>${CSS}</style>
