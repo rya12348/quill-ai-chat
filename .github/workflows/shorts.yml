@@ -6,6 +6,10 @@
 #
 # Secrets required (Settings -> Secrets and variables -> Actions):
 #   YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN   - from scripts/post/youtube-auth.mjs
+#   IG_USER_ID, IG_ACCESS_TOKEN                        - from scripts/post/instagram-auth.mjs
+#
+# Instagram is skipped while its two secrets are absent, so the YouTube side can
+# run on its own.
 #
 # Run it by hand any time from the Actions tab: "Run workflow".
 name: shorts
@@ -62,14 +66,25 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
 
+      - name: post them to Instagram
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$IG_ACCESS_TOKEN" ]; then
+            echo "no Instagram secrets set, skipping"
+            exit 0
+          fi
+          npx tsx scripts/post/instagram.ts --count "${{ github.event.inputs.count || '12' }}"
+
       - name: record what went out
         run: |
-          if [ -z "$(git status --porcelain ops/shorts-uploaded.json)" ]; then
+          if [ -z "$(git status --porcelain ops/shorts-uploaded.json ops/instagram-posted.json)" ]; then
             echo "nothing new to record"
             exit 0
           fi
           git config user.name "ink-shorts"
           git config user.email "shorts@inkbrowser.dpdns.org"
-          git add ops/shorts-uploaded.json
+          git add ops/shorts-uploaded.json ops/instagram-posted.json
           git commit -q -m "shorts: $(date -u +%F)"
           git push
