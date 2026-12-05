@@ -2247,5 +2247,15 @@ export function renderProxyPage(
   // disabled and its click handler returns before doing anything. Inside the
   // proxy the page is already where it belongs, so the gate is opened.
   ready = ready.replace('let modeReady = window.parent === window;', 'let modeReady = true;')
-  return addLoadingState(neutraliseDocumentName(ready))
+  // A proxied game's files live on this proxy's origin, where the app's service
+  // worker cannot see them (it belongs to the site, not the game host). Register
+  // the game-host worker so the second play of a game reads its textures, models
+  // and engine binaries off the device instead of fetching them again. It is
+  // registered by address, so a browser that refuses leaves the page exactly as
+  // it was; a sandboxed document has no origin to register from and simply
+  // skips it.
+  const fileWorker =
+    '<script>try{if("serviceWorker" in navigator&&window.isSecureContext!==false){navigator.serviceWorker.register("/api/web-proxy/sw/v2.js",{scope:"/"}).then(function(r){navigator.serviceWorker.getRegistrations().then(function(all){for(var i=0;i<all.length;i++){var x=all[i];var u=(x.active&&x.active.scriptURL)||"";if(x.scope!==r.scope&&u.indexOf("/api/web-proxy/sw")!==-1)x.unregister()}}).catch(function(){})}).catch(function(){})}}catch(e){}</script>'
+  const withFileWorker = /<\/body>/i.test(ready) ? ready.replace(/<\/body>/i, fileWorker + '</body>') : ready + fileWorker
+  return addLoadingState(neutraliseDocumentName(withFileWorker))
 }

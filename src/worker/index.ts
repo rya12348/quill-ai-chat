@@ -22,6 +22,7 @@ import { SPONSORED_OFFER_2_URL, SPONSORED_OFFER_URL } from '../shared/ads'
 import { BUILD_STAMP } from '../shared/build-stamp'
 import { hostForIconCode } from '../shared/sites'
 import type { AppContext, Env } from './env'
+import { GAME_SW_SOURCE } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
 import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, SiteError, webProxyPath } from './site-proxy'
@@ -837,6 +838,26 @@ app.get('/api/web-proxy/:token/ws', requireDb, async (c) => {
  * embedded frames and submit its GET forms, all without sending the signed-in
  * app's cookies. Private hosts and non-HTML responses are refused.
  */
+/**
+ * The game host's own service worker (see src/worker/game-sw.ts). It is served
+ * from the scope it claims, so it only ever sees a proxied game's files. A
+ * browser refuses silently when it cannot register, in which case the game
+ * simply fetches what it always fetched.
+ */
+const serveGameWorker = (c: Context) =>
+  c.body(GAME_SW_SOURCE, 200, {
+    'content-type': 'text/javascript; charset=utf-8',
+    'cache-control': 'no-cache',
+    'service-worker-allowed': '/',
+  })
+
+// A versioned address, because a browser keeps the scope a script was first
+// registered under: moving that script to a wider scope needs a new address.
+// The version is therefore also the kill switch — serving a worker that
+// unregisters itself at this address switches the whole cache off.
+app.get('/api/web-proxy/sw/v2.js', serveGameWorker)
+app.get('/api/web-proxy/sw.js', serveGameWorker)
+
 app.get('/api/web-proxy/:token', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
