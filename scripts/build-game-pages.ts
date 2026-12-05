@@ -125,7 +125,12 @@ function page(game: CatalogGame): string {
   const url = `${ORIGIN}/play/${game.slug}/`
   const cover = gameThumbUrl(game).startsWith('http') ? gameThumbUrl(game) : `${ORIGIN}${gameThumbUrl(game)}`
   const classic = Boolean(game.url)
-  const description = `Play ${name} free in your browser tab — no download, no account. A ${game.category.toLowerCase()} game on Ink, where ${CATALOG.length} games run in one tab.`
+  // "A arcade game" is what these pages said before they were crawlable, and a
+  // search result is the one place a visitor reads the description. Pick the
+  // article from the genre's first letter instead of hard-coding "A".
+  const genre = game.category.toLowerCase()
+  const article = /^[aeiou]/.test(genre) ? 'An' : 'A'
+  const description = `Play ${name} free in your browser tab — no download, no account. ${article} ${genre} game on Ink, where ${CATALOG.length} games run in one tab.`
   const frame = classic ? '' : gameFrameUrl(game)
   const links = neighbours(game)
     .map((other) => `<li><a href="/play/${other.slug}/">${escapeHtml(displayTitle(other.title))}</a></li>`)
