@@ -21,29 +21,37 @@
 // The frame host is a first-party subdomain of Ink's own domain, not a free host.
 // A network filter keeps `.pages.dev` and `*.workers.dev` in its proxy bucket, so
 // a frame served from either is blocked as an embed even when the page around it
-// loads. `pxy` is the same Pages project (same Worker, same D1) reached through a
-// hostname the filter has no verdict on.
+// loads. The single-letter host is the same Pages project (same Worker, same D1)
+// reached through a hostname the filter has no verdict on — and, being a letter
+// nobody advertises, a name it has no reason to have a rule for. `pxy` was that
+// host until a filter learned to block it by name.
+const FRAME_PRIMARY = 'https://i.inkbrowser.dpdns.org'
+// The next letters to move to, in order, if a filter ever blocks the first: each
+// is an unadvertised hostname on the same domain, already answering with the
+// same Worker and D1.
+const FRAME_SPARES = ['https://h.inkbrowser.dpdns.org', 'https://g.inkbrowser.dpdns.org']
+
 const CONTENT_ORIGINS: Record<string, string> = {
-  'https://www.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
-  'https://inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  'https://www.inkbrowser.dpdns.org': FRAME_PRIMARY,
+  'https://inkbrowser.dpdns.org': FRAME_PRIMARY,
   // The second hostname on the same domain. Same app, same D1, so it frames its
   // games from the same isolated host.
-  'https://play.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  'https://play.inkbrowser.dpdns.org': FRAME_PRIMARY,
   // The alternate hostnames on the same domain frame their games from the same
   // isolated host, so a blocked `www` or `play` still plays. Same app, same D1.
-  'https://app.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
-  'https://go.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
-  'https://hub.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
-  'https://open.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
-  'https://arc.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
-  'https://games.inkbrowser.dpdns.org': 'https://pxy.inkbrowser.dpdns.org',
+  'https://app.inkbrowser.dpdns.org': FRAME_PRIMARY,
+  'https://go.inkbrowser.dpdns.org': FRAME_PRIMARY,
+  'https://hub.inkbrowser.dpdns.org': FRAME_PRIMARY,
+  'https://open.inkbrowser.dpdns.org': FRAME_PRIMARY,
+  'https://arc.inkbrowser.dpdns.org': FRAME_PRIMARY,
+  'https://games.inkbrowser.dpdns.org': FRAME_PRIMARY,
   // The free `.dev` address: a TLD a school filter does not block as a group,
   // so this host keeps working when the whole dpdns.org domain is filtered. It
   // frames its games from the same isolated host as the others.
-  'https://ink.is-cool.dev': 'https://pxy.inkbrowser.dpdns.org',
+  'https://ink.is-cool.dev': FRAME_PRIMARY,
   // The free name on a `.ci` root: same app, same D1, its own origin for the
   // frames so proxied games keep a real origin to ask for a camera from.
-  'https://inkgames.us.ci': 'https://pxy.inkbrowser.dpdns.org',
+  'https://inkgames.us.ci': FRAME_PRIMARY,
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
@@ -55,7 +63,7 @@ export function contentOriginFor(origin: string): string | undefined {
   // Any other hostname on the free domain is the same app, so it frames its
   // games from the isolated host too; new hostnames need no edit here.
   if (/^https:\/\/[a-z0-9-]+\.inkbrowser\.dpdns\.org$/i.test(origin)) {
-    return 'https://pxy.inkbrowser.dpdns.org'
+    return FRAME_PRIMARY
   }
   // Loopback development already runs an isolated hostname for exactly this
   // reason (`ISOLATED_PREVIEW_HOST`); it is the same app on a different origin.
@@ -78,7 +86,7 @@ export function contentOriginFor(origin: string): string | undefined {
  * it. Each of these is the same Worker and the same database on a different
  * origin, so a frame moved to one still has an origin of its own.
  */
-const CONTENT_FALLBACKS = ['https://ink-harbor-2f9.pages.dev']
+const CONTENT_FALLBACKS = [...FRAME_SPARES, 'https://ink-harbor-2f9.pages.dev']
 
 /**
  * The frame hosts to try, best first. Empty when this deployment has none, in
@@ -105,6 +113,12 @@ export function contentOriginCandidates(origin: string): string[] {
  */
 export function isContentHost(hostname: string): boolean {
   return (
+    hostname === 'i.inkbrowser.dpdns.org' ||
+    // The same role, one letter along: a filter that blocks the first name
+    // leaves these answering, and a frame moved to one keeps its own origin.
+    hostname === 'h.inkbrowser.dpdns.org' ||
+    hostname === 'g.inkbrowser.dpdns.org' ||
+    // The host frames used before the move.
     hostname === 'pxy.inkbrowser.dpdns.org' ||
     // Frames opened before the move still point at these hosts.
     hostname === 'ink-live.cadoffryan.workers.dev' ||
