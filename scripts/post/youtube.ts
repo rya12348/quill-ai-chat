@@ -132,13 +132,53 @@ async function upload(token: string, file: Buffer, meta: unknown): Promise<strin
   return body.id
 }
 
+/**
+ * Every address the site answers on, checked live on 2026-12-05.
+ *
+ * School filters block by hostname, and a filter that has learned one of these
+ * often has not learned the next, so a clip that offers one address loses
+ * everyone whose network blocked that one. The list is short on purpose:
+ * `ink.7394.jo3.org` is dead (its certificate fails) and is deliberately absent.
+ */
+const MIRRORS = [
+  'https://www.inkbrowser.dpdns.org',
+  'https://play.inkbrowser.dpdns.org',
+  'https://app.inkbrowser.dpdns.org',
+  'https://games.inkbrowser.dpdns.org',
+  'https://arc.inkbrowser.dpdns.org',
+  'https://open.inkbrowser.dpdns.org',
+  'https://hub.inkbrowser.dpdns.org',
+  'https://go.inkbrowser.dpdns.org',
+  'https://ink-jo3.pages.dev',
+]
+
+/** The block appended under every clip: the link, then the fallbacks. */
+function footer(): string {
+  return [
+    '',
+    'Play here: https://www.inkbrowser.dpdns.org',
+    '',
+    'Blocked? Try another address - they are all the same site:',
+    ...MIRRORS.slice(1),
+    '',
+    'Every game as plain links: https://www.inkbrowser.dpdns.org/l/',
+    '',
+    '#shorts #unblockedgames #school #games',
+  ].join('\n')
+}
+
 /** The clip's own `.txt` caption, written next to it by the generator. */
 async function description(file: string, title: string): Promise<string> {
+  let base = `${title}\n\nhttps://www.inkbrowser.dpdns.org/l`
   try {
-    return await readFile(file.replace(/\.mp4$/, '.txt'), 'utf8')
+    base = await readFile(file.replace(/\.mp4$/, '.txt'), 'utf8')
   } catch {
-    return `${title}\n\nhttps://www.inkbrowser.dpdns.org/l\n\n#shorts`
+    // No caption beside the clip: the title and the link are enough.
   }
+  // YouTube caps a description at 5000 characters; the footer is the part that
+  // must survive, so the caption is what gets trimmed.
+  const room = 5000 - footer().length - 2
+  return `${base.slice(0, Math.max(0, room)).trim()}\n${footer()}`
 }
 
 const queue = await readQueue()
