@@ -137,29 +137,21 @@ async function upload(token: string, file: Buffer, meta: unknown): Promise<strin
  *
  * School filters block by hostname, and a filter that has learned one of these
  * often has not learned the next, so a clip that offers one address loses
- * everyone whose network blocked that one. The list is short on purpose:
- * `ink.7394.jo3.org` is dead (its certificate fails) and is deliberately absent.
+ * everyone whose network blocked that one. This block is the site owner's exact
+ * wording, used verbatim. `www.7394.jo3.org` and `ink.7394.jo3.org` are left out
+ * because their certificate fails (curl exit 35): a clip that sends someone to a
+ * browser warning loses them.
  */
-const MIRRORS = [
-  'https://www.inkbrowser.dpdns.org',
-  'https://play.inkbrowser.dpdns.org',
-  'https://app.inkbrowser.dpdns.org',
-  'https://games.inkbrowser.dpdns.org',
-  'https://arc.inkbrowser.dpdns.org',
-  'https://open.inkbrowser.dpdns.org',
-  'https://hub.inkbrowser.dpdns.org',
-  'https://go.inkbrowser.dpdns.org',
-  'https://ink-jo3.pages.dev',
-]
+const AD_BLOCK =
+  'UNBLOKCKED GAME WEBSITE URLS https://www.inkbrowser.dpdns.org https://app.inkbrowser.dpdns.org https://go.inkbrowser.dpdns.org https://open.inkbrowser.dpdns.org https://arc.inkbrowser.dpdns.org https://games.inkbrowser.dpdns.org https://talk.inkbrowser.dpdns.org https://pxy.inkbrowser.dpdns.org https://a.inkbrowser.dpdns.org https://a.inkbrowser.dpdns.org https://ink.runs-at.dev https://inkapp.weblet.tech https://ink-live.cadoffryan.workers.dev'
 
-/** The block appended under every clip: the link, then the fallbacks. */
+/** The block appended under every clip: the link, then the owner's exact list. */
 function footer(): string {
   return [
     '',
     'Play here: https://www.inkbrowser.dpdns.org',
     '',
-    'Blocked? Try another address - they are all the same site:',
-    ...MIRRORS.slice(1),
+    AD_BLOCK,
     '',
     'Every game as plain links: https://www.inkbrowser.dpdns.org/l/',
     '',
