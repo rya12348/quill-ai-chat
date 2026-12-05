@@ -437,14 +437,17 @@ const STREAM_HEADERS = [
 const MAX_REWRITE_BYTES = 4_000_000
 
 /**
- * Art, fonts, audio and video do not change under the same address within a
- * session, and they are the bulk of a proxied page. Letting the browser keep
- * them means a second play of the same game costs no Worker request at all,
- * which matters on the free plan's daily request budget. Scripts, stylesheets
- * and documents stay `no-store`: those are rewritten on the way out and must
- * never go stale.
+ * Art, fonts, audio, video and Wasm do not change under the same address, and
+ * they are the bulk of a proxied page: one WebGL game is hundreds of them. The
+ * free plan's daily budget is spent per request, so letting the browser keep
+ * them for a week is the difference between a handler costing forty requests on
+ * every play and costing forty once. Scripts and stylesheets are rewritten on
+ * the way out, so they get an hour rather than a week; documents stay `no-store`.
  */
+const ASSET_CACHE = 'private, max-age=604800'
+const REWRITTEN_CACHE = 'private, max-age=3600'
 const CACHEABLE_ASSET_TYPE = /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font)/i
+const REWRITTEN_ASSET_TYPE = /text\/css|javascript|ecmascript/i
 
 function streamHeaders(upstream: Headers): Record<string, string> {
   const out: Record<string, string> = {}
@@ -657,9 +660,13 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
     // daily budget. Scripts, stylesheets and documents stay uncached: they are
     // rewritten on the way out and must never go stale.
     const keep =
-      result.status === 200 && CACHEABLE_ASSET_TYPE.test(type) && c.req.method !== 'POST'
-        ? 'private, max-age=3600'
-        : 'private, no-store'
+      result.status !== 200 || c.req.method === 'POST'
+        ? 'private, no-store'
+        : CACHEABLE_ASSET_TYPE.test(type)
+          ? ASSET_CACHE
+          : REWRITTEN_ASSET_TYPE.test(type)
+            ? REWRITTEN_CACHE
+            : 'private, no-store'
     return new Response(result.stream, {
       status: result.status,
       headers: {
@@ -732,6 +739,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
           ...capabilityHeaders(c.req.raw),
           ...streamHeaders(result.headers),
           'content-type': result.contentType,
+          'cache-control': result.status === 200 ? REWRITTEN_CACHE : 'private, no-store',
         },
       })
     }
@@ -740,8 +748,9 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
       ...streamHeaders(result.headers),
       'content-type': result.contentType,
     }
-    if (result.status === 200 && !ranged && CACHEABLE_ASSET_TYPE.test(type)) {
-      headers['cache-control'] = 'private, max-age=3600'
+    if (result.status === 200 && !ranged) {
+      if (CACHEABLE_ASSET_TYPE.test(type)) headers['cache-control'] = ASSET_CACHE
+      else if (REWRITTEN_ASSET_TYPE.test(type)) headers['cache-control'] = REWRITTEN_CACHE
     }
     return new Response(result.stream, { status: result.status, headers })
   } catch (error) {
