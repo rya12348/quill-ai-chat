@@ -2254,8 +2254,14 @@ export function renderProxyPage(
   // registered by address, so a browser that refuses leaves the page exactly as
   // it was; a sandboxed document has no origin to register from and simply
   // skips it.
+  //
+  // The address is a static asset, not a Worker route. A browser re-fetches a
+  // worker's script every time it looks for an update, and answering that from
+  // the Worker spent a counted request on every visit; a static file costs
+  // nothing. The old address still answers, so a registration made there keeps
+  // working and moves here on its own next update check.
   const fileWorker =
-    '<script>try{if("serviceWorker" in navigator&&window.isSecureContext!==false){navigator.serviceWorker.register("/api/web-proxy/sw/v2.js",{scope:"/"}).then(function(r){navigator.serviceWorker.getRegistrations().then(function(all){for(var i=0;i<all.length;i++){var x=all[i];var u=(x.active&&x.active.scriptURL)||"";if(x.scope!==r.scope&&u.indexOf("/api/web-proxy/sw")!==-1)x.unregister()}}).catch(function(){})}).catch(function(){})}}catch(e){}</script>'
+    '<script>try{if("serviceWorker" in navigator&&window.isSecureContext!==false){navigator.serviceWorker.register("/game-sw.js",{scope:"/"}).then(function(r){navigator.serviceWorker.getRegistrations().then(function(all){for(var i=0;i<all.length;i++){var x=all[i];var u=(x.active&&x.active.scriptURL)||"";if(x.scope!==r.scope&&(u.indexOf("/api/web-proxy/sw")!==-1||u.indexOf("/game-sw.js")!==-1))x.unregister()}}).catch(function(){})}).catch(function(){})}}catch(e){}</script>'
   const withFileWorker = /<\/body>/i.test(ready) ? ready.replace(/<\/body>/i, fileWorker + '</body>') : ready + fileWorker
   return addLoadingState(neutraliseDocumentName(withFileWorker))
 }

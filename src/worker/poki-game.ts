@@ -569,6 +569,13 @@ export async function proxyPokiGameAsset(
     })
   }
   const type = response.headers.get('content-type') ?? 'application/octet-stream'
+  // Every address here carries the release's own version id, so nothing below it
+  // can change while that release is what the game serves: a script, a texture
+  // and an engine binary are as immutable as a bookmarked page's history. The
+  // browser is therefore allowed to keep them, which is what stops a second play
+  // of the same game from spending the daily request budget on files the device
+  // already has. The document is the exception and is answered below.
+  const cache = 'public, max-age=2592000, immutable'
   if (HTML_TYPE.test(type)) {
     const html = await response.text()
     // A document past the cap is served as-is rather than refused: the game
@@ -588,14 +595,14 @@ export async function proxyPokiGameAsset(
     // Worker cannot hold two rewritten copies of it, so oversized files are
     // streamed back untouched: their own assets resolve relative to this path.
     if (text.length > MAX_GAME_HTML_CHARS) {
-      return new Response(text, { status: 200, headers: gameHeaders(type, assetCache(path)) })
+      return new Response(text, { status: 200, headers: gameHeaders(type, cache) })
     }
     return new Response(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin)), {
       status: 200,
-      headers: gameHeaders(type, assetCache(path)),
+      headers: gameHeaders(type, cache),
     })
   }
-  return new Response(response.body, { status: 200, headers: gameHeaders(type, assetCache(path)) })
+  return new Response(response.body, { status: 200, headers: gameHeaders(type, cache) })
 }
 
 /**

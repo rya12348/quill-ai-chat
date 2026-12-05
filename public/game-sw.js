@@ -1,0 +1,137 @@
+/**
+ * The service worker for a proxied game's own files.
+ *
+ * It registers from `src/worker/site-proxy.ts` with the whole game host as its
+ * scope, because the files arrive under several prefixes there
+ * (`/api/web-proxy/…/p/`, `/api/poki-game/…`, `/api/poki-cdn/…`). Its fetch
+ * handler ignores every address that is not one of those shapes, so a page, an
+ * API call or a navigation never passes through it. That scope matters: the
+ * app's own service worker cannot help here, because a game runs on the game
+ * host (pxy.…) rather than on the site's origin, and the app worker never sees
+ * those requests at all.
+ *
+ * It is a static file on purpose. The browser re-fetches a worker's script
+ * whenever it looks for an update, and serving that from the Worker would spend
+ * a counted request per visit; a static asset costs nothing. The old address
+ * (`/api/web-proxy/sw/v2.js`) is still answered by the Worker, so a browser that
+ * registered there keeps working and simply moves over on its next update.
+ *
+ * The problem it solves is the daily request budget. Every session mints a new
+ * capability token, so the same texture has a different address each visit and
+ * the browser's own cache never gets to answer. A file is therefore fetched
+ * through the Worker again and again, and on the free plan each of those is a
+ * counted request. This worker keys on the address with that token removed —
+ * the rest of the path already names the site's own file — keeps what it
+ * fetched for two weeks, and answers the next play from the device instead of
+ * the network.
+ *
+ * What it will not do: touch a navigation, a POST, a range request (a video
+ * seek), or anything outside its scope. Anything it does not recognise is
+ * passed through untouched, so a game it has never seen behaves exactly as it
+ * did before this worker existed.
+ *
+ * Kill switch: the browser re-fetches this script on navigation. Replacing it
+ * with a version that unregisters and empties the caches switches the whole
+ * thing off without asking anyone to clear anything.
+ */
+const CACHE = 'ink-pxy-files-v2'
+const TTL = 14 * 24 * 60 * 60 * 1000
+const MAX_FILE = 12 * 1024 * 1024
+const MAX_FILES = 400
+const AT = 'x-ink-kept-at'
+// Engine binaries, models, fonts, images and audio: the large, content-addressed
+// files that make up most of a site's payload and practically never change
+// under a fixed address. Scripts, styles and data (js, css, json, txt, xml) are
+// deliberately absent for a browsed site: a site that ships a new app.js must
+// never be served an old one.
+const FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a)$/i
+// A Poki release is served under its own version segment, so nothing below it
+// can change under the same address: there, its scripts and data are as
+// keepable as its art.
+const VERSIONED_FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|js|mjs|css|json|txt|xml)$/i
+const TOKEN_LENGTH = 48
+
+self.addEventListener('install', () => {
+  void self.skipWaiting()
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const names = await caches.keys()
+      await Promise.all(
+        names
+          .filter((name) => name.indexOf('ink-pxy-files-') === 0 && name !== CACHE)
+          .map((name) => caches.delete(name)),
+      )
+      await self.clients.claim()
+    })(),
+  )
+})
+
+/**
+ * The address a file is kept under: the same path with the session token cut
+ * out, so tomorrow's session finds today's copy.
+ */
+function keyFor(url) {
+  const path = url.pathname
+  let start = -1
+  if (path.indexOf('/api/web-proxy/') === 0) start = '/api/web-proxy/'.length
+  else if (path.indexOf('/api/poki-game/') === 0) start = '/api/poki-game/'.length
+  let kept = path
+  if (start > 0) {
+    const token = path.slice(start, start + TOKEN_LENGTH)
+    if (token.length === TOKEN_LENGTH && !/[^0-9a-f]/.test(token)) kept = path.slice(0, start) + path.slice(start + TOKEN_LENGTH)
+  }
+  return url.origin + kept + url.search
+}
+
+/** True for the addresses that hold a file rather than a page or an answer. */
+function keepable(url) {
+  const path = url.pathname
+  if (path.indexOf('/api/web-proxy/') === 0) return path.indexOf('/p/') !== -1 && FILE.test(path)
+  if (path.indexOf('/api/poki-game/') === 0 || path.indexOf('/api/poki-play/') === 0) return VERSIONED_FILE.test(path)
+  if (path.indexOf('/api/poki-cdn/') === 0) return FILE.test(path)
+  return false
+}
+
+async function keep(cache, key, response) {
+  if (!response.ok || response.type === 'opaque') return
+  const body = await response.blob()
+  if (!body.size || body.size > MAX_FILE) return
+  const headers = new Headers(response.headers)
+  headers.set(AT, String(Date.now()))
+  await cache.put(key, new Response(body, { status: response.status, statusText: response.statusText, headers }))
+
+  const keys = await cache.keys()
+  if (keys.length <= MAX_FILES) return
+  const dated = []
+  for (const request of keys) {
+    const held = await cache.match(request)
+    dated.push([Number(held && held.headers.get(AT)) || 0, request])
+  }
+  dated.sort((a, b) => a[0] - b[0])
+  for (const entry of dated.slice(0, keys.length - MAX_FILES)) await cache.delete(entry[1])
+}
+
+async function serve(event, request, key) {
+  const cache = await caches.open(CACHE)
+  const held = await cache.match(key)
+  if (held) {
+    const keptAt = Number(held.headers.get(AT)) || 0
+    if (keptAt && Date.now() - keptAt < TTL) return held
+  }
+  const response = await fetch(request)
+  if (response.ok) event.waitUntil(keep(cache, key, response.clone()).catch(() => {}))
+  return response
+}
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  if (request.method !== 'GET') return
+  if (request.headers.get('range')) return
+  const url = new URL(request.url)
+  if (url.origin !== location.origin) return
+  if (!keepable(url)) return
+  event.respondWith(serve(event, request, keyFor(url)))
+})

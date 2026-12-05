@@ -22,7 +22,7 @@ import { SPONSORED_OFFER_2_URL, SPONSORED_OFFER_URL } from '../shared/ads'
 import { BUILD_STAMP } from '../shared/build-stamp'
 import { hostForIconCode } from '../shared/sites'
 import type { AppContext, Env } from './env'
-import { GAME_SW_SOURCE } from './game-sw'
+import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
 import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, SiteError, webProxyPath } from './site-proxy'
@@ -839,17 +839,22 @@ app.get('/api/web-proxy/:token/ws', requireDb, async (c) => {
  * app's cookies. Private hosts and non-HTML responses are refused.
  */
 /**
- * The game host's own service worker (see src/worker/game-sw.ts). It is served
- * from the scope it claims, so it only ever sees a proxied game's files. A
- * browser refuses silently when it cannot register, in which case the game
- * simply fetches what it always fetched.
+ * The game host's own service worker (see public/game-sw.js). It is served from
+ * the scope it claims, so it only ever sees a proxied game's files. A browser
+ * refuses silently when it cannot register, in which case the game simply
+ * fetches what it always fetched.
+ *
+ * The source is a static asset and the page registers it directly, so this
+ * route exists only for browsers that registered at the old address: updating
+ * the Worker's own script is a counted request on every visit, a static file is
+ * not.
  */
-const serveGameWorker = (c: Context) =>
-  c.body(GAME_SW_SOURCE, 200, {
-    'content-type': 'text/javascript; charset=utf-8',
-    'cache-control': 'no-cache',
-    'service-worker-allowed': '/',
-  })
+const serveGameWorker = async (c: Context) => {
+  const asset = await c.env.ASSETS.fetch(
+    new Request(new URL('/game-sw.js', c.req.url), { headers: { 'accept-encoding': 'identity' } }),
+  ).catch(() => null)
+  return gameWorkerResponse(asset)
+}
 
 // A versioned address, because a browser keeps the scope a script was first
 // registered under: moving that script to a wider scope needs a new address.
