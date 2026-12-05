@@ -97,7 +97,9 @@ header .brand{font-weight:650;letter-spacing:-.02em;text-decoration:none}
 header a{font-size:14px;text-decoration:none;color:#5d574c}
 main{max-width:880px;margin:0 auto;padding:22px 18px 56px}
 h1{font-size:clamp(26px,5vw,38px);letter-spacing:-.03em;margin:0 0 6px}
-.byline{margin:0 0 18px;color:#5d574c;font-size:14px}
+.byline{margin:0 0 10px;color:#5d574c;font-size:14px}
+.share{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:8px 14px;border:1px solid #ded7c8;border-radius:10px;background:#fffdf8;color:#151310;font:600 13px/1 inherit;cursor:pointer}
+.share:hover{opacity:.9}
 #stage{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#151310;border:1px solid #ded7c8}
 #stage img{width:100%;height:100%;object-fit:cover;opacity:.55}
 #play{position:absolute;display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border:0;border-radius:12px;background:#f4efe4;color:#151310;font:600 16px/1 inherit;cursor:pointer}
@@ -115,7 +117,7 @@ li{margin:4px 0}
 .ad iframe{border:0}
 .offer{font-size:12px;color:#7c7568}
 footer{border-top:1px solid #ded7c8;padding:16px 18px;font-size:12.5px;color:#7c7568}
-@media (prefers-color-scheme:dark){body{background:#151310;color:#f4efe4}header{border-color:#332f28}header a{color:#b3aa9a}h1,.byline{color:inherit}.byline{color:#b3aa9a}#stage{border-color:#332f28}.grid a{background:#1e1b17;border-color:#332f28;color:#f4efe3}.ad span,.offer,footer{color:#a49b8b}footer{border-color:#332f28}}
+@media (prefers-color-scheme:dark){.share{background:#1e1b17;border-color:#332f28;color:#f4efe3}body{background:#151310;color:#f4efe4}header{border-color:#332f28}header a{color:#b3aa9a}h1,.byline{color:inherit}.byline{color:#b3aa9a}#stage{border-color:#332f28}.grid a{background:#1e1b17;border-color:#332f28;color:#f4efe3}.ad span,.offer,footer{color:#a49b8b}footer{border-color:#332f28}}
 `
 
 function page(game: CatalogGame): string {
@@ -177,6 +179,7 @@ function page(game: CatalogGame): string {
     <main>
       <h1>${escapeHtml(name)}</h1>
       <p class="byline">${escapeHtml(game.category)} · plays in your browser tab</p>
+      <button class="share" id="share" type="button">Share this game</button>
 
       <div id="stage">
         <img src="${cover}" alt="${escapeHtml(name)}" width="640" height="360" />
@@ -208,6 +211,18 @@ function page(game: CatalogGame): string {
         var button = document.getElementById('play')
         var stage = document.getElementById('stage')
         if (!button || !stage) return
+        // The way this page spreads is one person sending it to another, so the
+        // phone's own share sheet comes first and a copied link is the fallback.
+        var share = document.getElementById('share')
+        if (share) share.addEventListener('click', function () {
+          var url = location.href.split('?')[0].split('#')[0]
+          if (navigator.share) {
+            navigator.share({ title: document.title, url: url }).catch(function () {})
+            return
+          }
+          if (!navigator.clipboard) return
+          navigator.clipboard.writeText(url).then(function () { share.textContent = 'Link copied' }).catch(function () {})
+        })
         button.addEventListener('click', function () {
           var frame = document.createElement('iframe')
           frame.className = 'frame'

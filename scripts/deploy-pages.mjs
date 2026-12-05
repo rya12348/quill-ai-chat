@@ -318,6 +318,16 @@ async function main() {
     console.log(`smoke target: ${smokeUrl}`)
     await smoke(smokeUrl)
     await eyes(smokeUrl)
+    // Every game page is new to a search engine the first time it ships, and
+    // waiting for a crawler to wander onto it takes months. IndexNow tells Bing,
+    // Yandex and the engines that share the protocol about all of them in one
+    // request — the same engines a school that blocks Google still answers from.
+    // It only makes sense for the address the sitemaps name, so the second
+    // project skips it, and a rejected submission never fails a good deployment.
+    if (branch === 'main' && project === 'ink-harbor-2f9') {
+      const ping = spawnSync(process.execPath, [join(root, 'scripts', 'indexnow.mjs')], { cwd: root, stdio: 'inherit' })
+      if (ping.status !== 0) console.warn('indexnow: submission was not accepted; the sitemaps are still live for a crawler to find.')
+    }
     // DEPLOYED.md is written by scripts/record-deploy.mjs — by CI after a
     // production deploy, and by hand after a local one — so this script leaves
     // the working tree clean apart from the build output.
