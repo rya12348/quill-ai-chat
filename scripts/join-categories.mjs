@@ -1,0 +1,131 @@
+/**
+ * Categories for Join. Each one is a group of words that belong together for a
+ * reason the board never tells you — the whole game is spotting that reason.
+ *
+ * Members are lowercase and can overlap with other categories; the generator
+ * only forbids two of them meeting on the same board.
+ */
+export const CATEGORIES = [
+  { label: 'Dog breeds', words: ['beagle', 'boxer', 'husky', 'poodle', 'pug', 'corgi', 'dalmatian'] },
+  { label: 'Big cats', words: ['lion', 'tiger', 'leopard', 'jaguar', 'cheetah', 'lynx'] },
+  { label: 'Farm animals', words: ['cow', 'pig', 'sheep', 'goat', 'chicken', 'horse', 'duck'] },
+  { label: 'Birds that cannot fly', words: ['penguin', 'ostrich', 'emu', 'kiwi', 'cassowary'] },
+  { label: 'Reptiles', words: ['snake', 'lizard', 'turtle', 'crocodile', 'gecko', 'iguana'] },
+  { label: 'Sea creatures', words: ['whale', 'shark', 'dolphin', 'octopus', 'jellyfish', 'crab', 'squid'] },
+  { label: 'Insects', words: ['ant', 'bee', 'beetle', 'moth', 'wasp', 'cricket', 'locust'] },
+  { label: 'Zoo animals', words: ['zebra', 'giraffe', 'elephant', 'hippo', 'rhino', 'monkey'] },
+  { label: 'Baby animals', words: ['puppy', 'kitten', 'calf', 'foal', 'chick', 'cub', 'lamb'] },
+  { label: 'Animal sounds', words: ['bark', 'meow', 'moo', 'quack', 'roar', 'hiss', 'cluck'] },
+  { label: 'Groups of animals', words: ['flock', 'herd', 'swarm', 'pack', 'school', 'pride'] },
+  { label: 'Animal homes', words: ['nest', 'burrow', 'den', 'hive', 'kennel', 'web'] },
+
+  { label: 'Italian dishes', words: ['pizza', 'lasagna', 'risotto', 'tiramisu', 'ravioli', 'gnocchi'] },
+  { label: 'Breakfast foods', words: ['toast', 'cereal', 'pancake', 'waffle', 'omelette', 'bacon'] },
+  { label: 'Spices', words: ['cumin', 'paprika', 'turmeric', 'oregano', 'cinnamon', 'nutmeg'] },
+  { label: 'Cheeses', words: ['brie', 'cheddar', 'gouda', 'feta', 'mozzarella', 'parmesan'] },
+  { label: 'Citrus fruits', words: ['lemon', 'lime', 'orange', 'grapefruit', 'tangerine'] },
+  { label: 'Berries', words: ['strawberry', 'raspberry', 'blueberry', 'blackberry', 'cranberry'] },
+  { label: 'Mexican dishes', words: ['taco', 'burrito', 'quesadilla', 'enchilada', 'nachos'] },
+  { label: 'Japanese dishes', words: ['sushi', 'ramen', 'tempura', 'udon', 'sashimi'] },
+  { label: 'Desserts', words: ['cake', 'pie', 'brownie', 'cookie', 'cupcake', 'pudding'] },
+  { label: 'Vegetables', words: ['carrot', 'broccoli', 'spinach', 'potato', 'onion', 'pepper'] },
+  { label: 'Nuts', words: ['almond', 'walnut', 'pecan', 'cashew', 'pistachio', 'hazelnut'] },
+  { label: 'Breads', words: ['bagel', 'baguette', 'croissant', 'pita', 'sourdough', 'muffin'] },
+  { label: 'Cocktails', words: ['martini', 'mojito', 'margarita', 'daiquiri', 'negroni'] },
+  { label: 'Hot drinks', words: ['coffee', 'tea', 'cocoa', 'latte', 'espresso'] },
+  { label: 'Wine types', words: ['merlot', 'chardonnay', 'riesling', 'pinot', 'shiraz'] },
+  { label: 'Cooking methods', words: ['bake', 'boil', 'fry', 'roast', 'grill', 'steam'] },
+  { label: 'Knife cuts', words: ['dice', 'chop', 'mince', 'slice', 'julienne'] },
+  { label: 'Tastes', words: ['sweet', 'sour', 'salty', 'bitter', 'spicy', 'savoury'] },
+
+  { label: 'Racket sports', words: ['tennis', 'badminton', 'squash', 'racquetball', 'pickleball'] },
+  { label: 'Team sports', words: ['soccer', 'basketball', 'hockey', 'volleyball', 'rugby', 'baseball'] },
+  { label: 'Boxing terms', words: ['jab', 'hook', 'uppercut', 'knockout', 'round', 'canvas'] },
+  { label: 'Olympic events', words: ['javelin', 'decathlon', 'hurdles', 'marathon', 'diving', 'fencing'] },
+  { label: 'Golf terms', words: ['birdie', 'eagle', 'bogey', 'caddie', 'putter', 'driver'] },
+  { label: 'Baseball terms', words: ['pitcher', 'batter', 'innings', 'homer', 'diamond', 'foul'] },
+  { label: 'Tennis terms', words: ['serve', 'volley', 'deuce', 'ace', 'backhand', 'rally'] },
+  { label: 'Sports officials', words: ['referee', 'umpire', 'judge', 'timekeeper', 'linesman'] },
+
+  { label: 'String instruments', words: ['violin', 'cello', 'guitar', 'harp', 'banjo', 'viola'] },
+  { label: 'Brass instruments', words: ['trumpet', 'trombone', 'tuba', 'horn', 'cornet', 'bugle'] },
+  { label: 'Music genres', words: ['jazz', 'blues', 'reggae', 'gospel', 'techno', 'country'] },
+  { label: 'Percussion', words: ['drums', 'cymbal', 'tambourine', 'bongo', 'maraca', 'timpani'] },
+  { label: 'Dance styles', words: ['waltz', 'tango', 'salsa', 'ballet', 'flamenco', 'samba'] },
+  { label: 'Places to see a show', words: ['theatre', 'arena', 'stadium', 'club', 'hall', 'cinema'] },
+
+  { label: 'Capital cities', words: ['paris', 'tokyo', 'cairo', 'ottawa', 'madrid', 'nairobi'] },
+  { label: 'US states', words: ['texas', 'ohio', 'nevada', 'kansas', 'maine', 'georgia'] },
+  { label: 'Landmarks', words: ['eiffel', 'colosseum', 'pyramids', 'parthenon', 'stonehenge', 'alhambra'] },
+  { label: 'Deserts', words: ['sahara', 'gobi', 'kalahari', 'mojave', 'atacama'] },
+  { label: 'Oceans', words: ['pacific', 'atlantic', 'indian', 'arctic', 'southern'] },
+  { label: 'Rivers', words: ['nile', 'amazon', 'danube', 'thames', 'ganges', 'volga'] },
+  { label: 'Mountains', words: ['everest', 'kilimanjaro', 'denali', 'matterhorn', 'fuji'] },
+  { label: 'Island nations', words: ['japan', 'iceland', 'cuba', 'malta', 'fiji', 'bahamas'] },
+
+  { label: 'Planets', words: ['mercury', 'venus', 'mars', 'jupiter', 'saturn', 'neptune'] },
+  { label: 'Zodiac signs', words: ['aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo'] },
+  { label: 'Shapes', words: ['circle', 'square', 'triangle', 'hexagon', 'oval', 'octagon'] },
+  { label: 'Metals', words: ['copper', 'zinc', 'nickel', 'lead', 'tin', 'bronze'] },
+  { label: 'Gases', words: ['oxygen', 'nitrogen', 'helium', 'argon', 'neon', 'hydrogen'] },
+  { label: 'Units', words: ['metre', 'litre', 'gram', 'joule', 'watt', 'ampere'] },
+  { label: 'Elements', words: ['iron', 'gold', 'silver', 'carbon', 'sodium', 'calcium'] },
+  { label: 'Weather', words: ['rain', 'snow', 'hail', 'fog', 'sleet', 'thunder'] },
+  { label: 'Natural disasters', words: ['earthquake', 'tornado', 'flood', 'wildfire', 'drought', 'avalanche'] },
+
+  { label: 'Bones', words: ['femur', 'tibia', 'skull', 'rib', 'pelvis', 'spine'] },
+  { label: 'Organs', words: ['heart', 'lungs', 'kidney', 'liver', 'brain', 'stomach'] },
+  { label: 'The senses', words: ['touch', 'taste', 'smell', 'sight', 'hearing'] },
+
+  { label: 'Footwear', words: ['sandal', 'boot', 'sneaker', 'loafer', 'slipper', 'clog'] },
+  { label: 'Hats', words: ['beanie', 'beret', 'fedora', 'cap', 'sombrero', 'helmet'] },
+  { label: 'Fabrics', words: ['cotton', 'silk', 'wool', 'linen', 'denim', 'velvet'] },
+  { label: 'Jewellery', words: ['necklace', 'bracelet', 'ring', 'earring', 'brooch', 'tiara'] },
+
+  { label: 'Kitchen utensils', words: ['whisk', 'spatula', 'ladle', 'grater', 'peeler', 'tongs'] },
+  { label: 'Tools', words: ['hammer', 'wrench', 'screwdriver', 'pliers', 'drill', 'chisel'] },
+  { label: 'Furniture', words: ['sofa', 'table', 'chair', 'dresser', 'bookshelf', 'stool'] },
+  { label: 'Appliances', words: ['toaster', 'blender', 'kettle', 'microwave', 'fridge', 'oven'] },
+  { label: 'Office supplies', words: ['stapler', 'binder', 'clip', 'envelope', 'folder', 'marker'] },
+  { label: 'Bathroom items', words: ['towel', 'soap', 'shampoo', 'razor', 'mirror', 'comb'] },
+  { label: 'Garden items', words: ['shovel', 'rake', 'hose', 'trowel', 'seeds', 'wheelbarrow'] },
+
+  { label: 'Vehicles', words: ['bicycle', 'motorcycle', 'truck', 'bus', 'van', 'tractor'] },
+  { label: 'Boats', words: ['canoe', 'kayak', 'sailboat', 'ferry', 'yacht', 'raft'] },
+  { label: 'Aircraft', words: ['glider', 'helicopter', 'jet', 'blimp', 'balloon', 'plane'] },
+  { label: 'Car parts', words: ['brake', 'clutch', 'engine', 'bumper', 'tire', 'hood'] },
+
+  { label: 'Board games', words: ['chess', 'checkers', 'monopoly', 'scrabble', 'risk', 'clue'] },
+  { label: 'Card games', words: ['poker', 'bridge', 'solitaire', 'rummy', 'blackjack', 'euchre'] },
+  { label: 'Toys', words: ['marbles', 'kite', 'doll', 'puzzle', 'dice', 'slinky'] },
+  { label: 'Chess pieces', words: ['rook', 'knight', 'bishop', 'queen', 'pawn', 'king'] },
+  { label: 'Video game genres', words: ['shooter', 'platformer', 'racing', 'puzzle', 'strategy', 'fighting'] },
+
+  { label: 'Professions', words: ['teacher', 'lawyer', 'doctor', 'chef', 'pilot', 'farmer'] },
+  { label: 'Scientists', words: ['chemist', 'physicist', 'biologist', 'geologist', 'astronomer'] },
+  { label: 'Musicians', words: ['drummer', 'pianist', 'guitarist', 'violinist', 'cellist', 'flautist'] },
+
+  { label: 'Shops', words: ['bakery', 'butcher', 'pharmacy', 'florist', 'bookstore', 'deli'] },
+  { label: 'Rooms', words: ['kitchen', 'bedroom', 'attic', 'cellar', 'hallway', 'garage'] },
+  { label: 'School subjects', words: ['algebra', 'biology', 'history', 'physics', 'geography', 'music'] },
+  { label: 'Airport things', words: ['runway', 'terminal', 'gate', 'customs', 'luggage', 'passport'] },
+
+  { label: 'Months', words: ['january', 'february', 'march', 'april', 'june', 'july'] },
+  { label: 'Days of the week', words: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] },
+  { label: 'Seasons', words: ['spring', 'summer', 'autumn', 'winter'] },
+  { label: 'Holidays', words: ['christmas', 'easter', 'halloween', 'thanksgiving', 'hanukkah'] },
+
+  { label: 'Greek gods', words: ['zeus', 'athena', 'apollo', 'hermes', 'hades', 'poseidon'] },
+  { label: 'Mythical creatures', words: ['dragon', 'unicorn', 'griffin', 'mermaid', 'phoenix', 'troll'] },
+
+  { label: 'Programming languages', words: ['python', 'ruby', 'java', 'swift', 'rust', 'kotlin'] },
+  { label: 'Web words', words: ['browser', 'server', 'cookie', 'cache', 'proxy', 'domain'] },
+  { label: 'Computer parts', words: ['keyboard', 'monitor', 'mouse', 'printer', 'speaker', 'webcam'] },
+
+  { label: 'Shades of red', words: ['crimson', 'scarlet', 'ruby', 'cherry', 'maroon'] },
+  { label: 'Shades of blue', words: ['navy', 'azure', 'cobalt', 'indigo', 'teal'] },
+  { label: 'Art styles', words: ['cubism', 'baroque', 'realism', 'surrealism', 'impressionism'] },
+  { label: 'Art supplies', words: ['canvas', 'easel', 'palette', 'brush', 'charcoal', 'canvas'] },
+  { label: 'Currencies', words: ['dollar', 'euro', 'pound', 'yen', 'rupee', 'peso'] },
+  { label: 'Collective nouns', words: ['flock', 'herd', 'swarm', 'pack', 'school', 'pride'] },
+]
