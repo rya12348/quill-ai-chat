@@ -72,7 +72,7 @@ export function RealOrFake() {
       <div className="mt-2">
         <DailyTabs active="fake" />
       </div>
-      <p className="mt-2 text-[13px] text-muted">Four words. Three are misspellings of the fourth.</p>
+      <p className="mt-2 text-[13px] text-muted">Four words that all look made up. One of them is real.</p>
 
       <div className="mt-3 flex items-center gap-1.5" aria-label={`${score} of ${picks.length}`}>
         {board.rounds.map((round, index) => {
@@ -106,8 +106,8 @@ export function RealOrFake() {
           </p>
           <p className="mt-1 text-[12px] text-faint">
             {score === total
-              ? 'Five rounds, every spelling right. New board at midnight.'
-              : 'The real one is the word you would find in a dictionary. New board at midnight.'}
+              ? 'Five obscure words, five right picks. New board at midnight.'
+              : 'The real one is a word in the dictionary. The other three never existed. New board at midnight.'}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={share}>
