@@ -34,7 +34,9 @@ const SHELL_URLS = __STET_PRECACHE__
 // sees when an address gets blocked, and it names the category rather than the
 // site. Ink's own page stands in for it instead. Every page Ink serves carries
 // this marker, so a response without it came from something in the middle.
-const BLOCKED_URL = '/blocked.html'
+// Pages serves this file at `/blocked` (it redirects the `.html` form), so the
+// key and the navigation check use the address that answers 200 directly.
+const BLOCKED_URL = '/blocked'
 const INK_MARKER = /name="ink-app"/i
 
 self.addEventListener('install', (event) => {
