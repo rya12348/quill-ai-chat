@@ -29,6 +29,7 @@ import { Chat } from './pages/Chat'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
 import { Library } from './pages/Library'
+import { Links } from './pages/Links'
 import { Review } from './pages/Review'
 import { Room } from './pages/Room'
 import { Settings } from './pages/Settings'
@@ -239,6 +240,8 @@ function Gate() {
           <Route path="buffy/code" element={<BuffyCode />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="library" element={<Library />} />
+          {/* One address to hand out that lists every address Ink answers on. */}
+          <Route path="links" element={<Links />} />
           {/* The shelf lives on the home page now; old /games links keep their handle. */}
           <Route path="games" element={<GamesRedirect />} />
           <Route path="arcade" element={<Navigate to="/" replace />} />
