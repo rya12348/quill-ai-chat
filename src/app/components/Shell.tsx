@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Menu as MenuIcon, Bot, ChevronDown, Code2, Eye, Fish, Globe2, Joystick, Library as LibraryIcon, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PenLine, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
+import { Menu as MenuIcon, Bot, ChevronDown, Code2, Eye, Fish, Globe2, Joystick, Library as LibraryIcon, ListOrdered, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PenLine, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -207,6 +207,17 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
           <Joystick className="size-[17px]" />
           Games
         </NavLink>
+        {/* A real link, not a route: the 465 `/play/` pages are the only part of
+            Ink a search engine can rank, and until this existed nothing on the
+            site pointed at them — the shelf's tiles go to `/games?s=…`, so the
+            whole cluster was reachable only from the sitemap. */}
+        <a
+          href="/play/"
+          className="relative mt-0.5 flex h-10 items-center gap-2.5 rounded-control px-3 text-[15px] font-medium text-muted transition-colors hover:bg-surface hover:text-fg"
+        >
+          <ListOrdered className="size-[17px]" />
+          Game list
+        </a>
 
         <button
           type="button"
