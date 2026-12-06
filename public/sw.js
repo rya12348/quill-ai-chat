@@ -29,6 +29,13 @@ const ASSETS = `stet-assets-${VERSION}`
 const OFFLINE_HEADER = 'x-stet-offline'
 // Replaced by scripts/postbuild.mjs with the emitted shell and asset URLs.
 const SHELL_URLS = __STET_PRECACHE__
+// A classroom filter does not fail the request: it answers with its own warning
+// page, a 403 or a 200 that is not Ink. That page is what a student actually
+// sees when an address gets blocked, and it names the category rather than the
+// site. Ink's own page stands in for it instead. Every page Ink serves carries
+// this marker, so a response without it came from something in the middle.
+const BLOCKED_URL = '/blocked.html'
+const INK_MARKER = /name="ink-app"/i
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -44,6 +51,15 @@ self.addEventListener('install', (event) => {
           }
         }),
       )
+      // Kept in the versioned shell cache so a new build replaces the page and
+      // an old one is removed with the rest on activate. It has no assets of
+      // its own: a blocked network would fail to fetch them anyway.
+      try {
+        const blocked = await fetch(BLOCKED_URL, { cache: 'reload' })
+        if (blocked.ok) await cache.put(BLOCKED_URL, blocked)
+      } catch {
+        /* the copy already in this cache is still usable */
+      }
       await self.skipWaiting()
     })(),
   )
@@ -206,20 +222,54 @@ async function networkOnlyHealth(request) {
   }
 }
 
+const isHtml = (response) => (response.headers.get('content-type') || '').toLowerCase().includes('html')
+
+/** Whether this response is an Ink page rather than a page about Ink. */
+async function isInkPage(response) {
+  if (!isHtml(response)) return false
+  try {
+    return INK_MARKER.test((await response.clone().text()).slice(0, 4096))
+  } catch {
+    return false
+  }
+}
+
+async function blockedResponse() {
+  const held = await caches.match(BLOCKED_URL)
+  if (held) return held
+  return new Response('This Ink address is blocked on this network. Try www.inkbrowser.dpdns.org or ink.is-cool.dev.', {
+    status: 403,
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+  })
+}
+
+async function cachedShell(request) {
+  const cached = await caches.match(request)
+  if (cached) return fromCache(cached)
+  const shell = await caches.match('/')
+  if (shell) return fromCache(shell)
+  return blockedResponse()
+}
+
 async function networkFirstNavigation(request) {
+  // The stand-in page's "open the saved copy" link asks for the app even though
+  // the network still refuses the address.
+  const wantCached = new URL(request.url).searchParams.has('offline')
   try {
     const response = await fetchWithRetry(request)
+    // A filter's warning is a successful-looking HTML response that is not Ink.
+    // Showing it is the thing being avoided, and caching it would make it the
+    // shell for good, so it is answered with Ink's page and never stored.
+    if (isHtml(response) && !(await isInkPage(response))) return blockedResponse()
     if (response.ok) {
       const cache = await caches.open(SHELL)
       await cache.put(request, response.clone()).catch(() => {})
     }
     return response
   } catch {
-    const cached = await caches.match(request)
-    if (cached) return fromCache(cached)
-    const shell = await caches.match('/')
-    if (shell) return fromCache(shell)
-    return new Response('Offline', { status: 503, headers: { 'content-type': 'text/plain' } })
+    // No answer at all: the address is blocked at DNS or offline. A device that
+    // has loaded Ink before still has the app, so "open the saved copy" works.
+    return wantCached ? cachedShell(request) : blockedResponse()
   }
 }
 
@@ -239,6 +289,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (url.pathname === '/sw.js') return
+  // The stand-in page itself carries no marker, so it must not be run through
+  // the check above that decides whether a response is Ink.
+  if (url.pathname === BLOCKED_URL) return
   // The proxied site space belongs to the /service/ worker. A frame inside a
   // proxied page can end up seen by this worker instead, and answering a site's
   // own request with the app's 404 for /service/ paths leaves the frame empty.

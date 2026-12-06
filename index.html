@@ -8,6 +8,9 @@
     <meta name="theme-color" content="#f4efe4" />
     <script src="/theme-init.js"></script>
     <title>Ink</title>
+    <!-- Read by public/sw.js: a response without this came from a filter or a
+         portal sitting in front of Ink, not from Ink. -->
+    <meta name="ink-app" content="1" />
     <!-- The same app answers on five free roots and two Pages deployments. Without
          this every one of them is a separate duplicate home page to a crawler. -->
     <link rel="canonical" href="https://www.inkbrowser.dpdns.org/" />
