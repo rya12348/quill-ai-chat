@@ -98,6 +98,37 @@ function about(game: CatalogGame, name: string): string {
   return `${name} is a ${category} game you can play in this browser tab, with no download and no account. ${line} Progress is kept by the game itself, so closing the tab does not send you back to the first level.`
 }
 
+/**
+ * A genre's address, and the words people use for it.
+ *
+ * Nobody searches "sports game"; they search "unblocked shooting games" — the
+ * adjective is how the whole shelf is found at school, so it goes in the title,
+ * the heading and the description of every genre hub and game page.
+ */
+function genreSlug(category: string): string {
+  return category.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+}
+
+/** Every game in one category, A→Z. */
+function inGenre(category: string): CatalogGame[] {
+  return CATALOG.filter((game) => game.category === category).sort((a, b) =>
+    displayTitle(a.title).localeCompare(displayTitle(b.title)),
+  )
+}
+
+/** The categories on the shelf, largest first. */
+function genres(): { category: string; games: CatalogGame[] }[] {
+  const seen = new Map<string, CatalogGame[]>()
+  for (const game of CATALOG) {
+    const list = seen.get(game.category) ?? []
+    list.push(game)
+    seen.set(game.category, list)
+  }
+  return [...seen.entries()]
+    .map(([category, games]) => ({ category, games }))
+    .sort((a, b) => b.games.length - a.games.length)
+}
+
 /** Six neighbours in the same category, so a page is not a dead end. */
 function neighbours(game: CatalogGame, count = 6): CatalogGame[] {
   const same = CATALOG.filter((other) => other !== game && other.category === game.category)
@@ -163,6 +194,14 @@ function page(game: CatalogGame): string {
   const description =
     own ??
     `Play ${name} free in your browser tab — no download, no account. ${article} ${genre} game on Ink, where ${CATALOG.length} games run in one tab.`
+  // The title and the lead sentence carry the words a search actually uses:
+  // "<game> unblocked" and "free online". The publisher's copy follows it, so
+  // the snippet leads with the query instead of with a marketing sentence.
+  const pageTitle = `${name} Unblocked — Play Free Online`
+  const lead = `Play ${name} unblocked — free, in the tab you already have, with no download and no sign-in.`
+  const snippet = `${lead} ${own ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 300)
+  const genreHref = `/play/genre/${genreSlug(game.category)}/`
+  const genreHrefCount = inGenre(game.category).length
   const frame = classic ? '' : gameFrameUrl(game)
   const links = neighbours(game)
     .map((other) => `<li><a href="/play/${other.slug}/">${escapeHtml(displayTitle(other.title))}</a></li>`)
@@ -186,13 +225,14 @@ function page(game: CatalogGame): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${escapeHtml(name)} — Play on Ink</title>
-    <meta name="description" content="${escapeHtml(description)}" />
+    <title>${escapeHtml(pageTitle)}</title>
+    <meta name="description" content="${escapeHtml(snippet || description)}" />
+    <meta name="robots" content="max-image-preview:large" />
     <link rel="canonical" href="${url}" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ink" />
-    <meta property="og:title" content="${escapeHtml(name)} — Play on Ink" />
-    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:title" content="${escapeHtml(pageTitle)}" />
+    <meta property="og:description" content="${escapeHtml(snippet || description)}" />
     <meta property="og:image" content="${cover}" />
     <meta property="og:url" content="${url}" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -208,7 +248,7 @@ function page(game: CatalogGame): string {
     </header>
     <main>
       <h1>${escapeHtml(name)}</h1>
-      <p class="byline">${escapeHtml(game.category)} · plays in your browser tab</p>
+      <p class="byline">${escapeHtml(game.category)} · unblocked · plays in your browser tab</p>
       <button class="share" id="share" type="button">Share this game</button>
 
       <div id="stage">
@@ -236,6 +276,7 @@ function page(game: CatalogGame): string {
 
       <h2>More ${escapeHtml(game.category.toLowerCase())} games</h2>
       <ul class="grid">${links}</ul>
+      <p><a href="${genreHref}">All ${genreHrefCount} unblocked ${escapeHtml(game.category.toLowerCase())} games →</a></p>
 
     </main>
     <footer>Ink · <a href="/">every app and game</a> · ${CATALOG.length.toLocaleString()} games in one tab</footer>
@@ -292,19 +333,26 @@ function page(game: CatalogGame): string {
 `
 }
 
-/** Every game, A→Z: the hub the individual pages link back from. */
+/** Every game, A→Z, with a door into each genre: the hub the pages link back from. */
 function indexPage(): string {
   const sorted = [...CATALOG].sort((a, b) => displayTitle(a.title).localeCompare(displayTitle(b.title)))
   const items = sorted
     .map((game) => `<li><a href="/play/${game.slug}/">${escapeHtml(displayTitle(game.title))}</a></li>`)
+    .join('')
+  const genreLinks = genres()
+    .map(
+      ({ category, games }) =>
+        `<li><a href="/play/genre/${genreSlug(category)}/">${escapeHtml(category)} (${games.length})</a></li>`,
+    )
     .join('')
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>All ${sorted.length.toLocaleString()} games — Ink</title>
-    <meta name="description" content="Every game on Ink in one list: ${sorted.length.toLocaleString()} games that play in your browser tab, no download and no account." />
+    <title>Unblocked Games — All ${sorted.length.toLocaleString()} Free Browser Games</title>
+    <meta name="description" content="Play ${sorted.length.toLocaleString()} unblocked games free in your browser tab — no download, no account, nothing to install. Every game on Ink, A to Z, grouped by genre." />
+    <meta name="robots" content="max-image-preview:large" />
     <link rel="canonical" href="${ORIGIN}/play/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <style>${CSS}</style>
@@ -315,11 +363,68 @@ function indexPage(): string {
       <a href="/">All games</a>
     </header>
     <main>
-      <h1>All ${sorted.length.toLocaleString()} games</h1>
-      <p class="byline">Every game on Ink, A to Z. Each one opens in the tab you already have.</p>
+      <h1>Unblocked games</h1>
+      <p class="byline">Every game on Ink, ${sorted.length.toLocaleString()} of them, A to Z — each one opens in the tab you already have.</p>
+      <h2>By genre</h2>
+      <ul class="grid">${genreLinks}</ul>
+      <h2>All ${sorted.length.toLocaleString()} games</h2>
       <ul class="grid">${items}</ul>
     </main>
     <footer>Ink · <a href="/">every app and game</a></footer>
+  </body>
+</html>
+`
+}
+
+/**
+ * One page per genre — "unblocked shooting games" and its nine siblings.
+ *
+ * The genre name is how a stranger looks for a game they do not know the name
+ * of, so the shelf needs a page whose title is that phrase rather than only one
+ * page per title. Each hub lists every game in the genre, so it is a real index
+ * of the category and not a doorway.
+ */
+function genrePage(category: string, games: CatalogGame[]): string {
+  const slug = genreSlug(category)
+  const lower = category.toLowerCase()
+  const url = `${ORIGIN}/play/genre/${slug}/`
+  const items = games
+    .map((game) => `<li><a href="/play/${game.slug}/">${escapeHtml(displayTitle(game.title))}</a></li>`)
+    .join('')
+  const others = genres()
+    .filter((entry) => entry.category !== category)
+    .map(
+      (entry) =>
+        `<li><a href="/play/genre/${genreSlug(entry.category)}/">${escapeHtml(entry.category)} (${entry.games.length})</a></li>`,
+    )
+    .join('')
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unblocked ${escapeHtml(category)} Games — ${games.length} Free to Play Online</title>
+    <meta name="description" content="${games.length} unblocked ${escapeHtml(lower)} games you can play free in your browser tab — no download, no account. ${escapeHtml(games.slice(0, 4).map((game) => displayTitle(game.title)).join(', '))} and the rest of Ink's ${escapeHtml(lower)} shelf." />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="${url}" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>${CSS}</style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Ink</a>
+      <a href="/">All games</a>
+      <a href="/play/">A–Z</a>
+    </header>
+    <main>
+      <h1>Unblocked ${escapeHtml(lower)} games</h1>
+      <p class="byline">${games.length} ${escapeHtml(lower)} games that open in the tab you already have.</p>
+      <p>Every ${escapeHtml(lower)} game on Ink, A to Z. Press one and it loads in this page: no download, no account, no install.</p>
+      <ul class="grid">${items}</ul>
+      <h2>Other genres</h2>
+      <ul class="grid">${others}</ul>
+    </main>
+    <footer>Ink · <a href="/">every app and game</a> · <a href="/play/">all ${CATALOG.length.toLocaleString()} games</a></footer>
   </body>
 </html>
 `
@@ -378,10 +483,19 @@ ${gameLinks}
 }
 
 function sitemap(): string {
-  const urls = [`${ORIGIN}/play/`, ...CATALOG.map((game) => `${ORIGIN}/play/${game.slug}/`)]
+  const urls = [
+    `${ORIGIN}/play/`,
+    ...genres().map(({ category }) => `${ORIGIN}/play/genre/${genreSlug(category)}/`),
+    ...CATALOG.map((game) => `${ORIGIN}/play/${game.slug}/`),
+  ]
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((url) => `  <url><loc>${url}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`).join('\n')}
+${urls
+  .map(
+    (url) =>
+      `  <url><loc>${url}</loc><changefreq>weekly</changefreq><priority>${url.includes('/genre/') || url === `${ORIGIN}/play/` ? '0.8' : '0.7'}</priority></url>`,
+  )
+  .join('\n')}
 </urlset>
 `
 }
@@ -394,7 +508,12 @@ for (const game of CATALOG) {
   await writeFile(join(directory, 'index.html'), page(game))
 }
 await writeFile(join(OUT, 'play', 'index.html'), indexPage())
+for (const { category, games } of genres()) {
+  const directory = join(OUT, 'play', 'genre', genreSlug(category))
+  await mkdir(directory, { recursive: true })
+  await writeFile(join(directory, 'index.html'), genrePage(category, games))
+}
 await mkdir(join(OUT, 'l'), { recursive: true })
 await writeFile(join(OUT, 'l', 'index.html'), plainIndex())
 await writeFile(join(OUT, 'sitemap-games.xml'), sitemap())
-console.log(`game pages: ${CATALOG.length + 1} written, sitemap with ${CATALOG.length + 1} URLs (${Date.now() - started}ms)`)
+console.log(`game pages: ${CATALOG.length + 1 + genres().length} written, sitemap with ${CATALOG.length + 1 + genres().length} URLs (${Date.now() - started}ms)`)
