@@ -7,7 +7,7 @@ import { attachSessionCookies, captureSessionCookies } from './proxy-session'
 // access. Only the HTML document is proxied; relative and root-relative assets
 // are pointed back at the original site so they load from the real CDN.
 
-const MAX_PAGE_BYTES = 3_000_000
+const MAX_PAGE_BYTES = 12_000_000
 const MAX_ASSET_BYTES = 40_000_000
 const MAX_REDIRECTS = 5
 const FETCH_TIMEOUT = 20_000
