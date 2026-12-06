@@ -1296,7 +1296,72 @@ return req
 return{open:open,deleteDatabase:function(){return request(undefined)}}
 }
 try{Object.defineProperty(window,'indexedDB',{configurable:true,value:memoryIndexedDB()})}catch(error){}
-try{(function(){var registration={scope:'/',active:null,installing:null,waiting:null,update:function(){return Promise.resolve(registration)},unregister:function(){return Promise.resolve(false)},addEventListener:function(){},removeEventListener:function(){}};var container={controller:null,ready:Promise.resolve(registration),register:function(){return Promise.resolve(registration)},getRegistration:function(){return Promise.resolve(undefined)},getRegistrations:function(){return Promise.resolve([])},addEventListener:function(){},removeEventListener:function(){}};try{Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:container})}catch(error){try{Object.defineProperty(Object.getPrototypeOf(navigator),'serviceWorker',{configurable:true,get:function(){return container}})}catch(second){}}})()}catch(error){}
+try{(function(){
+// A sandboxed document has an opaque origin, so the browser refuses to load a
+// Worker script by URL ('cannot be accessed from origin null') and a game
+// whose terrain or asset loader runs in a worker never leaves its start menu.
+// A blob worker IS allowed, so the script is fetched through the proxy and
+// started from a blob instead: messages queue until it is ready, and its own
+// relative address is mapped onto the document's <base> when the bare URL
+// comes back as the app's HTML rather than JavaScript.
+var NativeWorker=window.Worker;
+if(typeof NativeWorker==='function'){
+function workerCandidates(url){
+var list=[url];
+try{
+var fakePath=new URL(${JSON.stringify(historyUrl)},location.href).pathname;
+var parsed=new URL(url,location.href);
+if(parsed.origin===location.origin&&parsed.pathname.indexOf('/api/web-proxy/')!==0&&parsed.pathname.indexOf(fakePath)===0){
+list.push(new URL(parsed.pathname.slice(fakePath.length),document.baseURI).href)
+}
+}catch(error){}
+return list
+}
+function loadWorkerScript(list,index){
+if(index>=list.length)return Promise.reject(new Error('worker script not reachable'));
+return fetch(list[index]).then(function(response){
+var type=(response.headers.get('content-type')||'').toLowerCase();
+var script=type.indexOf('javascript')>=0||type.indexOf('ecmascript')>=0;
+if(!response.ok||!script)return loadWorkerScript(list,index+1);
+return response.text()
+})
+}
+window.Worker=function(script,options){
+try{return new NativeWorker(script,options)}catch(error){
+var queue=[],listeners=[],real=null,terminated=false;
+var stub={onmessage:null,onerror:null,
+postMessage:function(message){if(real){real.postMessage(message);return}queue.push(message)},
+terminate:function(){terminated=true;if(real)real.terminate()},
+addEventListener:function(type,handler){if(type!=='message')return;if(real){real.addEventListener(type,handler);return}listeners.push(handler)},
+removeEventListener:function(type,handler){var at=listeners.indexOf(handler);if(at>=0)listeners.splice(at,1)}};
+var address;
+try{address=new URL(String(script),location.href).href}catch(inner){throw error}
+loadWorkerScript(workerCandidates(address),0).then(function(code){
+if(terminated)return;
+// A bundled worker asked for as a module usually has no imports at all;
+// parsing it as a module then rejects the bundle outright, while the classic
+// parser runs it. Only keep the module type when the text really is one.
+var looksModule=code.indexOf('import.meta')>=0||/(^|[;}])import[ ({*'"]/.test(code)||/(^|[;}])export[ {*]/.test(code);
+var workerOptions=options&&options.type==='module'&&!looksModule?undefined:options;
+// The worker resolves its own data files against the address the page gave it,
+// which looks like the site's path on this origin and would be answered with
+// the app's HTML. Send every such request back through the document's <base>
+// (the proxy's own asset path) so the worker reads the real files.
+var prologue='(function(){try{var nativeFetch=self.fetch&&self.fetch.bind(self);if(!nativeFetch)return;var origin='+JSON.stringify(location.origin)+',fake='+JSON.stringify(new URL(${JSON.stringify(historyUrl)},location.href).pathname)+',base='+JSON.stringify(document.baseURI)+';self.fetch=function(input,init){try{var raw=typeof input==="string"?input:(input&&input.url)||String(input);var url=new URL(raw,base);if(url.origin===origin&&url.pathname.indexOf("/api/web-proxy/")!==0&&url.pathname.indexOf(fake)===0){var mapped=new URL(url.pathname.slice(fake.length)+url.search+url.hash,base).href;return nativeFetch(mapped,init)}}catch(error){}return nativeFetch(input,init)}}catch(error){}})();\n';
+real=new NativeWorker(URL.createObjectURL(new Blob([prologue+code],{type:'text/javascript'})),workerOptions);
+if(stub.onmessage)real.onmessage=stub.onmessage;
+if(stub.onerror)real.onerror=stub.onerror;
+listeners.forEach(function(handler){real.addEventListener('message',handler)});
+queue.forEach(function(message){real.postMessage(message)});
+queue=[]
+}).catch(function(failure){
+if(typeof stub.onerror==='function'){try{stub.onerror({type:'error',message:String(failure)})}catch(inner){}}
+});
+return stub
+}
+}
+}
+var registration={scope:'/',active:null,installing:null,waiting:null,update:function(){return Promise.resolve(registration)},unregister:function(){return Promise.resolve(false)},addEventListener:function(){},removeEventListener:function(){}};var container={controller:null,ready:Promise.resolve(registration),register:function(){return Promise.resolve(registration)},getRegistration:function(){return Promise.resolve(undefined)},getRegistrations:function(){return Promise.resolve([])},addEventListener:function(){},removeEventListener:function(){}};try{Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:container})}catch(error){try{Object.defineProperty(Object.getPrototypeOf(navigator),'serviceWorker',{configurable:true,get:function(){return container}})}catch(second){}}})()}catch(error){}
 try{history.replaceState(history.state,'',${JSON.stringify(historyUrl)})}catch(error){}
 })()</script>`
   if (/<head(?:\s[^>]*)?>/i.test(html)) return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${shim}`)
