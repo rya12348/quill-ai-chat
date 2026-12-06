@@ -27,6 +27,7 @@
     "verify": "node scripts/verify-page.mjs",
     "verify:smoke": "node scripts/verify-smoke.mjs",
     "indexnow": "node scripts/indexnow.mjs",
+    "shorts:gameplay": "tsx scripts/shorts-gameplay.ts",
     "doctor": "node scripts/doctor.mjs"
   },
   "dependencies": {
