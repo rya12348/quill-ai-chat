@@ -30,11 +30,27 @@ import { blockedAdTags } from '../lib/ad-tags'
  * that is cloaking, and it is what gets a publisher's account closed.
  */
 
+/**
+ * The four clicks, in words a student can follow without knowing what an
+ * extension is.
+ *
+ * No blocker has a "power button": uBlock Origin's popup is one big blue switch
+ * that turns grey, AdBlock and Ghostery say "Pause on this site", AdGuard has the
+ * same switch as uBlock. Telling somebody to look for a switch that is not there
+ * is how a free site loses a visitor, so the panel names what each one shows.
+ */
 const STEPS = [
-  'Click the puzzle-piece icon at the top right of Chrome (next to the address bar).',
-  'Click your ad blocker in that list: uBlock, AdBlock, AdGuard or Ghostery.',
-  'Press the big power button until it turns grey. That turns it off for this site only.',
-  'Come back here and press the button below.',
+  'Click the puzzle-piece icon at the top right of Chrome, next to the address bar.',
+  'Click your ad blocker in that list. A small box opens.',
+  'Click the big switch in that box until it looks turned off. That only turns it off on this site.',
+]
+
+/** What the switch looks like in each blocker a school is likely to install. */
+const BLOCKERS = [
+  'uBlock Origin — big blue switch, click it until it is grey',
+  'AdBlock — click “Pause on this site”',
+  'AdGuard — big switch, click it until it is grey',
+  'Ghostery — click “Pause on this site”',
 ]
 
 export function AllowAdsGate() {
@@ -78,6 +94,17 @@ export function AllowAdsGate() {
             </li>
           ))}
         </ol>
+
+        <div className="mt-3 rounded-control bg-surface-2/60 px-3 py-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-faint">What the switch is called</p>
+          <ul className="mt-1.5 space-y-1">
+            {BLOCKERS.map((line) => (
+              <li key={line} className="text-[11.5px] leading-snug text-muted">
+                {line}
+              </li>
+            ))}
+          </ul>
+        </div>
 
         <button
           type="button"
