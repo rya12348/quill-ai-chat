@@ -30,11 +30,17 @@ const OFFLINE_HEADER = 'x-stet-offline'
 // Replaced by scripts/postbuild.mjs with the emitted shell and asset URLs.
 const SHELL_URLS = __STET_PRECACHE__
 // A classroom filter does not fail the request: it answers with its own warning
-// page, a 403 or a 200 that is not Ink. That page is what a student actually
-// sees when an address gets blocked, and it names the category rather than the
-// site. Nothing is drawn in its place. Every page Ink serves carries this
-// marker, so a response without it came from something in the middle.
-const INK_MARKER = /name="ink-app"/i
+// page, a 403 or a 200 of its own. That page is what a student actually sees
+// when an address gets blocked, and it names the category rather than the site.
+// Nothing is drawn in its place, so it is recognised and swapped here.
+//
+// This used to test for Ink's own marker instead, which was wrong: Ink's static
+// pages (/talk/, /krillion/, the fast pages) carry no marker, so every one of
+// them was replaced by the cached shell and the app opened on its home screen.
+// Only a page that says it is a block is a block.
+const BLOCK_PAGE =
+  /\b(?:securly|lightspeed|contentkeeper|goguardian|iboss|fortiguard|barracuda|smoothwall|blocksi|classwize|dnsfilter|linewize)\b|has been blocked|site (?:is )?blocked|blocked by (?:your|the) (?:network|administrator|policy|filter)|access (?:to .{0,120})?denied/i
+const BLOCK_STATUS = new Set([407, 451])
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -214,11 +220,12 @@ async function networkOnlyHealth(request) {
 
 const isHtml = (response) => (response.headers.get('content-type') || '').toLowerCase().includes('html')
 
-/** Whether this response is an Ink page rather than a page about Ink. */
-async function isInkPage(response) {
+/** Whether this response is a network filter's block page rather than a page. */
+async function isBlockPage(response) {
   if (!isHtml(response)) return false
+  if (BLOCK_STATUS.has(response.status)) return true
   try {
-    return INK_MARKER.test((await response.clone().text()).slice(0, 4096))
+    return BLOCK_PAGE.test((await response.clone().text()).slice(0, 4096))
   } catch {
     return false
   }
@@ -246,10 +253,10 @@ async function cachedShell(request) {
 async function networkFirstNavigation(request) {
   try {
     const response = await fetchWithRetry(request)
-    // A filter's warning is a successful-looking HTML response that is not Ink.
-    // Showing it is the thing being avoided, and caching it would make it the
-    // shell for good, so the saved app answers instead and nothing is stored.
-    if (isHtml(response) && !(await isInkPage(response))) return cachedShell(request)
+    // A filter's warning is usually a successful-looking HTML response of its
+    // own. Showing it is the thing being avoided, and caching it would make it
+    // the shell for good, so the saved app answers instead and nothing is stored.
+    if (await isBlockPage(response)) return cachedShell(request)
     if (response.ok) {
       const cache = await caches.open(SHELL)
       await cache.put(request, response.clone()).catch(() => {})
