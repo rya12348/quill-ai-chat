@@ -79,6 +79,18 @@ export function gradeGuess(answer: string, guess: string): Grade[] {
   return grades
 }
 
+/**
+ * Ink's rule: the positions a guess holds onto from the row above it. The board
+ * refuses a row that keeps none, which turns six loose pokes into a chain.
+ */
+export function carriedPositions(previous: string, next: string): number[] {
+  const kept: number[] = []
+  for (let index = 0; index < Math.min(previous.length, next.length); index += 1) {
+    if (previous[index] === next[index]) kept.push(index)
+  }
+  return kept
+}
+
 const SQUARE: Record<Grade, string> = { correct: '🟩', present: '🟨', absent: '⬛' }
 
 /** Squares only: posting a score cannot give the word away. */

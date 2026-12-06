@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import {
   answerFor,
+  carriedPositions,
   dayKey,
   dayNumber,
   gradeGuess,
@@ -76,6 +77,12 @@ export function Daily() {
       if (key === 'enter') {
         if (current.length < WORD_LENGTH) return flash('Not enough letters')
         if (!isWord(current)) return flash('Not in the word list')
+        // The answer itself always lands: a rule that could refuse the winning
+        // row would leave the board with nothing to press.
+        const previous = guesses[guesses.length - 1]
+        if (previous && current !== answer && carriedPositions(previous, current).length === 0) {
+          return flash(`Keep a letter of ${previous.toUpperCase()} in the same spot`)
+        }
         setGuesses((rows) => [...rows, current])
         setCurrent('')
         return
@@ -86,7 +93,7 @@ export function Daily() {
       }
       if (/^[a-z]$/.test(key)) setCurrent((word) => (word.length < WORD_LENGTH ? word + key : word))
     },
-    [current, finished, flash],
+    [answer, current, finished, flash, guesses],
   )
 
   useEffect(() => {
@@ -147,7 +154,7 @@ export function Daily() {
         <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">#{day}</span>
       </div>
       <p className="mt-1 text-[13px] text-muted">
-        Six tries, five letters. Green is right, yellow is the wrong place.
+        Six tries, five letters, green is right. Every row keeps a letter of the row above it in the same spot.
       </p>
 
       <div className="relative mt-4">
@@ -157,25 +164,39 @@ export function Daily() {
           </div>
         ) : null}
 
+        {guesses.length > 0 && !finished ? (
+          <p className="mb-1.5 text-center text-[12px] text-faint">
+            Keep a letter of{' '}
+            <span className="font-semibold uppercase tracking-[0.04em] text-muted">{guesses[guesses.length - 1]}</span>{' '}
+            in the same spot.
+          </p>
+        ) : null}
+
         <div className={cx('grid gap-1.5', shake && 'animate-[ink-row-shake_420ms_ease]')} role="grid" aria-label="Your guesses">
           {rows.map((row, rowIndex) => (
             <div key={rowIndex} className="grid grid-cols-5 gap-1.5" role="row">
               {row.letters.map((letter, index) => {
                 const grade = row.grades ? row.grades[index] : undefined
                 const filled = letter.trim() !== ''
+                const word = guesses[rowIndex]
+                const above = guesses[rowIndex - 1]
+                const carried = Boolean(word && above && carriedPositions(above, word).includes(index))
                 return (
                   <div
                     key={index}
                     role="gridcell"
-                    aria-label={grade ? `${letter}: ${grade}` : letter.trim() || 'empty'}
+                    aria-label={grade ? `${letter}: ${grade}${carried ? ', kept' : ''}` : letter.trim() || 'empty'}
                     className={cx(
-                      'grid aspect-square place-items-center rounded-tile border text-[22px] font-semibold uppercase transition-[background-color,border-color,color] duration-300',
+                      'relative grid aspect-square place-items-center rounded-tile border text-[22px] font-semibold uppercase transition-[background-color,border-color,color] duration-300',
                       grade ? TILE[grade] : filled ? 'border-line-strong bg-surface text-fg' : 'border-line bg-transparent text-fg',
                       filled && !grade && 'animate-[ink-tile-pop_140ms_ease]',
                     )}
                     style={grade ? { transitionDelay: `${index * 130}ms` } : undefined}
                   >
                     {filled ? letter : ''}
+                    {carried ? (
+                      <span className="absolute bottom-[3px] left-1/2 h-[2px] w-3 -translate-x-1/2 rounded-full bg-accent" />
+                    ) : null}
                   </div>
                 )
               })}
