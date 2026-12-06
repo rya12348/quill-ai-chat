@@ -95,7 +95,10 @@ function tidyDefinition(raw) {
   let text = raw.replace(/\s+/g, ' ').trim()
   text = text.replace(/^\d+\.\s*/, '')
   text = text.split(/\s\d\.\s/)[0]
-  text = text.replace(/,\s*--\s*/g, ', ').replace(/\s--\s/g, '; ')
+  text = text
+    .replace(/[,;]\s*--\s*/g, '; ')
+    .replace(/\s--\s/g, '; ')
+    .replace(/;;+/g, ';')
   for (let index = 0; index < 2; index += 1) text = text.replace(/\s+(?:[A-Z][a-z]{2,}|[A-Z]{2})\.\s*$/, '')
   text = text.replace(/\s+/g, ' ').trim()
   if (text.length > 150) {
