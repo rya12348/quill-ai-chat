@@ -11,23 +11,25 @@ import { blockedAdTags } from '../lib/ad-tags'
  * quiet network, so `src/app/lib/ad-tags.ts` records each tag the browser
  * refused and fires `ink:ad-blocked`; this strip is the only thing that reads it.
  *
- * It asks, out loud, for the blocker to be switched off. It does not hunt for a
- * second host, rename a script, or route one through Ink — that is cloaking, and
- * it is what gets a publisher's account closed. A person who says no is left
- * alone for three days, because a nagging prompt costs more in the tab closing
- * than it ever earns.
+ * It cannot switch anything off. No page can: the block belongs to an extension
+ * or to the network, and reloading Ink changes neither. So it asks once, gives
+ * the two clicks that actually do it, and — when the tags are still refused
+ * after a reload — says so plainly instead of walking the same dead end twice.
+ * That second state is the one a school Chromebook reaches, because there the
+ * block is the network, not a button anybody in the browser can press.
+ *
+ * It never hunts for a second host, renames a script, or routes one through
+ * Ink: that is cloaking, and it is what gets a publisher's account closed.
  *
  * It sits in the page rather than floating over it: the ad networks' own units
  * are fixed to the bottom corners of the screen, and a button under one of them
  * is a button nobody can press.
- *
- * A school Chromebook whose filter blocks ad hosts at the network level cannot
- * say yes at all; that session stays at zero and this strip changes nothing
- * about it.
  */
 
 const SNOOZE_KEY = 'ink.allow-ads-snooze'
 const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000
+/** Set when this tab has already been told how, and reloaded, with no change. */
+const TRIED_KEY = 'ink.allow-ads-tried'
 
 /** True while a person has already answered this question recently. */
 function snoozed(): boolean {
@@ -47,9 +49,26 @@ function snooze(): void {
   }
 }
 
+function triedBefore(): boolean {
+  try {
+    return sessionStorage.getItem(TRIED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markTried(): void {
+  try {
+    sessionStorage.setItem(TRIED_KEY, '1')
+  } catch {
+    /* storage refused: the strip simply explains again */
+  }
+}
+
 export function AllowAdsCard() {
   const [blocked, setBlocked] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [tried, setTried] = useState(() => triedBefore())
   const [closed, setClosed] = useState(false)
 
   useEffect(() => {
@@ -70,6 +89,15 @@ export function AllowAdsCard() {
     setClosed(true)
   }
 
+  // Two dead ends already: asking again is just noise.
+  const stuck = tried && expanded === false
+
+  const reload = () => {
+    markTried()
+    setTried(true)
+    window.location.reload()
+  }
+
   return (
     <div
       role="region"
@@ -78,16 +106,18 @@ export function AllowAdsCard() {
     >
       <p className="min-w-0 flex-1 text-[12px] leading-snug text-muted">
         <span className="font-semibold text-fg">Ink is free because of the ads.</span>{' '}
-        {expanded
-          ? 'Click your ad-blocker’s icon next to the address bar, press its power button for this site, then reload.'
-          : 'Yours are blocked in this browser. Allowing them keeps the games and apps open — nothing else changes.'}
+        {stuck
+          ? 'They are still blocked after a reload, so the block is your ad-blocker or the network — nothing on this page can change it. On a personal device, allow ads for Ink and they load.'
+          : expanded
+            ? 'Click your ad-blocker’s icon next to the address bar and press its power button for this site, then reload. No blocker icon means the block is the network, which the browser cannot bypass.'
+            : 'Yours are blocked in this browser. Allowing them keeps the games and apps open — nothing else changes.'}
       </p>
 
       <div className="flex items-center gap-1.5">
-        {expanded ? (
+        {stuck ? null : expanded ? (
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={reload}
             className="inline-flex h-7 items-center rounded-control bg-fg px-3 text-[11.5px] font-medium text-bg transition-opacity hover:opacity-90"
           >
             Reload Ink
@@ -106,7 +136,7 @@ export function AllowAdsCard() {
           onClick={dismiss}
           className="inline-flex h-7 items-center px-1.5 text-[11.5px] font-medium text-faint transition-colors hover:text-muted"
         >
-          No thanks
+          {stuck ? 'Hide' : 'No thanks'}
         </button>
       </div>
     </div>
