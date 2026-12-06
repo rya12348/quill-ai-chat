@@ -2,6 +2,7 @@ import { Check, Copy } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { dayKey, dayNumber, shareText, tangleFor } from '../../shared/tangle'
+import { DailyTabs } from '../components/DailyTabs'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
 
@@ -85,7 +86,10 @@ export function Daily() {
         <h1 className="font-display text-[22px] font-semibold tracking-[-0.02em] text-fg">Tangle</h1>
         <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">#{day}</span>
       </div>
-      <p className="mt-1 text-[13px] text-muted">
+      <div className="mt-2">
+        <DailyTabs active="tangle" />
+      </div>
+      <p className="mt-2 text-[13px] text-muted">
         Five scrambled words. Each one hides a gold letter — the five make the last word.
       </p>
 

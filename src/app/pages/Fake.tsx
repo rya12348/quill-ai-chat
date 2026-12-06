@@ -1,0 +1,172 @@
+import { Check, Copy } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+
+import { dayKey, dayNumber } from '../../shared/daily'
+import { fakeFor, shareText, type FakeRound } from '../../shared/fake'
+import { DailyTabs } from '../components/DailyTabs'
+import { Button } from '../components/ui'
+import { cx } from '../lib/cx'
+
+/**
+ * Real or fake: five rounds of four words, exactly one of which is in the
+ * dictionary. The others are that same word with one edit, so every round is a
+ * spelling decision rather than a guess about a grid.
+ */
+export function RealOrFake() {
+  const day = useMemo(() => dayNumber(), [])
+  const board = useMemo(() => fakeFor(), [])
+  const storageKey = `ink-fake:${dayKey()}`
+  const total = board.rounds.length
+
+  const [picks, setPicks] = useState<number[]>(() => {
+    try {
+      const raw = localStorage.getItem(storageKey)
+      const parsed: unknown = raw ? JSON.parse(raw) : null
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((value): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 4)
+          .slice(0, total)
+      }
+    } catch {
+      // Private mode: the board still plays, it just does not survive a reload.
+    }
+    return []
+  })
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(picks))
+    } catch {
+      // Same as above.
+    }
+  }, [picks, storageKey])
+
+  const marks = picks.map((choice, index) => choice === board.rounds[index]?.real)
+  const score = marks.filter(Boolean).length
+  const complete = total > 0 && picks.length === total
+
+  const answer = useCallback(
+    (choice: number) => {
+      setPicks((list) => (list.length >= total ? list : [...list, choice]))
+    },
+    [total],
+  )
+
+  function share() {
+    void navigator.clipboard?.writeText(shareText(day, marks)).then(
+      () => {
+        setCopied(true)
+        window.setTimeout(() => setCopied(false), 1800)
+      },
+      () => undefined,
+    )
+  }
+
+  return (
+    <main className="mx-auto flex w-full max-w-[420px] flex-col px-3 pb-8 pt-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 className="font-display text-[22px] font-semibold tracking-[-0.02em] text-fg">Real or fake</h1>
+        <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">#{day}</span>
+      </div>
+      <div className="mt-2">
+        <DailyTabs active="fake" />
+      </div>
+      <p className="mt-2 text-[13px] text-muted">Four words. Three are misspellings of the fourth.</p>
+
+      <div className="mt-3 flex items-center gap-1.5" aria-label={`${score} of ${picks.length}`}>
+        {board.rounds.map((round, index) => {
+          const settled = index < marks.length
+          const right = marks[index] === true
+          return (
+            <span
+              key={`${index}:${round.options[round.real]}`}
+              className={cx(
+                'grid size-8 place-items-center rounded-[6px] border text-[11px] font-semibold',
+                !settled
+                  ? 'border-line bg-surface text-faint'
+                  : right
+                    ? 'border-accent bg-accent-soft text-fg'
+                    : 'border-line bg-surface-2 text-muted',
+              )}
+            >
+              {settled ? (right ? '✓' : '✕') : ''}
+            </span>
+          )
+        })}
+        <span className="ml-auto text-[12px] text-faint">
+          {score}/{picks.length || 0}
+        </span>
+      </div>
+
+      {complete ? (
+        <div className="mt-4 rounded-tile border border-line bg-surface p-3">
+          <p className="text-[15px] font-semibold text-fg">
+            {score === total ? 'Every one.' : score === 0 ? 'All fakes.' : `${score} of ${total}.`}
+          </p>
+          <p className="mt-1 text-[12px] text-faint">
+            {score === total
+              ? 'Five rounds, every spelling right. New board at midnight.'
+              : 'The real one is the word you would find in a dictionary. New board at midnight.'}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={share}>
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? 'Copied' : 'Copy score'}
+            </Button>
+          </div>
+        </div>
+      ) : picks.length < total ? (
+        <div className="mt-3 rounded-tile border border-line bg-surface p-3">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">
+            Round {picks.length + 1} of {total}
+          </p>
+          <Round key={picks.length} round={board.rounds[picks.length]} onAnswer={answer} />
+        </div>
+      ) : null}
+
+      {complete ? null : <p className="mt-3 text-[12px] text-faint">Pick the one word that is really a word.</p>}
+    </main>
+  )
+}
+
+/** One round: tap a word, see what it was, move on. */
+function Round({ round, onAnswer }: { round: FakeRound; onAnswer: (choice: number) => void }) {
+  const [choice, setChoice] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (choice === null) return
+    const timer = window.setTimeout(() => onAnswer(choice), 1200)
+    return () => window.clearTimeout(timer)
+  }, [choice, onAnswer])
+
+  return (
+    <div className="mt-3 grid gap-1.5">
+      {round.options.map((option, index) => {
+        const settled = choice !== null
+        const picked = choice === index
+        const isReal = index === round.real
+        return (
+          <button
+            key={option}
+            type="button"
+            disabled={settled}
+            onClick={() => setChoice(index)}
+            className={cx(
+              'flex h-12 items-center justify-center rounded-control border text-[17px] font-semibold uppercase tracking-[0.16em] transition-colors',
+              !settled
+                ? 'border-line bg-surface text-fg hover:border-line-strong hover:bg-surface-2'
+                : isReal
+                  ? 'border-accent bg-accent-soft text-fg'
+                  : picked
+                    ? 'border-line bg-surface-2 text-faint line-through decoration-line-strong'
+                    : 'border-line bg-surface text-faint',
+            )}
+          >
+            {option}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
