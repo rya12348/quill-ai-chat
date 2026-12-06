@@ -1,8 +1,14 @@
 import answersRaw from '../data/wordle-answers.txt?raw'
 import guessesRaw from '../data/wordle-guesses.txt?raw'
-import { LADDERS, type Ladder } from '../data/ladders'
+import { LADDERS, TARGET, type Ladder } from '../data/ladders'
 
 export const WORD_LENGTH = 5
+
+/** Six rungs of ink. Spend them all and the ladder is over. */
+export const MAX_INK = 6
+
+/** The word every ladder ends at. The game's identity, not a daily surprise. */
+export { TARGET }
 
 const parse = (raw: string): string[] =>
   raw
@@ -33,13 +39,12 @@ export function dayKey(now = new Date()): string {
 }
 
 /**
- * Today's start and target, both shown on the board. The pair was computed with
- * a breadth-first search over the dictionary, so `par` is the real shortest
- * ladder and every day is solvable.
+ * Today's start word. The target never changes, and `par` is the real shortest
+ * ladder from the start, measured by the script that built the day.
  */
 export function ladderFor(index = dayIndex()): Ladder {
   const safe = Math.max(0, index)
-  return LADDERS[safe % LADDERS.length] ?? { start: 'abate', target: 'aback', par: 3 }
+  return LADDERS[safe % LADDERS.length] ?? { start: 'abode', target: TARGET, par: 4 }
 }
 
 export function isWord(word: string): boolean {
@@ -67,9 +72,10 @@ export function starsFor(rungs: number, par: number): number {
   return 0
 }
 
-/** Steps, not words: posting a score cannot hand anyone today's route. */
-export function shareText(day: number, rungs: string[], par: number): string {
-  const stars = starsFor(rungs.length, par)
+/** Rungs used, not the route: posting a score cannot hand anyone today's path. */
+export function shareText(day: number, rungs: string[], par: number, reached: boolean): string {
+  const stars = reached ? starsFor(rungs.length, par) : 0
   const line = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`
-  return [`Ink ladder #${day}`, `${rungs.length} rungs · par ${par}`, line].join('\n')
+  const result = reached ? `${rungs.length}/${MAX_INK} rungs · par ${par}` : `out of ink · par ${par}`
+  return [`Ink ladder #${day} to ${TARGET.toUpperCase()}`, result, line].join('\n')
 }

@@ -1,5 +1,5 @@
-import { Check, Copy, Flag } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Check, Copy, Droplet } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   changedPositions,
@@ -8,22 +8,26 @@ import {
   isRung,
   isWord,
   ladderFor,
+  MAX_INK,
   shareText,
   starsFor,
+  TARGET,
   WORD_LENGTH,
 } from '../../shared/ladder'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
 
 const KEYS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
+const GOAL = TARGET.toUpperCase()
 
 /**
- * Word ladder with the goal in plain sight.
+ * One destination, six rungs of ink.
  *
- * Both ends are on the board — the start you were handed and the target you have
- * to reach — and each rung changes exactly one letter of the rung above it. Par
- * is the honest shortest route, measured by the script that built the day, so
- * the score is "how tight was your path", not "did you guess a hidden word".
+ * The word at the end is always the same — SCORE — so the puzzle is not "find
+ * today's mystery word" and not a stroll to whatever the calendar picked: it is
+ * a budget. Each rung changes exactly one letter of the rung above it, every
+ * rung costs ink, and the ladder ends when you either stand on the goal or run
+ * dry. Par is the measured shortest route from today's start.
  */
 export function Daily() {
   const day = useMemo(() => dayNumber(), [])
@@ -34,14 +38,21 @@ export function Daily() {
     try {
       const raw = localStorage.getItem(storageKey)
       const parsed: unknown = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed)
+      const kept = Array.isArray(parsed)
         ? parsed.filter((entry): entry is string => typeof entry === 'string' && /^[a-z]{5}$/.test(entry))
         : []
+      return kept.slice(0, MAX_INK)
     } catch {
       return []
     }
   })
   const [current, setCurrent] = useState('')
+
+  // The keydown listener fires between renders, so the rules are checked against
+  // the refs rather than the closures: a guess entered faster than React paints
+  // must still be judged against the row it was typed over.
+  const rungsRef = useRef(rungs)
+  const currentRef = useRef('')
   const [toast, setToast] = useState('')
   const [shake, setShake] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -54,7 +65,10 @@ export function Daily() {
     }
   }, [rungs, storageKey])
 
-  const solved = rungs.length > 0 && rungs[rungs.length - 1] === ladder.target
+  const solved = rungs.length > 0 && rungs[rungs.length - 1] === TARGET
+  const outOfInk = !solved && rungs.length >= MAX_INK
+  const finished = solved || outOfInk
+  const inkLeft = Math.max(MAX_INK - rungs.length, 0)
   const previous = rungs[rungs.length - 1] ?? ladder.start
 
   const flash = useCallback((message: string) => {
@@ -64,24 +78,35 @@ export function Daily() {
     window.setTimeout(() => setToast((shown) => (shown === message ? '' : shown)), 1800)
   }, [])
 
+  const setWord = useCallback((next: string) => {
+    currentRef.current = next
+    setCurrent(next)
+  }, [])
+
   const press = useCallback(
     (key: string) => {
-      if (solved) return
+      const rows = rungsRef.current
+      const word = currentRef.current
+      const above = rows[rows.length - 1] ?? ladder.start
+      if (rows[rows.length - 1] === TARGET || rows.length >= MAX_INK) return
+
       if (key === 'enter') {
-        if (current.length < WORD_LENGTH) return flash('Five letters')
-        if (!isWord(current)) return flash(`${current.toUpperCase()} is not a word`)
-        if (!isRung(previous, current)) return flash(`Change one letter of ${previous.toUpperCase()}`)
-        setRungs((rows) => [...rows, current])
-        setCurrent('')
+        if (word.length < WORD_LENGTH) return flash('Five letters')
+        if (!isWord(word)) return flash(`${word.toUpperCase()} is not a word`)
+        if (!isRung(above, word)) return flash(`Change one letter of ${above.toUpperCase()}`)
+        const nextRows = [...rows, word]
+        rungsRef.current = nextRows
+        setRungs(nextRows)
+        setWord('')
         return
       }
       if (key === 'backspace') {
-        setCurrent((word) => word.slice(0, -1))
+        setWord(word.slice(0, -1))
         return
       }
-      if (/^[a-z]$/.test(key)) setCurrent((word) => (word.length < WORD_LENGTH ? word + key : word))
+      if (/^[a-z]$/.test(key) && word.length < WORD_LENGTH) setWord(word + key)
     },
-    [current, flash, previous, solved],
+    [flash, ladder.start, setWord],
   )
 
   useEffect(() => {
@@ -102,7 +127,7 @@ export function Daily() {
   }, [press])
 
   function share() {
-    void navigator.clipboard?.writeText(shareText(day, rungs, ladder.par)).then(
+    void navigator.clipboard?.writeText(shareText(day, rungs, ladder.par, solved)).then(
       () => {
         setCopied(true)
         window.setTimeout(() => setCopied(false), 1800)
@@ -121,15 +146,29 @@ export function Daily() {
       </div>
 
       <div className="mt-3 rounded-tile border border-line bg-surface px-3 py-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">The goal</p>
-        <p className="mt-1 flex items-center gap-2 text-[15px] font-semibold uppercase tracking-[0.02em] text-fg">
-          {ladder.start}
-          <span className="text-faint">→</span>
-          <span className="text-accent">{ladder.target}</span>
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">Every ladder ends at</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">Par {ladder.par}</p>
+        </div>
+        <p className="mt-1 flex items-center gap-2 text-[17px] font-semibold uppercase tracking-[0.02em] text-accent">
+          {GOAL}
         </p>
-        <p className="mt-1 text-[12px] text-muted">
-          Change one letter per rung. Par {ladder.par} — beat it for three stars.
+        <p className="mt-1 text-[12px] leading-relaxed text-muted">
+          Start at <span className="font-semibold uppercase text-fg">{ladder.start}</span>, change one letter per rung,
+          and land on {GOAL} before the ink runs out.
         </p>
+        <div className="mt-2 flex items-center gap-1.5">
+          {Array.from({ length: MAX_INK }).map((_, index) => (
+            <Droplet
+              key={index}
+              aria-hidden
+              className={cx('size-3.5', index < inkLeft ? 'text-accent' : 'text-line-strong/50')}
+            />
+          ))}
+          <span className="ml-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-faint">
+            {inkLeft} ink left
+          </span>
+        </div>
       </div>
 
       <div className="relative mt-4">
@@ -147,11 +186,11 @@ export function Daily() {
               key={`${word}-${index}`}
               word={word}
               changed={changedPositions(index === 0 ? ladder.start : (rungs[index - 1] ?? ladder.start), word)}
-              tone={word === ladder.target ? 'target' : 'rung'}
+              tone={word === TARGET ? 'target' : 'rung'}
             />
           ))}
 
-          {solved ? null : (
+          {finished ? null : (
             <Row
               word={current.padEnd(WORD_LENGTH, ' ')}
               tone="active"
@@ -159,35 +198,36 @@ export function Daily() {
             />
           )}
 
-          {/* Once you are standing on the target, that row is already the last rung. */}
-          {solved ? null : <Row word={ladder.target} label="target" tone="target" />}
+          {solved ? null : <Row word={GOAL.toLowerCase()} label="goal" tone="target" />}
         </div>
       </div>
 
-      {solved ? (
+      {finished ? (
         <div className="mt-4 rounded-tile border border-line bg-surface p-3">
-          <p className="text-[13px] text-muted">
-            Reached <span className="font-semibold uppercase text-fg">{ladder.target}</span> in{' '}
-            <span className="font-semibold text-fg">{rungs.length}</span> rung{rungs.length === 1 ? '' : 's'}. Par {ladder.par}.
-          </p>
+          {solved ? (
+            <p className="text-[13px] text-muted">
+              On the goal in <span className="font-semibold text-fg">{rungs.length}</span> rung
+              {rungs.length === 1 ? '' : 's'}, {inkLeft} ink to spare. Par {ladder.par}.
+            </p>
+          ) : (
+            <p className="text-[13px] text-muted">
+              Out of ink. You stopped at <span className="font-semibold uppercase text-fg">{previous}</span> — the goal
+              was <span className="font-semibold uppercase text-fg">{GOAL}</span>.
+            </p>
+          )}
           <p className="mt-1 text-[15px] tracking-[0.1em] text-accent">
-            {'★'.repeat(stars)}
-            <span className="text-faint">{'☆'.repeat(3 - stars)}</span>
+            {solved ? '★'.repeat(stars) : ''}
+            <span className="text-faint">{'☆'.repeat(solved ? 3 - stars : 3)}</span>
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={share}>
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? 'Copied' : 'Copy score'}
             </Button>
-            <span className="text-[12px] text-faint">New ladder at midnight.</span>
+            <span className="text-[12px] text-faint">New start word at midnight.</span>
           </div>
         </div>
-      ) : (
-        <p className="mt-3 flex items-center gap-1.5 text-[12px] text-faint">
-          <Flag className="size-3.5" />
-          {rungs.length} rung{rungs.length === 1 ? '' : 's'} so far · save {Math.max(ladder.par - rungs.length, 0)} to hit par
-        </p>
-      )}
+      ) : null}
 
       <div className="mt-4 grid gap-1.5">
         {KEYS.map((row, rowIndex) => (

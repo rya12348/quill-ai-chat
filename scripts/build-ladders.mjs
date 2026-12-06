@@ -1,11 +1,11 @@
 /**
- * Builds `src/data/ladders.json`: one start word, target word and par per day.
+ * Builds `src/data/ladders.ts`: one start word per day, all aimed at the same
+ * target, with the true shortest distance measured rather than guessed.
  *
- * A ladder only works if a route exists and the par is honest, so both are
- * computed here with a real breadth-first search over the dictionary rather
- * than guessed. Every day gets a target from the answer list, walked with the
- * same prime stride the word game used, then a start that is exactly `par`
- * single-letter steps away.
+ * The destination is the game's identity — every ladder on Ink ends at SCORE —
+ * so the daily variety has to come from the start word. Starts are picked 4, 5
+ * or 6 single-letter steps away: inside the six rungs of ink, and never so
+ * close that the day is free.
  *
  * Run: node scripts/build-ladders.mjs [days]
  */
@@ -13,7 +13,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 const DAYS = Number(process.argv[2] ?? 400)
 const LENGTH = 5
-const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('')
+const TARGET = 'score'
+const MAX_INK = 6
 
 const read = (path) =>
   readFileSync(path, 'utf8')
@@ -24,7 +25,6 @@ const read = (path) =>
 const answers = read('src/data/wordle-answers.txt')
 const guesses = read('src/data/wordle-guesses.txt')
 const words = [...new Set([...guesses, ...answers])]
-const known = new Set(words)
 const answerSet = new Set(answers)
 
 /** Every word with one position blanked, so neighbours are a lookup, not a scan. */
@@ -39,22 +39,18 @@ for (const word of words) {
 }
 
 function neighbours(word) {
-  const out = []
+  const out = new Set()
   for (let index = 0; index < LENGTH; index += 1) {
     const key = `${word.slice(0, index)}.${word.slice(index + 1)}`
     for (const candidate of buckets.get(key) ?? []) {
-      if (candidate !== word) out.push(candidate)
+      if (candidate !== word) out.add(candidate)
     }
   }
-  return [...new Set(out)].sort()
+  return [...out]
 }
 
-/**
- * Distance from `from` to every reachable word, walking only through `allowed`
- * when one is given. The common-words-only walk matters: a par that needs four
- * obscure dictionary words is a par nobody can match.
- */
-function distances(from, allowed) {
+/** Distance from `from` to every reachable word. */
+function distances(from) {
   const dist = new Map([[from, 0]])
   let frontier = [from]
   while (frontier.length > 0) {
@@ -62,7 +58,6 @@ function distances(from, allowed) {
     for (const word of frontier) {
       const d = dist.get(word)
       for (const neighbour of neighbours(word)) {
-        if (allowed && !allowed.has(neighbour)) continue
         if (dist.has(neighbour)) continue
         dist.set(neighbour, d + 1)
         next.push(neighbour)
@@ -73,57 +68,41 @@ function distances(from, allowed) {
   return dist
 }
 
-const STRIDE = 383
+const dist = distances(TARGET)
 const ladders = []
 
 for (let index = 0; index < DAYS; index += 1) {
-  const want = 3 + (index % 3) // par 3, 4 or 5, so days do not feel identical
-  let chosen = null
+  const want = 4 + (index % 3) // distance 4, 5 or 6, so days are not identical
+  const candidates = [...dist.entries()]
+    .filter(([word, d]) => d === want && answerSet.has(word) && word !== TARGET)
+    .map(([word]) => word)
+    .sort()
 
-  // Some dictionary words are islands: `fjord` cannot reach anything in this
-  // list. Step the target along the day list until one has a real web around
-  // it, then keep the first that has a route of a sensible length.
-  for (let offset = 0; offset < 60 && !chosen; offset += 1) {
-    const target = answers[(index * STRIDE + offset) % answers.length]
-    const common = distances(target, answerSet)
-    const dist = common.size >= 300 ? common : distances(target)
-    if (dist.size < 300) continue
-
-    for (const par of [want, want + 1, want - 1, want + 2, want - 2, 6, 2, 7]) {
-      // Starts come from the common answer list even when the par had to be
-      // measured on the wider dictionary: nobody opens a puzzle on "byded".
-      const candidates = [...dist.entries()]
-        .filter(([word, distance]) => distance === par && known.has(word) && answerSet.has(word))
-        .map(([word]) => word)
-        .sort()
-      if (candidates.length === 0) continue
-      const start = candidates[(index * 7) % candidates.length]
-      chosen = { start, target, par }
-      break
-    }
-  }
-
-  if (!chosen) {
-    console.error(`day ${index + 1}: no ladder found`)
+  if (candidates.length === 0) {
+    console.error(`day ${index + 1}: no start at distance ${want}`)
     process.exit(1)
   }
-  ladders.push(chosen)
+
+  const start = candidates[(index * 7) % candidates.length]
+  ladders.push({ start, target: TARGET, par: dist.get(start) ?? want })
 }
 
-const badPar = ladders.filter((ladder) => ladder.par < 2 || ladder.par > 6)
-if (badPar.length > 0) {
-  console.error(`bad ladders: ${badPar.length}`, badPar.slice(0, 5))
+const tooFar = ladders.filter((ladder) => ladder.par > MAX_INK || ladder.par < 3)
+if (tooFar.length > 0) {
+  console.error(`unfair ladders: ${tooFar.length}`, tooFar.slice(0, 5))
   process.exit(1)
 }
 
-// Written as TypeScript so the app needs no JSON import flag and the shape is
-  // checked at build time rather than trusted.
 writeFileSync(
   'src/data/ladders.ts',
-  `// Generated by scripts/build-ladders.mjs. Do not edit by hand.\n\nexport type Ladder = { start: string; target: string; par: number }\n\nexport const LADDERS: Ladder[] = ${JSON.stringify(ladders)}\n`,
+  `// Generated by scripts/build-ladders.mjs. Do not edit by hand.\n\nexport type Ladder = { start: string; target: string; par: number }\n\nexport const TARGET = ${JSON.stringify(TARGET)}\n\nexport const LADDERS: Ladder[] = ${JSON.stringify(ladders)}\n`,
 )
-const histogram = ladders.reduce((acc, ladder) => ({ ...acc, [ladder.par]: (acc[ladder.par] ?? 0) + 1 }), {})
-console.log(`wrote ${ladders.length} ladders`)
+
+const histogram = ladders.reduce(
+  (acc, ladder) => ({ ...acc, [ladder.par]: (acc[ladder.par] ?? 0) + 1 }),
+  {},
+)
+console.log(`wrote ${ladders.length} ladders to ${TARGET}`)
 console.log('par histogram', histogram)
 console.log('day 1', ladders[0])
 console.log('unique starts', new Set(ladders.map((ladder) => ladder.start)).size)
