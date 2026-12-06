@@ -20,6 +20,7 @@ import { cx } from '../lib/cx'
 import { untilLabel } from '../lib/format'
 import { setNotificationSetting, useNotificationSettings } from '../lib/notifications'
 import { openNewTab } from '../components/BacktickNewTab'
+import { panicToClassroom } from '../components/PanicKey'
 
 export function Settings() {
   const { data: me } = useMe()
@@ -302,6 +303,19 @@ export function Settings() {
             </div>
             <Button onClick={openNewTab}>
               Open
+              <ArrowUpRight />
+            </Button>
+          </div>
+          <div className="mt-3 flex items-start justify-between gap-4 rounded-card bg-surface p-4 shadow-card">
+            <div className="min-w-0">
+              <p className="text-[14.5px] font-medium">Panic key</p>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-faint">
+                Press <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]">Esc</kbd>{' '}
+                twice quickly to turn this tab into Google Classroom. The browser's Back button returns to Ink.
+              </p>
+            </div>
+            <Button onClick={panicToClassroom}>
+              Hide
               <ArrowUpRight />
             </Button>
           </div>

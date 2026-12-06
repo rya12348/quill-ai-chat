@@ -11,6 +11,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 
 import { BacktickNewTab } from './components/BacktickNewTab'
 import { ConnectionRecovery } from './components/ConnectionRecovery'
+import { PanicKey } from './components/PanicKey'
 import { RoomNotifications } from './components/RoomNotifications'
 import { OfflineBanner } from './components/OfflineBanner'
 import { Shell } from './components/Shell'
@@ -299,6 +300,7 @@ export function App() {
             <ConnectionRecovery />
             <OfflineBanner />
             <BacktickNewTab />
+            <PanicKey />
             <Routes>
               <Route path="/s/:token" element={<SharedChat />} />
               <Route path="/privacy" element={<Privacy />} />
