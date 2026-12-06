@@ -102,6 +102,22 @@ export function blockedAdTags(): string[] {
   }
 }
 
+/**
+ * A new document has seen nothing yet.
+ *
+ * The refusal list is what lets the page say "your blocker refused this"; it was
+ * written for the tab and never cleared, so a reload after someone switched the
+ * blocker off was still being told it was blocked — by a record of the document
+ * before it. Every load starts empty, and only this load's failures can fill it.
+ */
+function clearBlocked(): void {
+  try {
+    sessionStorage.removeItem(BLOCKED_KEY)
+  } catch {
+    /* storage refused: nothing was stored to clear */
+  }
+}
+
 function appendTag(tag: AdNetworkTag): void {
   const script = document.createElement('script')
   script.async = true
@@ -119,9 +135,14 @@ export function installAdTags(): void {
   // not carry the network into somebody else's document.
   if (window.top !== window.self) return
   if (AD_NETWORK_TAGS.length === 0) return
-  if (installed || alreadyLoaded()) return
+  if (installed) return
 
   installed = true
+  // A page load is a page view: the tags are asked for again, and whatever the
+  // last document recorded is dropped before this one can be judged by it. A
+  // blocker switched off between loads therefore takes effect on the reload the
+  // wall's own button performs.
+  clearBlocked()
   markLoaded()
   markLoadedAt()
   for (const tag of AD_NETWORK_TAGS) appendTag(tag)
