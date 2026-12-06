@@ -11,7 +11,7 @@ import { cx } from '../lib/cx'
  * Wheel: seven letters, one of them the hub. Every word you make has to use the
  * hub, and the day is done when you find the word that uses all seven.
  */
-const MIN_LENGTH = 4
+const MIN_LENGTH = 3
 const RADIUS = 78
 
 export function Wheel() {
@@ -97,14 +97,14 @@ export function Wheel() {
     return () => window.removeEventListener('keydown', onKey)
   }, [remove, submit, type])
 
-  const rank = rankFor(found.length, board.answers.length)
+  const rank = rankFor(found.length, board.par)
   const sorted = useMemo(
     () => [...found].sort((a, b) => a.length - b.length || a.localeCompare(b)),
     [found],
   )
 
   function share() {
-    void navigator.clipboard?.writeText(shareText(day, found.length, board.answers.length)).then(
+    void navigator.clipboard?.writeText(shareText(day, found.length, board.par)).then(
       () => {
         setCopied(true)
         window.setTimeout(() => setCopied(false), 1800)
