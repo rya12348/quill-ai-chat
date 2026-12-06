@@ -19,7 +19,7 @@ import { INK_SITES, isStaticAppPath, siteIconFallback, siteIconPath, sitePath, t
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
-import { DisplayAdSlot, NativeAdCard, PlayAdStrip } from '../components/AdUnit'
+import { NativeAdCard, PlayAdStrip } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 import { AppGate } from '../components/AppGate'
 
@@ -534,7 +534,9 @@ export function Arcade() {
               </span>
             </div>
           )}
-          <DisplayAdSlot />
+          {/* The 300×250 that used to sit here earned $0.00 on 381 impressions
+              while the native card above the fold paid $18.58 CPM on 24. It is
+              the one unit that can go without costing anything. */}
           <AdSlot placement="shelfTop" />
           <AdSlot placement="shelfBottom" />
         </section>
