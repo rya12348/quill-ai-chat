@@ -226,8 +226,13 @@ async function isInkPage(response) {
 
 async function blockedResponse() {
   // Nothing is drawn in place of a blocked address: no card, no explanation, no
-  // Ink branding. The filter's answer or an empty document is the whole reply.
-  return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } })
+  // Ink branding. A bare error is not an answer either — Chrome paints its own
+  // "access denied" page over an empty 403 — so the last resort is a silent
+  // empty document.
+  return new Response('<!doctype html><meta name="color-scheme" content="light dark">', {
+    status: 200,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+  })
 }
 
 async function cachedShell(request) {
@@ -239,15 +244,12 @@ async function cachedShell(request) {
 }
 
 async function networkFirstNavigation(request) {
-  // The stand-in page's "open the saved copy" link asks for the app even though
-  // the network still refuses the address.
-  const wantCached = new URL(request.url).searchParams.has('offline')
   try {
     const response = await fetchWithRetry(request)
     // A filter's warning is a successful-looking HTML response that is not Ink.
     // Showing it is the thing being avoided, and caching it would make it the
-    // shell for good, so it is answered with Ink's page and never stored.
-    if (isHtml(response) && !(await isInkPage(response))) return blockedResponse()
+    // shell for good, so the saved app answers instead and nothing is stored.
+    if (isHtml(response) && !(await isInkPage(response))) return cachedShell(request)
     if (response.ok) {
       const cache = await caches.open(SHELL)
       await cache.put(request, response.clone()).catch(() => {})
@@ -255,8 +257,9 @@ async function networkFirstNavigation(request) {
     return response
   } catch {
     // No answer at all: the address is blocked at DNS or offline. A device that
-    // has loaded Ink before still has the app, so "open the saved copy" works.
-    return wantCached ? cachedShell(request) : blockedResponse()
+    // has loaded Ink before still has the app, and opening it from that saved
+    // copy is what a blocked network gets — never a page about being blocked.
+    return cachedShell(request)
   }
 }
 
