@@ -32,11 +32,8 @@ const SHELL_URLS = __STET_PRECACHE__
 // A classroom filter does not fail the request: it answers with its own warning
 // page, a 403 or a 200 that is not Ink. That page is what a student actually
 // sees when an address gets blocked, and it names the category rather than the
-// site. Ink's own page stands in for it instead. Every page Ink serves carries
-// this marker, so a response without it came from something in the middle.
-// Pages serves this file at `/blocked` (it redirects the `.html` form), so the
-// key and the navigation check use the address that answers 200 directly.
-const BLOCKED_URL = '/blocked'
+// site. Nothing is drawn in its place. Every page Ink serves carries this
+// marker, so a response without it came from something in the middle.
 const INK_MARKER = /name="ink-app"/i
 
 self.addEventListener('install', (event) => {
@@ -53,15 +50,6 @@ self.addEventListener('install', (event) => {
           }
         }),
       )
-      // Kept in the versioned shell cache so a new build replaces the page and
-      // an old one is removed with the rest on activate. It has no assets of
-      // its own: a blocked network would fail to fetch them anyway.
-      try {
-        const blocked = await fetch(BLOCKED_URL, { cache: 'reload' })
-        if (blocked.ok) await cache.put(BLOCKED_URL, blocked)
-      } catch {
-        /* the copy already in this cache is still usable */
-      }
       await self.skipWaiting()
     })(),
   )
@@ -237,12 +225,9 @@ async function isInkPage(response) {
 }
 
 async function blockedResponse() {
-  const held = await caches.match(BLOCKED_URL)
-  if (held) return held
-  return new Response('This Ink address is blocked on this network. Try www.inkbrowser.dpdns.org or ink.is-cool.dev.', {
-    status: 403,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-  })
+  // Nothing is drawn in place of a blocked address: no card, no explanation, no
+  // Ink branding. The filter's answer or an empty document is the whole reply.
+  return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } })
 }
 
 async function cachedShell(request) {
@@ -291,9 +276,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (url.pathname === '/sw.js') return
-  // The stand-in page itself carries no marker, so it must not be run through
-  // the check above that decides whether a response is Ink.
-  if (url.pathname === BLOCKED_URL) return
   // The proxied site space belongs to the /service/ worker. A frame inside a
   // proxied page can end up seen by this worker instead, and answering a site's
   // own request with the app's 404 for /service/ paths leaves the frame empty.
