@@ -12,7 +12,6 @@ import { ProjectNav } from './ProjectNav'
 import { cx } from '../lib/cx'
 import { DAY_GROUPS, dayGroup } from '../lib/format'
 import { useTurn } from '../lib/turn'
-import { AllowAdsGate } from './AllowAdsGate'
 import { InkThinking } from './InkThinking'
 import { Avatar, Button, ConfirmDialog, Dialog, Input, Menu, useToast } from './ui'
 
@@ -135,9 +134,6 @@ export function Shell() {
               </div>
             </header>
           )}
-          {/* The one earning path a blocker leaves open is a person saying yes.
-              It covers a game too: ten blocked minutes is the end of the session. */}
-          <AllowAdsGate />
           <Outlet />
         </div>
       </MobileNavContext.Provider>
