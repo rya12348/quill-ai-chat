@@ -497,6 +497,13 @@ function failureTag(target: string, failure: SiteError): string {
   return `${failure.status} ${host}`.replace(/[^\x20-\x7e]/g, '')
 }
 
+/**
+ * What a preview shows when its site cannot be loaded: nothing. No card, no
+ * explanation, no Ink branding, and no error status for the browser to paint
+ * over.
+ */
+const BLANK_DOCUMENT = '<!doctype html><meta name="color-scheme" content="light dark">'
+
 const PROXY_HEADERS = {
   'content-type': 'text/html; charset=utf-8',
   'cache-control': 'private, no-store',
@@ -1012,29 +1019,14 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
     return c.body(renderProxyPage(html, page.finalUrl, proxyUrl, parentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)), 200, proxyPageHeaders(c.req.raw))
   } catch (error) {
     if (!(error instanceof SiteError)) console.error(error)
-    const failure = error instanceof SiteError ? error : new SiteError(502, 'The site could not be loaded.')
-    const status =
-      failure.status === 400
-        ? 400
-        : failure.status === 403
-          ? 403
-          : failure.status === 407
-            ? 407
-            : failure.status === 413
-              ? 413
-              : failure.status === 415
-                ? 415
-                : failure.status === 429
-                  ? 429
-                  : failure.status === 451
-                    ? 451
-                    : failure.status === 504
-                      ? 504
-                      : 502
-    // The failure is passed through as a bare status: Ink draws nothing over the
-    // site's frame, so a blocked page leaves the filter's own answer or an empty
-    // document instead of a note from Ink.
-    return c.body(null, status, PROXY_HEADERS)
+    // A page is never answered with an error status. A bare one is not blank:
+    // Chrome replaces it with its own page — "Access to <host> was denied" /
+    // "You don't have authorization to view this page" / HTTP ERROR 403 — which
+    // names Ink's own address and reads as an authorisation failure. A device
+    // with the app already cached had that masked by its service worker; a
+    // first visit on a new device did not. The frame is left blank instead,
+    // which is what a blocked site gets anyway: nothing is drawn in its place.
+    return c.body(BLANK_DOCUMENT, 200, proxyPageHeaders(c.req.raw))
   }
 })
 
