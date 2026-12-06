@@ -34,6 +34,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, SPONSORED_OFFER_PATH } from '../src/shared/ads'
+import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
 
 /**
  * The one network tag that earns on a page view rather than a click.
@@ -154,7 +155,14 @@ function page(game: CatalogGame): string {
   // article from the genre's first letter instead of hard-coding "A".
   const genre = game.category.toLowerCase()
   const article = /^[aeiou]/.test(genre) ? 'An' : 'A'
-  const description = `Play ${name} free in your browser tab — no download, no account. ${article} ${genre} game on Ink, where ${CATALOG.length} games run in one tab.`
+  // The publisher's own description when there is one: 465 pages sharing one
+  // template sentence are thin duplicates, and a search engine answers those by
+  // indexing none of them. `scripts/build-game-descriptions.ts` keeps the real
+  // text; a game it could not read keeps the sentence below.
+  const own = GAME_DESCRIPTIONS[game.slug]
+  const description =
+    own ??
+    `Play ${name} free in your browser tab — no download, no account. ${article} ${genre} game on Ink, where ${CATALOG.length} games run in one tab.`
   const frame = classic ? '' : gameFrameUrl(game)
   const links = neighbours(game)
     .map((other) => `<li><a href="/play/${other.slug}/">${escapeHtml(displayTitle(other.title))}</a></li>`)
@@ -217,7 +225,7 @@ function page(game: CatalogGame): string {
     ${PAGE_VIEW_TAG_SCRIPT}
 
       <h2>About ${escapeHtml(name)}</h2>
-      <p>${escapeHtml(about(game, name))}</p>
+      <p>${escapeHtml(own ?? about(game, name))}</p>
 
       <h2>How to play</h2>
       <ol>
