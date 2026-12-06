@@ -987,7 +987,14 @@ function rootRelative(markup: string, origin: string): string {
     /(\b(?:src|href|poster|action|data-src)\s*=\s*)\/(?!\/)/gi,
     (_match, attribute: string) => `${attribute}${origin}/`,
   )
-  out = out.replace(/url\(\s*(["']?)\/(?!\/)/gi, (_match, quote: string) => `url(${quote}${origin}/`)
+  // A stylesheet's `url(/x)`, not JavaScript's `new URL('/x')`. With the
+  // case-insensitive flag this matched the constructor as well and rewrote it
+  // to `new url('https://host/x')`, lowercased: the page's own inline script
+  // then read a `const url` declared on that very line and threw `Cannot
+  // access 'url' before initialization`, so the game never started. Case
+  // sensitive, and only where a word does not precede it (`image-url(` is
+  // not this function's business either).
+  out = out.replace(/(?<![\w$.-])url\(\s*(["']?)\/(?!\/)/g, (_match, quote: string) => `url(${quote}${origin}/`)
   // Leave srcset alone. CDN image URLs can contain commas (Poki's resize
   // path does), and splitting on every comma corrupts them into 404s. The
   // injected <base> already resolves any root-relative candidates.
@@ -1289,6 +1296,7 @@ return req
 return{open:open,deleteDatabase:function(){return request(undefined)}}
 }
 try{Object.defineProperty(window,'indexedDB',{configurable:true,value:memoryIndexedDB()})}catch(error){}
+try{(function(){var registration={scope:'/',active:null,installing:null,waiting:null,update:function(){return Promise.resolve(registration)},unregister:function(){return Promise.resolve(false)},addEventListener:function(){},removeEventListener:function(){}};var container={controller:null,ready:Promise.resolve(registration),register:function(){return Promise.resolve(registration)},getRegistration:function(){return Promise.resolve(undefined)},getRegistrations:function(){return Promise.resolve([])},addEventListener:function(){},removeEventListener:function(){}};try{Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:container})}catch(error){try{Object.defineProperty(Object.getPrototypeOf(navigator),'serviceWorker',{configurable:true,get:function(){return container}})}catch(second){}}})()}catch(error){}
 try{history.replaceState(history.state,'',${JSON.stringify(historyUrl)})}catch(error){}
 })()</script>`
   if (/<head(?:\s[^>]*)?>/i.test(html)) return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${shim}`)
@@ -1924,7 +1932,10 @@ function addLoadingState(html: string): string {
  * loader while fifteen ad frames fight over the main thread. The tags are
  * dropped before the page is rewritten; the page's own scripts are untouched.
  */
-const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|google-analytics\.com|adtrafficquality\.google|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|onetrust\.com|cookielaw\.org)$/i
+const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|google-analytics\.com|adtrafficquality\.google|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms)$/i
+// Consent banners (OneTrust, CookieLaw) are not on this list on purpose: their
+// script is what draws the banner, and a page whose banner never appears can
+// leave the document behind a modal it cannot dismiss.
 
 /**
  * Whether an address is ad or analytics machinery.

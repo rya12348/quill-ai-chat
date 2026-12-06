@@ -73,8 +73,16 @@ async function main(): Promise<void> {
       batch.map(async ([code, host]) => {
         const icon = await fetchIcon(host)
         if (!icon) return
-        await writeFile(path.join(OUT_DIR, `${code}.png`), icon)
-        written += 1
+        // Two builds can share this folder (an editor and a terminal, say), and
+        // one of them emptying `dist/client` mid-run is not a reason to fail the
+        // other's build: a missing icon only costs a tile its picture.
+        try {
+          await writeFile(path.join(OUT_DIR, `${code}.png`), icon)
+          written += 1
+        } catch {
+          await mkdir(OUT_DIR, { recursive: true }).catch(() => {})
+          await writeFile(path.join(OUT_DIR, `${code}.png`), icon).catch(() => {})
+        }
       }),
     )
   }
