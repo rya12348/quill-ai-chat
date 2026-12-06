@@ -40,9 +40,37 @@ const STATE = join(ROOT, 'shorts', '.state.json')
 const FONT_DIR = 'shorts/.fonts'
 const FONT = `${FONT_DIR}/ariblk.ttf`
 const FONT_BOLD = `${FONT_DIR}/arialbd.ttf`
-// The clip shows `/l`, not the shelf: that page is plain white links, so a
-// viewer who types it gets a page a school filter has no reason to recognise.
-const SITE = 'inkbrowser.dpdns.org/l'
+/**
+ * The addresses a clip can carry, rotated one per clip.
+ *
+ * `/l` is not the shelf: that page is plain white links, so a viewer who types
+ * it lands somewhere a school filter has no reason to recognise. The other seven
+ * are the site's own spare hostnames, which exist because one domain is blocked
+ * where another answers — a district that filters `www` rarely filters `arc`.
+ *
+ * Twelve clips a day therefore advertise eight addresses instead of one, so a
+ * single block takes out an eighth of the queue instead of all of it, and the
+ * clips themselves become the test of which hostname survives which school.
+ */
+const SITES: { label: string; url: string }[] = [
+  { label: 'inkbrowser.dpdns.org/l', url: 'https://www.inkbrowser.dpdns.org/l/' },
+  { label: 'play.inkbrowser.dpdns.org', url: 'https://play.inkbrowser.dpdns.org/' },
+  { label: 'games.inkbrowser.dpdns.org', url: 'https://games.inkbrowser.dpdns.org/' },
+  { label: 'arc.inkbrowser.dpdns.org', url: 'https://arc.inkbrowser.dpdns.org/' },
+  { label: 'hub.inkbrowser.dpdns.org', url: 'https://hub.inkbrowser.dpdns.org/' },
+  { label: 'go.inkbrowser.dpdns.org', url: 'https://go.inkbrowser.dpdns.org/' },
+  { label: 'open.inkbrowser.dpdns.org', url: 'https://open.inkbrowser.dpdns.org/' },
+  { label: 'app.inkbrowser.dpdns.org', url: 'https://app.inkbrowser.dpdns.org/' },
+]
+
+/**
+ * The line above the game's name.
+ *
+ * "How to play" says what the clip is. The other three are the reasons a student
+ * stops scrolling at all, and they are rotated rather than repeated: a channel
+ * posting twelve of these a day cannot show the same sentence twelve times.
+ */
+const HOOKS = ['HOW TO PLAY', 'SAVE THIS FIRST', 'NOT BLOCKED', 'WORKS AT SCHOOL']
 
 const args = process.argv.slice(2)
 const flag = (name: string, fallback: string): string => {
@@ -138,15 +166,15 @@ function pick(state: State, count: number): CatalogGame[] {
  * in the middle of the frame: centred, its own artwork ran straight through the
  * text. The bottom 240px stay empty because Shorts puts its own controls there.
  */
-function filterGraph(game: CatalogGame, name: string): string {
+function filterGraph(game: CatalogGame, name: string, site: string, hook: string): string {
   const big = wrap(name, 16).map((text) => text.toUpperCase())
   const titleY = big.length > 1 ? 232 : 268
   const textFilters = [
-    line(FONT_BOLD, 'HOW TO PLAY', 50, 'white@0.92', '150'),
+    line(FONT_BOLD, hook, 50, 'white@0.92', '150'),
     line(FONT, big[0], 96, 'white', String(titleY), ':borderw=6:bordercolor=black@0.55'),
     ...(big[1] ? [line(FONT, big[1], 96, 'white', String(titleY + 108), ':borderw=6:bordercolor=black@0.55')] : []),
     line(FONT_BOLD, 'ON A SCHOOL CHROMEBOOK', 44, '#FFD84D', String(titleY + (big.length > 1 ? 220 : 130))),
-    line(FONT_BOLD, SITE, 56, 'white', '1570', ':borderw=5:bordercolor=black@0.6'),
+    line(FONT_BOLD, site, 56, 'white', '1570', ':borderw=5:bordercolor=black@0.6'),
     line(FONT_BOLD, 'no download · nothing to install', 38, 'white@0.85', '1644'),
   ]
   return [
@@ -159,12 +187,13 @@ function filterGraph(game: CatalogGame, name: string): string {
   ].join(';')
 }
 
-async function caption(game: CatalogGame, name: string): Promise<string> {
+async function caption(game: CatalogGame, name: string, site: { label: string; url: string }): Promise<string> {
   const tags = ['#shorts', '#unblockedgames', '#chromebook', '#schoollife', '#gaming']
   return [
     `title: ${name} on a school Chromebook #shorts`,
     '',
-    `Every game as plain links: https://www.inkbrowser.dpdns.org/l/`,
+    `Every game as plain links: ${site.url}`,
+    `If ${site.label} is blocked, the other addresses on the site still work.`,
     `${name} directly: https://www.inkbrowser.dpdns.org/play/${game.slug}/`,
     '',
     `No download, no install — it plays in your browser tab.`,
@@ -185,6 +214,10 @@ async function clip(game: CatalogGame, index: number, directory: string): Promis
   const relative = gameThumbUrl(game).replace(/^\//, '')
   const cover = [join(ROOT, 'dist', 'client', relative), join(ROOT, 'public', relative)].find((path) => existsSync(path))
   if (!cover) throw new Error(`no cover for ${game.slug}: ${relative}`)
+  // One address and one hook per clip, stepped by the clip's own number so the
+  // same queue always renders the same way and a re-run never reshuffles.
+  const site = SITES[index % SITES.length]
+  const hook = HOOKS[index % HOOKS.length]
   const out = join(directory, `${String(index).padStart(2, '0')}-${game.slug}.mp4`)
   // The graph goes in as one argument: `execFile` runs no shell, so ffmpeg's
   // own escaping rules are the only ones that apply.
@@ -195,7 +228,7 @@ async function clip(game: CatalogGame, index: number, directory: string): Promis
       '-loop', '1', '-i', cover,
       '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo',
       '-t', '7',
-      '-filter_complex', filterGraph(game, name),
+      '-filter_complex', filterGraph(game, name, site.label, hook),
       '-map', '[v]', '-map', '1:a',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30',
       '-c:a', 'aac', '-b:a', '96k', '-shortest',
@@ -204,7 +237,7 @@ async function clip(game: CatalogGame, index: number, directory: string): Promis
     ],
     { maxBuffer: 1024 * 1024 * 32 },
   )
-  await writeFile(out.replace(/\.mp4$/, '.txt'), await caption(game, name))
+  await writeFile(out.replace(/\.mp4$/, '.txt'), await caption(game, name, site))
   return out
 }
 
