@@ -49,9 +49,12 @@ const CONTENT_ORIGINS: Record<string, string> = {
   // so this host keeps working when the whole dpdns.org domain is filtered. It
   // frames its games from the same isolated host as the others.
   'https://ink.is-cool.dev': FRAME_PRIMARY,
-  // The free name on a `.ci` root: same app, same D1, its own origin for the
-  // frames so proxied games keep a real origin to ask for a camera from.
+  // The free names on roots a filter has no verdict on: same app, same D1, each
+  // its own origin for the frames so proxied games keep a real origin to ask
+  // for a camera from.
   'https://inkgames.us.ci': FRAME_PRIMARY,
+  'https://inkgames.cc.cd': FRAME_PRIMARY,
+  'https://inkgames.ccwu.cc': FRAME_PRIMARY,
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])

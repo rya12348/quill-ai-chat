@@ -98,10 +98,13 @@ const PUBLIC_ORIGINS = new Set([
   // address survives a wildcard on the dpdns.org domain. Same Pages project,
   // same D1, so it signs in and accepts its own mutations like the original.
   'https://ink.is-cool.dev',
-  // A free name on a `.ci` root from a registry that has no history of proxy
-  // or unblocked-games forks, so a filter has no verdict on it. Same Pages
-  // project, same D1, so it signs in and accepts its own mutations like `www`.
+  // Free names on roots a proxy fork does not use (`.ci`, `.cd`, `.cc`), from a
+  // registry with no history in the unblocked-games world, so a filter has no
+  // verdict on them and a wildcard on a free host does not reach them. Same
+  // Pages project, same D1, so each signs in and accepts its own mutations.
   'https://inkgames.us.ci',
+  'https://inkgames.cc.cd',
+  'https://inkgames.ccwu.cc',
 ])
 
 // Hostnames are added to the free domain at the DNS level, so a host is

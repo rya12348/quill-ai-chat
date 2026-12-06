@@ -166,10 +166,12 @@ const AD_BLOCK = [
   'https://ink.runs-on.dev',
   'https://ink.runs-at.dev',
   'https://inkapp.weblet.tech',
-  // A name on a `.ci` root, not a DDNS or free-subdomain family a filter has
+  // Names on roots that are not a DDNS or free-subdomain family a filter has
   // already learned. `ink.is-cool.dev` is left out: it answers fine but the
   // school blocked it, so a clip would send people to a dead page.
   'https://inkgames.us.ci',
+  'https://inkgames.cc.cd',
+  'https://inkgames.ccwu.cc',
 ].join(' ')
 
 /** The block appended under every clip: the link, then the owner's exact list. */
