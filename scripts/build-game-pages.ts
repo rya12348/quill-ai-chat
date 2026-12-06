@@ -17,14 +17,23 @@
  *   its version hash: 1,500 pages must not land in every visitor's cache, and a
  *   regenerated page must not rotate the shell's cache name.
  *
- * A page carries no third-party script. The game itself is behind the Play
- * press, so a crawler and a bounced visit cost nothing; the ad slot is Ink's own
- * `/ad/banner` frame and the sponsor link is `/go/offer`, both on this origin.
+ * The one third-party request is the ad unit, in Adsterra's own container and
+ * with Adsterra's own tag — the same native card the shelf uses. The 300×250 it
+ * replaces earned $0.00 on 381 impressions in five days while the native card
+ * earned $18.58 CPM on 24, and a stranger who arrived by searching for a game's
+ * name is the only visitor these pages will ever have: sending them to the unit
+ * that pays nothing is throwing away the whole point of generating them. The
+ * unit sits directly under the game's stage, because below the fold it is the
+ * same $0.00 unit with extra scrolling.
+ *
+ * The game itself is still behind the Play press and the sponsor link is
+ * `/go/offer` on this origin, so a crawler and a bounced visit cost nothing.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { ADSTERRA_NATIVE_BANNER, SPONSORED_OFFER_PATH } from '../src/shared/ads'
 import { CATALOG, gameFrameUrl, gameThumbUrl, gameSourceUrl, type CatalogGame } from '../src/shared/games'
 
 const ORIGIN = 'https://www.inkbrowser.dpdns.org'
@@ -186,6 +195,13 @@ function page(game: CatalogGame): string {
         <button id="play" type="button">Play ${escapeHtml(name)}</button>
       </div>
 
+      <div class="ad">
+        <span>Sponsored</span>
+        <div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>
+        <a class="offer" href="${SPONSORED_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
+      </div>
+      <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>
+
       <h2>About ${escapeHtml(name)}</h2>
       <p>${escapeHtml(about(game, name))}</p>
 
@@ -199,11 +215,6 @@ function page(game: CatalogGame): string {
       <h2>More ${escapeHtml(game.category.toLowerCase())} games</h2>
       <ul class="grid">${links}</ul>
 
-      <div class="ad">
-        <span>Sponsored</span>
-        <iframe src="/ad/banner?bg=%23f4efe4" title="Sponsored" width="300" height="250" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
-        <a class="offer" href="/go/offer" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
-      </div>
     </main>
     <footer>Ink · <a href="/">every app and game</a> · ${CATALOG.length.toLocaleString()} games in one tab</footer>
     <script>
