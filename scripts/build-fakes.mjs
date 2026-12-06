@@ -1,23 +1,25 @@
 /**
  * Builds `src/data/fakes.ts`: five rounds a day, each four invented-looking
- * words with exactly one real one.
+ * words with exactly one real one, plus the real word's meaning.
  *
- * Nothing here is a misspelling of anything. The real word is an obscure word
- * out of a 370,000-word dictionary — the kind that looks made up but is not —
- * and the three fakes are built out of English syllables so they read just as
- * plausibly. The player is choosing between four things that all look wrong.
+ * The real word is an entry in Webster's 1913 dictionary that nobody uses any
+ * more — GAMBOGE, SUSURRUS, VELLEITY — and the three fakes are two real entries
+ * spliced together, checked absent from both dictionaries, so they are shaped
+ * exactly like the words either side of them. Answering is a guess at whether
+ * the word exists; the meaning afterwards is the point of the round.
  *
- * Run: node scripts/build-fakes.mjs [days] [/tmp/words_alpha.txt]
+ * Run: node scripts/build-fakes.mjs [days] /tmp/webster.json /tmp/words_alpha.txt
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const DAYS = Number(process.argv[2] ?? 400)
 const ROUNDS = 5
 const OPTIONS = 4
-const COOLDOWN = 120
-const MIN_LENGTH = 5
-const MAX_LENGTH = 8
-const dictionaryPath = process.argv[3] ?? '/tmp/words_alpha.txt'
+const COOLDOWN = 150
+const MIN_LENGTH = 7
+const MAX_LENGTH = 9
+const websterPath = process.argv[3] ?? '/tmp/webster.json'
+const alphaPath = process.argv[4] ?? '/tmp/words_alpha.txt'
 
 const readWords = (path) =>
   readFileSync(path, 'utf8')
@@ -27,16 +29,18 @@ const readWords = (path) =>
 
 const common = new Set(readWords('src/data/common-words.txt'))
 const tangle = new Set(readWords('src/data/tangle-words.txt'))
+const alpha = new Set(readWords(alphaPath))
 
-let dictionary
+let webster
 try {
-  dictionary = new Set(readWords(dictionaryPath))
+  webster = JSON.parse(readFileSync(websterPath, 'utf8'))
 } catch {
-  console.error(`cannot read a dictionary at ${dictionaryPath}`)
+  console.error(`cannot read a dictionary at ${websterPath}`)
   process.exit(1)
 }
-if (dictionary.size < 100_000) {
-  console.error(`dictionary too small: ${dictionary.size} words`)
+const entries = Object.entries(webster)
+if (entries.length < 50_000) {
+  console.error(`dictionary too small: ${entries.length} entries`)
   process.exit(1)
 }
 
@@ -45,28 +49,27 @@ const BAD = [
   'anal', 'anus', 'bastard', 'bitch', 'bollock', 'boob', 'breast', 'bukkake', 'clit',
   'cock', 'cum', 'cunt', 'dick', 'dildo', 'erotic', 'fag', 'fecal', 'fetish', 'fuck',
   'gyp', 'hentai', 'homo', 'horny', 'incest', 'jizz', 'kike', 'masturb', 'nigg', 'nude',
-  'naked', 'orgasm', 'paedo', 'paedo', 'pedo', 'penis', 'piss', 'porn', 'prick', 'pubic',
-  'pus', 'pussy', 'randy', 'rape', 'scrotum', 'semen', 'sex', 'shit', 'slut', 'sperm',
-  'spic', 'suck', 'tits', 'tranny', 'urine', 'vagina', 'vomit', 'wank', 'whore',
-  'nazi', 'hitler', 'aryan', 'kkk', 'taliban', 'quran', 'allah',
+  'naked', 'orgasm', 'paedo', 'pedo', 'penis', 'piss', 'porn', 'prick', 'pubic', 'pus',
+  'pussy', 'randy', 'rape', 'scrotum', 'semen', 'sex', 'shit', 'slut', 'sperm', 'spic',
+  'suck', 'tits', 'tranny', 'urine', 'vagina', 'vomit', 'wank', 'whore', 'nazi',
+  'hitler', 'aryan', 'slavery', 'slave', 'negress', 'savage',
 ]
 
-const safe = (word) => !BAD.some((fragment) => word.includes(fragment))
-const readable = (word) =>
-  /[aeiouy]/.test(word) && !/(.)\1\1/.test(word) && !/[bcdfghjklmnpqrstvwxz]{4}/.test(word)
-/** Plurals, comparatives and -ing forms read as ordinary words, not invented ones. */
+const safe = (text) => !BAD.some((fragment) => text.includes(fragment))
+const readable = (word) => /[aeiouy]/.test(word) && !/(.)\1\1/.test(word)
+
+/** Only letter patterns English actually uses: SCR, PLM and IIF give a fake away. */
+const DIGRAPHS = new Set([
+  'ai', 'au', 'ay', 'ea', 'ee', 'ei', 'eo', 'eu', 'ew', 'ey', 'ia', 'ie', 'io', 'oa',
+  'oe', 'oi', 'oo', 'ou', 'ow', 'oy', 'ua', 'ue', 'ui', 'uo', 'uy',
+])
+const plausible = (word) =>
+  readable(word) &&
+  !/[bcdfghjklmnpqrstvwxz]{3}/.test(word) &&
+  !/(qh|q[^u]|jx|vx|qx|zq|pk|tk|dp|sq(?!u))/ .test(word) &&
+  (word.match(/[aeiouy]{2,}/g) ?? []).every((run) => DIGRAPHS.has(run))
+/** Plurals, comparatives and -ing forms read as ordinary words, not odd ones. */
 const plainEnding = /(s|ed|ing|ly|ies|er|est|ness|ment|ish|able|ible|tion|sion|ance|ence|en)$/
-
-/** Words built out of common words (SEIZES, SIEVES, DARKER) give themselves away. */
-const SUFFIXES = ['s', 'es', 'd', 'ed', 'r', 'er', 'y', 'ic', 'al', 'ish', 'ful', 'less', 'ship', 'wise', 'ward']
-const fromACommonWord = (word) =>
-  SUFFIXES.some((suffix) => {
-    if (!word.endsWith(suffix)) return false
-    const stem = word.slice(0, -suffix.length)
-    if (stem.length < 4) return false
-    return [stem, `${stem}e`, stem.replace(/i$/, 'y'), stem + stem.slice(-1)].some((base) => common.has(base))
-  })
-
 const known = (word) => common.has(word) || tangle.has(word)
 /** UP HILL and DOWN CASTLE read as ordinary words, however rare their parts. */
 const isCompound = (word) => {
@@ -75,26 +78,64 @@ const isCompound = (word) => {
   }
   return false
 }
+/** CHEERRY is CHEERY with a slip in it; that is a misspelling, not a word to learn. */
+const doubledSlip = (word) => {
+  for (let index = 0; index < word.length - 1; index += 1) {
+    if (word[index] !== word[index + 1]) continue
+    const fixed = word.slice(0, index) + word.slice(index + 1)
+    if (known(fixed) || alpha.has(fixed)) return true
+  }
+  return false
+}
 
-const realPool = [...dictionary].filter(
-  (word) =>
-    /^[a-z]+$/.test(word) &&
-    word.length >= MIN_LENGTH &&
-    word.length <= MAX_LENGTH &&
-    !common.has(word) &&
-    !tangle.has(word) &&
-    safe(word) &&
-    readable(word) &&
-    !plainEnding.test(word) &&
-    !fromACommonWord(word) &&
-    !isCompound(word),
-)
+/** "See PLUMB." and "pl. of X" teach nobody anything. */
+const crossReference = /^(see |same as|a variant|an old|a form of|the same as|alt\.|of |corrupt|obs\.|obsolete|imp\.|p\. p\.|p\. pr\.|pl\.|plural)/i
 
-if (realPool.length < 5000) {
-  console.error(`not enough obscure words: ${realPool.length}`)
+function tidyDefinition(raw) {
+  let text = raw.replace(/\s+/g, ' ').trim()
+  text = text.replace(/^\d+\.\s*/, '')
+  text = text.split(/\s\d\.\s/)[0]
+  text = text.replace(/,\s*--\s*/g, ', ').replace(/\s--\s/g, '; ')
+  for (let index = 0; index < 2; index += 1) text = text.replace(/\s+(?:[A-Z][a-z]{2,}|[A-Z]{2})\.\s*$/, '')
+  text = text.replace(/\s+/g, ' ').trim()
+  if (text.length > 150) {
+    const cut = text.slice(0, 150)
+    text = `${cut.slice(0, cut.lastIndexOf(' '))}…`
+  }
+  return text
+}
+
+const pool = entries
+  .map(([word, definition]) => ({ word, meaning: tidyDefinition(String(definition)) }))
+  .filter(({ word, meaning }) => {
+    if (!/^[a-z]+$/.test(word)) return false
+    if (word.length < MIN_LENGTH || word.length > MAX_LENGTH) return false
+    if (known(word) || isCompound(word) || doubledSlip(word)) return false
+    if (!plausible(word) || plainEnding.test(word)) return false
+    if (!safe(word) || !safe(meaning)) return false
+    if (meaning.length < 25 || meaning.length > 160) return false
+    if (!/[.!]"?$/.test(meaning)) return false
+    if (crossReference.test(meaning)) return false
+    for (const fragment of [' variant ', 'obsolete', 'plural of', 'corrupt.']) {
+      if (meaning.toLowerCase().includes(fragment)) return false
+    }
+    return true
+  })
+
+if (pool.length < 5000) {
+  console.error(`not enough dictionary words: ${pool.length}`)
   process.exit(1)
 }
-console.log(`${realPool.length} obscure real words, ${dictionary.size} dictionary entries`)
+
+const poolWords = pool.map((entry) => entry.word)
+const realSet = new Set(poolWords)
+const byLength = new Map()
+for (const word of poolWords) {
+  const list = byLength.get(word.length)
+  if (list) list.push(word)
+  else byLength.set(word.length, [word])
+}
+console.log(`${pool.length} real words with meanings, ${alpha.size} spellings checked`)
 
 function mulberry32(seed) {
   let a = seed >>> 0
@@ -116,81 +157,70 @@ function shuffle(list, random) {
   return out
 }
 
-const alphabet = 'abcdefghijklmnopqrstuvwxyz'
+const taken = (word) => webster[word] !== undefined || alpha.has(word) || realSet.has(word)
 
-const vowel = new Set(['a', 'e', 'i', 'o', 'u', 'y'])
-
-/**
- * Neighbours of the real word: one letter changed for another of its own kind,
- * so a vowel becomes a vowel and a consonant a consonant. They read exactly
- * like the word they came from instead of like a scramble of it, and the
- * dictionary has none of them.
- */
-function neighbours(word, random) {
-  const candidates = []
-
-  for (const index of shuffle([...word].map((_, position) => position), random)) {
-    const sameKind = [...alphabet].filter(
-      (letter) => letter !== word[index] && vowel.has(letter) === vowel.has(word[index]),
-    )
-    for (const letter of shuffle(sameKind, random)) {
-      candidates.push(word.slice(0, index) + letter + word.slice(index + 1))
-    }
+/** Two real headwords spliced at a seam, shaped like the word beside it. */
+function invent(length, random) {
+  const worth = poolWords.filter((word) => word.length >= 4 && Math.abs(word.length - length) <= 4)
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const first = worth[Math.floor(random() * worth.length)]
+    const second = worth[Math.floor(random() * worth.length)]
+    if (!first || !second) continue
+    const cut = 2 + Math.floor(random() * (length - 4))
+    const tail = length - cut
+    if (first.length <= cut || second.length <= tail) continue
+    const fake = first.slice(0, cut) + second.slice(second.length - tail)
+    if (fake.length !== length) continue
+    if (taken(fake)) continue
+    if (!plausible(fake) || plainEnding.test(fake) || !safe(fake)) continue
+    return fake
   }
-
-  return [...new Set(candidates)].filter(
-    (candidate) =>
-      candidate !== word &&
-      !dictionary.has(candidate) &&
-      !tangle.has(candidate) &&
-      !common.has(candidate) &&
-      safe(candidate) &&
-      readable(candidate),
-  )
+  return null
 }
 
 const lastUsed = new Map()
 const days = []
 
 for (let day = 0; day < DAYS; day += 1) {
-  const random = mulberry32(day * 2654435761 + 11)
+  const random = mulberry32(day * 2654435761 + 13)
   const rounds = []
   const usedToday = new Set()
 
   for (let round = 0; round < ROUNDS; round += 1) {
-    const fresh = realPool.filter(
-      (word) => !usedToday.has(word) && day - (lastUsed.get(word) ?? -1_000) >= COOLDOWN,
+    const fresh = pool.filter(
+      ({ word }) => !usedToday.has(word) && day - (lastUsed.get(word) ?? -1_000) >= COOLDOWN,
     )
-    const candidates = fresh.length ? fresh : realPool.filter((word) => !usedToday.has(word))
+    const candidates = shuffle(fresh.length ? fresh : pool.filter(({ word }) => !usedToday.has(word)), random)
 
-    let real = null
+    let entry = null
     let fakes = null
-    for (const word of shuffle(candidates, random)) {
-      const near = neighbours(word, random)
-      if (near.length < OPTIONS - 1) continue
-
+    for (const candidate of candidates) {
       const made = []
-      for (const candidate of near) {
-        if (made.length === OPTIONS - 1) break
-        if (!made.includes(candidate)) made.push(candidate)
+      for (let attempt = 0; attempt < 60 && made.length < OPTIONS - 1; attempt += 1) {
+        const fake = invent(candidate.word.length, random)
+        if (!fake || fake === candidate.word || made.includes(fake)) continue
+        made.push(fake)
       }
       if (made.length !== OPTIONS - 1) continue
-
-      real = word
+      entry = candidate
       fakes = made
       break
     }
 
-    if (!real || !fakes) {
+    if (!entry || !fakes) {
       console.error(`day ${day + 1}: could not build round ${round + 1}`)
       process.exit(1)
     }
 
-    usedToday.add(real)
-    lastUsed.set(real, day)
+    usedToday.add(entry.word)
+    lastUsed.set(entry.word, day)
 
-    const options = shuffle([real, ...fakes], random)
-    rounds.push({ options: options.map((word) => word.toUpperCase()), real: options.indexOf(real) })
+    const options = shuffle([entry.word, ...fakes], random)
+    rounds.push({
+      options: options.map((word) => word.toUpperCase()),
+      real: options.indexOf(entry.word),
+      meaning: entry.meaning,
+    })
   }
 
   days.push({ rounds })
@@ -211,7 +241,7 @@ for (const [index, entry] of days.entries()) {
       console.error(`${label}: mixed lengths in ${round.options.join(' ')}`)
       process.exit(1)
     }
-    const reals = round.options.filter((word) => dictionary.has(word.toLowerCase()))
+    const reals = round.options.filter((word) => webster[word.toLowerCase()] !== undefined)
     if (reals.length !== 1) {
       console.error(`${label}: ${round.options.join(' ')} has ${reals.length} real words`)
       process.exit(1)
@@ -220,8 +250,14 @@ for (const [index, entry] of days.entries()) {
       console.error(`${label}: ${round.real} is not the real word of ${round.options.join(' ')}`)
       process.exit(1)
     }
-    if (common.has(reals[0].toLowerCase()) || tangle.has(reals[0].toLowerCase())) {
-      console.error(`${label}: ${reals[0]} is too well known`)
+    for (const option of round.options) {
+      if (option !== reals[0] && alpha.has(option.toLowerCase())) {
+        console.error(`${label}: fake ${option} is a real spelling`)
+        process.exit(1)
+      }
+    }
+    if (!round.meaning || round.meaning.length < 20) {
+      console.error(`${label}: missing meaning for ${reals[0]}`)
       process.exit(1)
     }
   }
@@ -233,13 +269,17 @@ for (const [index, entry] of days.entries()) {
 
 writeFileSync(
   'src/data/fakes.ts',
-  `// Generated by scripts/build-fakes.mjs. Do not edit by hand.\n\nexport type FakeRound = {\n  /** Four words that all look invented, uppercase. */\n  options: string[]\n  /** The index of the only one that is really a word. */\n  real: number\n}\n\nexport type FakeDay = {\n  rounds: FakeRound[]\n}\n\nexport const FAKES: FakeDay[] = ${JSON.stringify(days)}\n`,
+  `// Generated by scripts/build-fakes.mjs. Do not edit by hand.\n\nexport type FakeRound = {\n  /** Four words that all look invented, uppercase. */\n  options: string[]\n  /** The index of the only one that is really a word. */\n  real: number\n  /** What that word means, shown once the round is answered. */\n  meaning: string\n}\n\nexport type FakeDay = {\n  rounds: FakeRound[]\n}\n\nexport const FAKES: FakeDay[] = ${JSON.stringify(days)}\n`,
 )
 
 console.log(`wrote ${days.length} days of ${ROUNDS} rounds`)
-for (const day of [0, 1, 2, 100]) {
-  console.log(
-    `day ${day + 1}`,
-    days[day].rounds.map((round) => round.options.map((word, index) => (index === round.real ? `[${word}]` : word)).join(' ')).join(' | '),
-  )
+for (const day of [0, 1, 2, 50]) {
+  for (const round of days[day].rounds) {
+    console.log(
+      `day ${day + 1}`,
+      round.options.map((word, index) => (index === round.real ? `[${word}]` : word)).join(' '),
+      '—',
+      round.meaning.slice(0, 70),
+    )
+  }
 }

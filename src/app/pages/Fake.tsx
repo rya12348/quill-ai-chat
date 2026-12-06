@@ -9,8 +9,9 @@ import { cx } from '../lib/cx'
 
 /**
  * Real or fake: five rounds of four words, exactly one of which is in the
- * dictionary. The others are that same word with one edit, so every round is a
- * spelling decision rather than a guess about a grid.
+ * dictionary. The three others are two real headwords spliced together, so all
+ * four look equally impossible — and every round ends by telling you what the
+ * real one means.
  */
 export function RealOrFake() {
   const day = useMemo(() => dayNumber(), [])
@@ -74,7 +75,7 @@ export function RealOrFake() {
       </div>
       <p className="mt-2 text-[13px] text-muted">Four words that all look made up. One of them is real.</p>
 
-      <div className="mt-3 flex items-center gap-1.5" aria-label={`${score} of ${picks.length}`}>
+      <div className="mt-3 flex items-center gap-1.5">
         {board.rounds.map((round, index) => {
           const settled = index < marks.length
           const right = marks[index] === true
@@ -107,9 +108,22 @@ export function RealOrFake() {
           <p className="mt-1 text-[12px] text-faint">
             {score === total
               ? 'Five obscure words, five right picks. New board at midnight.'
-              : 'The real one is a word in the dictionary. The other three never existed. New board at midnight.'}
+              : 'The real one is a word in the dictionary. New board at midnight.'}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+
+          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">Words from today</p>
+          <dl className="mt-1.5 space-y-2">
+            {board.rounds.map((round, index) => (
+              <div key={`${index}:${round.options[round.real]}`}>
+                <dt className={cx('text-[12.5px] font-semibold uppercase tracking-[0.1em]', marks[index] ? 'text-fg' : 'text-muted')}>
+                  {round.options[round.real]}
+                </dt>
+                <dd className="mt-0.5 text-[12px] leading-snug text-muted">{round.meaning}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={share}>
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? 'Copied' : 'Copy score'}
@@ -130,43 +144,54 @@ export function RealOrFake() {
   )
 }
 
-/** One round: tap a word, see what it was, move on. */
+/** One round: tap a word, read what it was, move on. */
 function Round({ round, onAnswer }: { round: FakeRound; onAnswer: (choice: number) => void }) {
   const [choice, setChoice] = useState<number | null>(null)
 
-  useEffect(() => {
-    if (choice === null) return
-    const timer = window.setTimeout(() => onAnswer(choice), 1200)
-    return () => window.clearTimeout(timer)
-  }, [choice, onAnswer])
-
   return (
-    <div className="mt-3 grid gap-1.5">
-      {round.options.map((option, index) => {
-        const settled = choice !== null
-        const picked = choice === index
-        const isReal = index === round.real
-        return (
-          <button
-            key={option}
-            type="button"
-            disabled={settled}
-            onClick={() => setChoice(index)}
-            className={cx(
-              'flex h-12 items-center justify-center rounded-control border text-[17px] font-semibold uppercase tracking-[0.16em] transition-colors',
-              !settled
-                ? 'border-line bg-surface text-fg hover:border-line-strong hover:bg-surface-2'
-                : isReal
-                  ? 'border-accent bg-accent-soft text-fg'
-                  : picked
-                    ? 'border-line bg-surface-2 text-faint line-through decoration-line-strong'
-                    : 'border-line bg-surface text-faint',
-            )}
-          >
-            {option}
-          </button>
-        )
-      })}
+    <div>
+      <div className="mt-3 grid gap-1.5">
+        {round.options.map((option, index) => {
+          const settled = choice !== null
+          const picked = choice === index
+          const isReal = index === round.real
+          return (
+            <button
+              key={option}
+              type="button"
+              disabled={settled}
+              onClick={() => setChoice(index)}
+              className={cx(
+                'flex h-12 items-center justify-center rounded-control border px-2 text-[17px] font-semibold uppercase tracking-[0.16em] transition-colors',
+                !settled
+                  ? 'border-line bg-surface text-fg hover:border-line-strong hover:bg-surface-2'
+                  : isReal
+                    ? 'border-accent bg-accent-soft text-fg'
+                    : picked
+                      ? 'border-line bg-surface-2 text-faint line-through decoration-line-strong'
+                      : 'border-line bg-surface text-faint',
+              )}
+            >
+              {option}
+            </button>
+          )
+        })}
+      </div>
+
+      {choice !== null ? (
+        <div className="mt-3 rounded-control border border-line bg-surface-2 p-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
+            {choice === round.real ? 'Right — that one is real' : `It was ${round.options[round.real]}`}
+          </p>
+          <p className="mt-1 text-[13px] leading-snug text-muted">
+            <span className="font-semibold uppercase tracking-[0.08em] text-fg">{round.options[round.real]}</span>{' '}
+            {round.meaning}
+          </p>
+          <Button variant="secondary" size="sm" className="mt-2 w-full" onClick={() => onAnswer(choice)}>
+            Next
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }
