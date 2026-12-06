@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { sponsoredOfferPath } from '../../shared/ads'
+import { refreshAdTagsForGameStart } from '../lib/ad-tags'
 import {
   CATALOG,
   GAME_CATEGORY_ORDER,
@@ -14,7 +15,7 @@ import {
   type CatalogGame,
 } from '../../shared/games'
 import { useFrameOrigin } from '../lib/useFrameOrigin'
-import { INK_SITES, isStaticAppPath, siteIconPath, sitePath, type InkSite } from '../../shared/sites'
+import { INK_SITES, isStaticAppPath, siteIconFallback, siteIconPath, sitePath, type InkSite } from '../../shared/sites'
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
@@ -225,10 +226,13 @@ function useNearViewport<T extends HTMLElement>(margin = '150px') {
 
 /** One app tile: the icon, then the name under it, the way a home screen does it. */
 function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path: string) => void }) {
-  const [failed, setFailed] = useState(false)
+  // Zero asks for the built file (a static asset: the CDN answers it, the Worker
+  // is never run), one asks the Worker for a host the build did not cover, two
+  // shows the monogram. A shelf used to spend one counted request per tile here.
+  const [iconTry, setIconTry] = useState(0)
   const [tileRef, near] = useNearViewport<HTMLSpanElement>()
-  const icon = site.icon ?? siteIconPath(site.url)
-  const showIcon = Boolean(icon) && !failed
+  const icon = site.icon ?? (iconTry === 0 ? siteIconPath(site.url) : siteIconFallback(site.url))
+  const showIcon = Boolean(icon) && iconTry < 2
   const to = sitePath(site)
 
   const className = 'group flex flex-col items-center gap-1.5 focus-visible:outline-none'
@@ -247,7 +251,7 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
+            onError={() => setIconTry((n) => n + 1)}
             className="size-[62%] object-contain"
           />
         ) : (
@@ -415,7 +419,19 @@ export function Arcade() {
   }
 
   if (playing && !started) {
-    return <GameGate game={playing} onStart={() => setStarted(true)} onExit={() => navigate('/')} />
+    return (
+      <GameGate
+        game={playing}
+        onStart={() => {
+          setStarted(true)
+          // The game has taken over the screen, which is one page view the
+          // shelf would otherwise never get: without this a long session paid a
+          // single impression, on the way in.
+          refreshAdTagsForGameStart()
+        }}
+        onExit={() => navigate('/')}
+      />
+    )
   }
 
   if (playing) return <GamePlayer game={playing} onExit={() => navigate('/')} />

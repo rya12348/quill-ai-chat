@@ -32,6 +32,15 @@ const LAST_KEY = 'ink.ad-tags-at'
 const REFRESH_MS = 45_000
 
 /**
+ * The gap between two cards asked for by starting games.
+ *
+ * Shorter than a route change on purpose: a person opens three games in a
+ * minute, and each one is a handover from the shelf to a game. Still long enough
+ * that pressing Play twice on the same tile is one page view.
+ */
+const GAME_START_MS = 20_000
+
+/**
  * True once this document has attached the tags, whatever storage allowed.
  *
  * `sessionStorage` is the cross-reload guard; this is the in-document one. A
@@ -133,7 +142,7 @@ function removeTag(id: string): void {
  * again — under the same rules as the first load: never inside a frame, never
  * rewritten, never proxied, and never while the tab is hidden.
  */
-export function refreshAdTags(): void {
+function askForAnotherCard(minGapMs: number): void {
   if (typeof window === 'undefined') return
   if (window.top !== window.self) return
   if (document.visibilityState !== 'visible') return
@@ -146,11 +155,32 @@ export function refreshAdTags(): void {
     installAdTags()
     return
   }
-  if (Date.now() - lastLoadAt() < REFRESH_MS) return
+  if (Date.now() - lastLoadAt() < minGapMs) return
 
   for (const tag of repeatable) {
     removeTag(tag.id)
     appendTag(tag)
   }
   markLoadedAt()
+}
+
+export function refreshAdTags(): void {
+  askForAnotherCard(REFRESH_MS)
+}
+
+/**
+ * The page view a game start is.
+ *
+ * Ink serves each game document from this origin and the tags never run inside a
+ * frame, so a session that was twenty minutes of Retro Bowl produced one
+ * impression — on the shelf, before the game — and nothing after it. A start is
+ * the one moment in the arcade where one screen has handed over to another, and
+ * it is a page view by any network's definition: the shelf closed, the game
+ * opened.
+ *
+ * Nothing here reaches into the game's document: the tag is attached to Ink's
+ * own page, once, exactly as on a route change.
+ */
+export function refreshAdTagsForGameStart(): void {
+  askForAnotherCard(GAME_START_MS)
 }
