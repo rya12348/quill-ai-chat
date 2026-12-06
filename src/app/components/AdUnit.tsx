@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 
-import { ADSTERRA_DISPLAY_BANNER, ADSTERRA_NATIVE_BANNER, sponsoredOfferPath } from '../../shared/ads'
+import { ADSTERRA_NATIVE_BANNER, sponsoredOfferPath } from '../../shared/ads'
 import { openSponsoredTab } from '../lib/sponsored-tab'
 
 /**
@@ -110,53 +110,5 @@ export function PlayAdStrip() {
         <ChevronRight className="size-3 shrink-0" />
       </a>
     </aside>
-  )
-}
-
-/**
- * The 300×250 display unit.
- *
- * Adsterra's iframe format writes its own frame with `document.write`, so a
- * script appended after the shelf has parsed renders nothing at all — which is
- * exactly what it did. The tag therefore lives in `public/ad/banner.html`, where
- * it runs while that document is being parsed, and this is the sized box it runs
- * in.
- *
- * The sandbox keeps the unit in its own document and stops it navigating the
- * shelf, but it needs `allow-same-origin`: without it Adsterra's script refuses
- * to render and the slot stays empty, which is exactly how it failed the first
- * time. The other two units run in the page itself, so this is not a weaker
- * footing than the rest of the setup.
- */
-export function DisplayAdSlot() {
-  // The shelf's own background, handed to the frame so an unfilled unit sits as
-  // empty space rather than a white block.
-  const [bg, setBg] = useState('')
-  useEffect(() => {
-    const body = window.getComputedStyle(document.body).backgroundColor
-    const root = window.getComputedStyle(document.documentElement).backgroundColor
-    const painted = (colour: string) => colour && colour !== 'transparent' && !/rgba\(0, 0, 0, 0\)/.test(colour)
-    if (painted(body)) setBg(body)
-    else if (painted(root)) setBg(root)
-  }, [])
-
-  if (typeof window !== 'undefined' && window.top !== window.self) return null
-
-  return (
-    <div className="mt-5 flex flex-col items-center">
-      <span className="mb-1.5 self-start px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">
-        Sponsored
-      </span>
-      <iframe
-        src={bg ? `/ad/banner?bg=${encodeURIComponent(bg)}` : '/ad/banner'}
-        title="Sponsored"
-        width={ADSTERRA_DISPLAY_BANNER.width}
-        height={ADSTERRA_DISPLAY_BANNER.height}
-        loading="lazy"
-        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-        className="border-0 bg-transparent"
-        style={{ width: ADSTERRA_DISPLAY_BANNER.width, height: ADSTERRA_DISPLAY_BANNER.height }}
-      />
-    </div>
   )
 }

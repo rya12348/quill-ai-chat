@@ -79,13 +79,6 @@ export const ADSTERRA_NATIVE_BANNER = {
   containerId: 'container-e46077cf0141465eaf127057ef5e3302',
 }
 
-export const ADSTERRA_DISPLAY_BANNER = {
-  src: 'https://bauval.org/22/3c0c10012464ba94559e8fc67b58ca84',
-  key: '3c0c10012464ba94559e8fc67b58ca84',
-  width: 300,
-  height: 250,
-}
-
 /**
  * The sponsored click-through, as `/go/offer`.
  *

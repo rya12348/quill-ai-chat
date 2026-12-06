@@ -33,7 +33,20 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { ADSTERRA_NATIVE_BANNER, SPONSORED_OFFER_PATH } from '../src/shared/ads'
+import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, SPONSORED_OFFER_PATH } from '../src/shared/ads'
+
+/**
+ * The one network tag that earns on a page view rather than a click.
+ *
+ * Every `/play/` page is a place a search sent somebody: they arrive, press
+ * Play, and the visit is over. A native card is asked for once and a click is
+ * never guaranteed, so the per-page-view tag is what those visits are worth —
+ * and it is the network's own tag, unchanged, exactly as on the shelf.
+ */
+const PAGE_VIEW_TAG = AD_NETWORK_TAGS.find((tag) => tag.perPageView)
+const PAGE_VIEW_TAG_SCRIPT = PAGE_VIEW_TAG
+  ? `<script async data-cfasync="false" src="${PAGE_VIEW_TAG.src}"${PAGE_VIEW_TAG.zone ? ` data-zone="${PAGE_VIEW_TAG.zone}"` : ''}></script>\n    `
+  : ''
 import { CATALOG, gameFrameUrl, gameThumbUrl, gameSourceUrl, type CatalogGame } from '../src/shared/games'
 
 const ORIGIN = 'https://www.inkbrowser.dpdns.org'
@@ -201,6 +214,7 @@ function page(game: CatalogGame): string {
         <a class="offer" href="${SPONSORED_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
       </div>
       <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>
+    ${PAGE_VIEW_TAG_SCRIPT}
 
       <h2>About ${escapeHtml(name)}</h2>
       <p>${escapeHtml(about(game, name))}</p>
