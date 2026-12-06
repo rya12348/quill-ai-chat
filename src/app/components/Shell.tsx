@@ -12,7 +12,7 @@ import { ProjectNav } from './ProjectNav'
 import { cx } from '../lib/cx'
 import { DAY_GROUPS, dayGroup } from '../lib/format'
 import { useTurn } from '../lib/turn'
-import { AllowAdsCard } from './AllowAdsCard'
+import { AllowAdsGate } from './AllowAdsGate'
 import { InkThinking } from './InkThinking'
 import { Avatar, Button, ConfirmDialog, Dialog, Input, Menu, useToast } from './ui'
 
@@ -136,8 +136,8 @@ export function Shell() {
             </header>
           )}
           {/* The one earning path a blocker leaves open is a person saying yes.
-              A game surface is never covered by it: the playing is why they came. */}
-          {!isGameSurface && <AllowAdsCard />}
+              It covers a game too: ten blocked minutes is the end of the session. */}
+          <AllowAdsGate />
           <Outlet />
         </div>
       </MobileNavContext.Provider>
