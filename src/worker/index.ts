@@ -25,7 +25,7 @@ import type { AppContext, Env } from './env'
 import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
-import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
+import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
 import { account } from './routes/account'
 import { analytics } from './routes/analytics'
 import { analysis } from './routes/analysis'
@@ -1013,7 +1013,6 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
   } catch (error) {
     if (!(error instanceof SiteError)) console.error(error)
     const failure = error instanceof SiteError ? error : new SiteError(502, 'The site could not be loaded.')
-    const html = renderProxyErrorPage(failure, target)
     const status =
       failure.status === 400
         ? 400
@@ -1032,7 +1031,10 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
                     : failure.status === 504
                       ? 504
                       : 502
-    return c.body(html, status, { ...PROXY_HEADERS, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" })
+    // The failure is passed through as a bare status: Ink draws nothing over the
+    // site's frame, so a blocked page leaves the filter's own answer or an empty
+    // document instead of a note from Ink.
+    return c.body(null, status, PROXY_HEADERS)
   }
 })
 

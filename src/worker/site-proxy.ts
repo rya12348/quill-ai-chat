@@ -81,26 +81,6 @@ function describeSiteFailure(status: number, target: string): string {
   return `${host} returned ${code}.`
 }
 
-/** A readable diagnostic shown inside the live frame when the server sees a failure. */
-export function renderProxyErrorPage(error: SiteError, target: string): string {
-  let display = target
-  try {
-    const url = new URL(target)
-    display = `${url.hostname}${url.pathname}`.slice(0, 180)
-  } catch {
-    /* use the raw target in the diagnostic */
-  }
-  const blocked =
-    error.status === 403 || error.status === 407 || error.status === 451 || /securly/i.test(error.message)
-  const title = blocked ? 'Preview blocked' : 'Preview unavailable'
-  const meaning = blocked
-    ? 'A network filter or filtering proxy refused this request. A 451 response, a 407 proxy error or a redirect to a Securly page is a direct filter signal; a 403 can also be the site’s bot protection.'
-    : 'The target site or network could not return a readable page. This is not proof of a filter block.'
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>
-body{margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f4ef;color:#24221d}main{max-width:680px;margin:12vh auto;padding:0 28px}.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#817b70;margin:0 0 10px}h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.05;letter-spacing:-.04em;margin:0 0 16px}.reason{font-size:17px;color:#4f4a42;margin:0 0 22px}.grid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;border:1px solid #e4ded2;border-radius:14px;background:#fffdf8;padding:16px 18px}.grid dt{color:#817b70;font-size:12px;text-transform:uppercase;letter-spacing:.06em}.grid dd{margin:0;min-width:0;overflow-wrap:anywhere}code{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}.note{margin-top:22px;border-left:3px solid #c9a227;padding:2px 0 2px 14px;color:#676157}.note h2{font-size:14px;margin:0 0 6px;color:#24221d}.note p{margin:0 0 8px}.note p:last-child{margin-bottom:0}.limit{color:#817b70;font-size:13px}
-</style></head><body><main><p class="eyebrow">Live proxy diagnostic</p><h1>${title}</h1><p class="reason">${escapeHtml(error.message)}</p><dl class="grid"><dt>HTTP status</dt><dd><code>${error.status}${httpReason(error.status) ? ` ${httpReason(error.status)}` : ''}</code></dd><dt>Target</dt><dd><code>${escapeHtml(display)}</code></dd></dl><section class="note"><h2>What this means</h2><p>${meaning}</p><p>If your browser shows Securly’s own block page or a blank frame instead of this diagnostic, the filter blocked the proxy origin before Ink received a response. Ink cannot report a status for a request it never received.</p><p class="limit">Ink reports blocking; it does not bypass network filters.</p></section></main></body></html>`
-}
-
 export type SitePage = {
   html: string
   /** The URL after redirects; this is the origin later navigations stay on. */

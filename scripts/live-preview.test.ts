@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { installPokiGameBridge, isPokiAssetHost, isPokiGameWrapperUrl, rewritePokiUrls, rewriteWrapperGameUri } from '../src/worker/poki-game'
-import { assetProxyPath, fetchSitePage, findSiteTarget, googleSearchQuery, installFrameBridge, normalizeSiteUrl, parseGoogleLuckyRedirect, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, searchQueryFor, SiteError } from '../src/worker/site-proxy'
+import { assetProxyPath, fetchSitePage, findSiteTarget, googleSearchQuery, installFrameBridge, normalizeSiteUrl, parseGoogleLuckyRedirect, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, searchQueryFor, SiteError } from '../src/worker/site-proxy'
 
 const TOKEN = '0123456789abcdef0123456789abcdef0123456789abcdef'
 const ORIGIN = 'https://stet-5180.app.github.dev'
@@ -115,20 +115,6 @@ test('Google landing pages use a local preview instead of failing with 429', asy
   } finally {
     globalThis.fetch = originalFetch
   }
-})
-
-test('proxy block diagnostics show the HTTP status, target and filter reason', () => {
-  const html = renderProxyErrorPage(
-    new SiteError(451, 'Securly redirected the proxy to its block page. The network filter is blocking this site.'),
-    'https://poki.com/',
-  )
-  assert.match(html, /Preview blocked/)
-  assert.match(html, /HTTP status/)
-  assert.match(html, /451/)
-  assert.match(html, /poki\.com/)
-  assert.match(html, /Securly/)
-  assert.match(html, /network filter/)
-  assert.match(html, /does not bypass network filters/)
 })
 
 test('runtime same-site requests go through the network proxy', () => {
