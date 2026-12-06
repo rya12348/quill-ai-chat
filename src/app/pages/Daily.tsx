@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { dayKey, isCorrect, MAX_GUESSES, puzzleFor, shareText } from '../../shared/daily-puzzle'
-import { gamePath, gameThumbUrl } from '../../shared/games'
+import { CATALOG, gamePath, gameThumbUrl } from '../../shared/games'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
 
@@ -15,12 +15,17 @@ import { cx } from '../lib/cx'
  * the head — and the share text is squares only, so posting a score cannot spoil
  * the day for whoever reads it.
  *
+ * The guess box sits directly under the title: the hints and the empty slots are
+ * the atmosphere, not the controls, and anything below the fold reads as a page
+ * with nowhere to type.
+ *
  * State lives in `localStorage` under the day's date: no account, no server, and
  * a reload cannot be used to take a second run at the same puzzle.
  */
 export function Daily() {
   const navigate = useNavigate()
   const puzzle = useMemo(() => puzzleFor(), [])
+  const titles = useMemo(() => CATALOG.map((game) => game.title), [])
   const storageKey = `ink-daily:${dayKey()}`
 
   const [guesses, setGuesses] = useState<string[]>(() => {
@@ -47,6 +52,7 @@ export function Daily() {
   const finished = solved || guesses.length >= MAX_GUESSES
   const hints = puzzle.hints.slice(0, Math.min(guesses.length, puzzle.hints.length))
   const coverStage = hints.filter((hint) => hint.label === 'Cover').length
+  const left = MAX_GUESSES - guesses.length
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -74,8 +80,56 @@ export function Daily() {
         <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">#{puzzle.day}</span>
       </div>
       <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-        Six guesses. Every wrong one reveals a hint. The answer is a game you can play.
+        Name the game. Six guesses, one hint per miss. The answer is a game you can play today.
       </p>
+
+      {finished ? (
+        <div className="mt-5 rounded-tile border border-line bg-surface p-4">
+          <p className="text-[13px] text-muted">{solved ? 'Solved.' : 'Out of guesses.'} The game was</p>
+          <p className="font-display mt-0.5 text-[20px] font-semibold text-fg">{puzzle.game.title}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button variant="primary" size="sm" onClick={() => navigate(gamePath(puzzle.game))}>
+              <Play className="size-3.5" />
+              Play it
+            </Button>
+            <Button variant="secondary" size="sm" onClick={share}>
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? 'Copied' : 'Copy score'}
+            </Button>
+          </div>
+          <p className="mt-3 text-[12px] leading-relaxed text-faint">A new game tomorrow. Same link, no account.</p>
+        </div>
+      ) : (
+        <form className="mt-5" onSubmit={submit}>
+          <div className="flex gap-2">
+            <input
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              placeholder="Type the game's name"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="go"
+              autoFocus
+              list="ink-daily-games"
+              aria-label="Guess the game"
+              className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface px-3 text-[15px] text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-accent/40"
+            />
+            <Button type="submit" size="sm" disabled={!value.trim()}>
+              Guess
+            </Button>
+          </div>
+          <datalist id="ink-daily-games">
+            {titles.map((title) => (
+              <option key={title} value={title} />
+            ))}
+          </datalist>
+          <p className="mt-2 text-[12px] text-faint">
+            {left} guess{left === 1 ? '' : 'es'} left. Close enough counts — spelling does not have to be exact.
+          </p>
+        </form>
+      )}
 
       {/* The cover is the last two hints, so it stays hidden until the guesses have earnt it. */}
       <div className="mt-6 overflow-hidden rounded-tile border border-line bg-surface">
@@ -127,44 +181,6 @@ export function Daily() {
           )
         })}
       </ol>
-
-      {finished ? (
-        <div className="mt-6 rounded-tile border border-line bg-surface p-4">
-          <p className="text-[13px] text-muted">{solved ? 'Solved.' : 'Out of guesses.'} The game was</p>
-          <p className="font-display mt-0.5 text-[20px] font-semibold text-fg">{puzzle.game.title}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="primary" size="sm" onClick={() => navigate(gamePath(puzzle.game))}>
-              <Play className="size-3.5" />
-              Play it
-            </Button>
-            <Button variant="secondary" size="sm" onClick={share}>
-              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copied ? 'Copied' : 'Copy score'}
-            </Button>
-          </div>
-          <p className="mt-3 text-[12px] leading-relaxed text-faint">A new game tomorrow. Same link, no account.</p>
-        </div>
-      ) : (
-        <form className="mt-6 flex gap-2" onSubmit={submit}>
-          <input
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            placeholder="Guess the game"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-label="Guess the game"
-            className="h-10 min-w-0 flex-1 rounded-control border border-line bg-surface px-3 text-[14px] text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-accent/40"
-          />
-          <Button type="submit" size="sm" disabled={!value.trim()}>
-            Guess
-          </Button>
-        </form>
-      )}
-
-      <p className="mt-4 text-[12px] text-faint">
-        {finished ? '' : `${MAX_GUESSES - guesses.length} guess${MAX_GUESSES - guesses.length === 1 ? '' : 'es'} left.`}
-      </p>
     </main>
   )
 }
