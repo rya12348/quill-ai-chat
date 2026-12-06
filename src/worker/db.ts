@@ -409,12 +409,16 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS rate_limits_reset ON rate_limits(reset_at)`,
   // Aggregate first-party traffic. visitor_hash is a one-way hash of a random
   // browser id; raw addresses and query strings are never stored.
+  // confirmed flips to 1 once the same browser loads a second page. A single
+  // page load from a fresh id is what a scanner or a one-shot bot looks like,
+  // so those rows are kept (for the beacon's own upsert) but never counted.
   `CREATE TABLE IF NOT EXISTS site_visits (
     day TEXT NOT NULL,
     visitor_hash TEXT NOT NULL,
     path TEXT NOT NULL,
     hits INTEGER NOT NULL DEFAULT 1,
     last_seen INTEGER NOT NULL,
+    confirmed INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, visitor_hash, path)
   )`,
   `CREATE INDEX IF NOT EXISTS site_visits_day ON site_visits(day)`,
@@ -603,6 +607,26 @@ async function addRoomActivityColumn(db: D1Database) {
   await db.prepare(`UPDATE chat_rooms SET last_active_at = ? WHERE last_active_at = 0`).bind(Date.now()).run()
 }
 
+async function addTrafficConfirmedColumn(db: D1Database) {
+  try {
+    await db.prepare(`ALTER TABLE site_visits ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0`).run()
+  } catch (error) {
+    if (!/duplicate column|already exists/i.test(String(error))) throw error
+    return
+  }
+  // Only rows that already had a second view are real visitors. Without this a
+  // new column would read as zero lifetime traffic on an existing database.
+  await db
+    .prepare(
+      `UPDATE site_visits SET confirmed = 1
+        WHERE visitor_hash IN (
+          SELECT visitor_hash FROM site_visits GROUP BY visitor_hash
+           HAVING SUM(hits) > 1 OR COUNT(*) > 1
+        )`,
+    )
+    .run()
+}
+
 async function addRoomInviteColumns(db: D1Database) {
   for (const sql of [
     `ALTER TABLE chat_rooms ADD COLUMN invite_token TEXT`,
@@ -622,6 +646,7 @@ export function ensureSchema(db: D1Database): Promise<void> {
     await addAttachmentColumn(db, 'message_attachments')
     await addAttachmentColumn(db, 'room_message_attachments')
     await addRoomInviteColumns(db)
+    await addTrafficConfirmedColumn(db)
     await addRoomInviteNotificationColumns(db)
     await addRoomActivityColumn(db)
     await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS chat_rooms_invite_token ON chat_rooms(invite_token)`).run()

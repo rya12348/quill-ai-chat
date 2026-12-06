@@ -55,6 +55,19 @@ export async function recordTrafficVisit(db: D1Database, request: Request, path:
     .bind(day, visitor, path, at)
     .run()
 
+  // A browser that loads more than one page — the same path twice or two
+  // different paths — is a person. A single page load under a fresh cookie is
+  // what a scanner looks like, so those rows stay uncounted until it reads on.
+  // Confirming the visitor marks every row it owns, first page included.
+  await db
+    .prepare(
+      `UPDATE site_visits SET confirmed = 1
+        WHERE visitor_hash = ? AND confirmed = 0
+          AND (SELECT SUM(hits) FROM site_visits WHERE visitor_hash = ?) > 1`,
+    )
+    .bind(visitor, visitor)
+    .run()
+
   // Keep the table bounded without a scheduled job.
   if (Math.random() < 0.01) {
     const cutoff = dayKey(at - 400 * 24 * 60 * 60 * 1_000)

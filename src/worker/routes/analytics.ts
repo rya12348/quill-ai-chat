@@ -34,7 +34,7 @@ analytics.get('/summary', async (c) => {
       .prepare(
         `SELECT day, COUNT(DISTINCT visitor_hash) AS visitors, COALESCE(SUM(hits), 0) AS views
            FROM site_visits
-          WHERE day >= ?
+          WHERE confirmed = 1 AND day >= ?
           GROUP BY day
           ORDER BY day DESC`,
       )
@@ -43,14 +43,15 @@ analytics.get('/summary', async (c) => {
     db
       .prepare(
         `SELECT COUNT(DISTINCT visitor_hash) AS visitors, COALESCE(SUM(hits), 0) AS views
-           FROM site_visits`,
+           FROM site_visits
+          WHERE confirmed = 1`,
       )
       .first<{ visitors: number; views: number }>(),
     db
       .prepare(
         `SELECT COUNT(DISTINCT visitor_hash) AS visitors, COALESCE(SUM(hits), 0) AS views
            FROM site_visits
-          WHERE day >= ?`,
+          WHERE confirmed = 1 AND day >= ?`,
       )
       .bind(weekStart)
       .first<{ visitors: number; views: number }>(),
@@ -58,7 +59,7 @@ analytics.get('/summary', async (c) => {
       .prepare(
         `SELECT path, COUNT(DISTINCT visitor_hash) AS visitors, COALESCE(SUM(hits), 0) AS views
            FROM site_visits
-          WHERE day >= ?
+          WHERE confirmed = 1 AND day >= ?
           GROUP BY path
           ORDER BY views DESC, path ASC
           LIMIT 8`,
@@ -69,8 +70,8 @@ analytics.get('/summary', async (c) => {
     db
       .prepare(
         `SELECT COUNT(*) AS visitors
-           FROM (SELECT DISTINCT visitor_hash FROM site_visits WHERE day >= ?) current_week
-           JOIN (SELECT visitor_hash, MIN(day) AS first_day FROM site_visits GROUP BY visitor_hash) seen
+           FROM (SELECT DISTINCT visitor_hash FROM site_visits WHERE confirmed = 1 AND day >= ?) current_week
+           JOIN (SELECT visitor_hash, MIN(day) AS first_day FROM site_visits WHERE confirmed = 1 GROUP BY visitor_hash) seen
              ON seen.visitor_hash = current_week.visitor_hash
           WHERE seen.first_day < ?`,
       )
@@ -80,8 +81,8 @@ analytics.get('/summary', async (c) => {
     db
       .prepare(
         `SELECT COUNT(*) AS visitors
-           FROM (SELECT DISTINCT visitor_hash FROM site_visits WHERE day >= ?) current_week
-           JOIN (SELECT DISTINCT visitor_hash FROM site_visits WHERE day >= ? AND day < ?) prior_week
+           FROM (SELECT DISTINCT visitor_hash FROM site_visits WHERE confirmed = 1 AND day >= ?) current_week
+           JOIN (SELECT DISTINCT visitor_hash FROM site_visits WHERE confirmed = 1 AND day >= ? AND day < ?) prior_week
              ON prior_week.visitor_hash = current_week.visitor_hash`,
       )
       .bind(weekStart, previousWeekStart, weekStart)
