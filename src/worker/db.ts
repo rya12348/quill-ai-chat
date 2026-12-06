@@ -556,6 +556,46 @@ const SCHEMA = [
     created_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS code_workspace_versions_owner ON code_workspace_versions(owner_sub, created_at DESC)`,
+  // Rolled-up traffic. D1 bills rows *scanned*, so a dashboard query over the
+  // raw site_visits table got slower and more expensive every day until it
+  // exhausted the free daily row-read allowance. These four tables are written
+  // once per visit instead, and their size depends on calendar days and people
+  // — never on how much history sits behind them — so reading them costs the
+  // same on day 400 as on day 1.
+  `CREATE TABLE IF NOT EXISTS traffic_daily (
+    day TEXT PRIMARY KEY,
+    visitors INTEGER NOT NULL DEFAULT 0,
+    views INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS traffic_paths (
+    day TEXT NOT NULL,
+    path TEXT NOT NULL,
+    visitors INTEGER NOT NULL DEFAULT 0,
+    views INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, path)
+  )`,
+  // One row per counted person per day: exact daily uniques, and the only
+  // input the returning/retained counts need.
+  `CREATE TABLE IF NOT EXISTS traffic_day_people (
+    day TEXT NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    PRIMARY KEY (day, visitor_hash)
+  )`,
+  // The returning count asks "was this person here this week" per person, so it
+  // looks people up by hash rather than by day.
+  `CREATE INDEX IF NOT EXISTS traffic_day_people_visitor ON traffic_day_people(visitor_hash)`,
+  // One row per counted person ever. All-time uniques are COUNT(*) here instead
+  // of COUNT(DISTINCT) over every visit.
+  `CREATE TABLE IF NOT EXISTS traffic_people (
+    visitor_hash TEXT PRIMARY KEY,
+    first_day TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS traffic_people_first_day ON traffic_people(first_day)`,
+  // One-off migration markers, so a backfill runs once and not on every request.
+  `CREATE TABLE IF NOT EXISTS traffic_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
 ]
 
 let ready: Promise<void> | undefined
