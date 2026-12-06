@@ -27,6 +27,7 @@ import { BrowserView } from './pages/BrowserView'
 import { Buffy } from './pages/Buffy'
 import { BuffyCode } from './pages/BuffyCode'
 import { Chat } from './pages/Chat'
+import { Daily } from './pages/Daily'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
 import { Library } from './pages/Library'
@@ -236,6 +237,7 @@ function Gate() {
           {/* The front door: every app and every game in one place. */}
           <Route index element={<Arcade />} />
           <Route path="chat" element={<Chat />} />
+          <Route path="daily" element={<Daily />} />
           <Route path="c/:id" element={<Chat />} />
           <Route path="buffy" element={<Buffy />} />
           <Route path="buffy/code" element={<BuffyCode />} />

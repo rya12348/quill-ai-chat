@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Menu as MenuIcon, Bot, ChevronDown, Code2, Eye, Fish, Globe2, Joystick, Library as LibraryIcon, ListOrdered, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PenLine, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
+import { Menu as MenuIcon, Bot, CalendarDays, ChevronDown, Code2, Eye, Fish, Globe2, Joystick, Library as LibraryIcon, ListOrdered, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PenLine, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -206,6 +206,15 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
         >
           <Joystick className="size-[17px]" />
           Games
+        </NavLink>
+        <NavLink
+          to="/daily"
+          className={({ isActive }) =>
+            cx('relative mt-0.5 flex h-10 items-center gap-2.5 rounded-control px-3 text-[15px] font-medium transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
+          }
+        >
+          <CalendarDays className="size-[17px]" />
+          Daily
         </NavLink>
         {/* A real link, not a route: the 465 `/play/` pages are the only part of
             Ink a search engine can rank, and until this existed nothing on the
