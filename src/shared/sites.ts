@@ -159,6 +159,21 @@ export function commandTarget(text: string): string | undefined {
  */
 export function siteIconPath(url = ''): string {
   const host = iconHost(url)
+  // A built icon is a static file: the CDN answers it without running the
+  // Worker, so a shelf of tiles costs the free plan nothing. `scripts/build-app-icons.ts`
+  // writes these; `siteIconFallback` covers a host the build did not cover.
+  return host ? `/app-icons/${iconCodeFor(host)}.png` : ''
+}
+
+/**
+ * The Worker route that fetches an icon on demand.
+ *
+ * Only worth a counted request when the build did not bake one: a newly added
+ * tile, or a build that ran without a network. The page tries this once after
+ * the static file fails, then falls back to the tile's monogram.
+ */
+export function siteIconFallback(url = ''): string {
+  const host = iconHost(url)
   return host ? `/api/app-icon/${iconCodeFor(host)}` : ''
 }
 

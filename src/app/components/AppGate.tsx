@@ -2,7 +2,7 @@ import { ArrowLeft, ChevronRight, Play } from 'lucide-react'
 import { useState } from 'react'
 
 import { sponsoredOfferPair } from '../../shared/ads'
-import { siteIconPath, type InkSite } from '../../shared/sites'
+import { siteIconFallback, siteIconPath, type InkSite } from '../../shared/sites'
 import { openSponsoredWindow } from '../lib/sponsored-tab'
 
 /**
@@ -35,7 +35,10 @@ export function AppGate({
   // do not change under a finger already moving towards them.
   const [offers] = useState(() => sponsoredOfferPair())
   const [step, setStep] = useState<0 | 1>(0)
-  const icon = site.icon ?? siteIconPath(site.url)
+  // Zero asks for the built file (static, so the CDN answers it), one asks the
+  // Worker for a host the build did not bake, two gives up and shows a monogram.
+  const [iconTry, setIconTry] = useState(0)
+  const icon = site.icon ?? (iconTry === 0 ? siteIconPath(site.url) : siteIconFallback(site.url))
 
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label={site.name}>
@@ -54,13 +57,14 @@ export function AppGate({
       <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-6">
         <div className="w-full max-w-[380px] overflow-hidden rounded-card border border-line bg-surface shadow-card">
           <div className="grid aspect-[16/9] place-items-center bg-bg">
-            {icon ? (
+            {icon && iconTry < 2 ? (
               <img
                 src={icon}
                 alt=""
                 loading="eager"
                 decoding="async"
                 referrerPolicy="no-referrer"
+                onError={() => setIconTry((n) => n + 1)}
                 className="size-16 object-contain"
               />
             ) : (

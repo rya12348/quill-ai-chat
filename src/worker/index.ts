@@ -25,7 +25,7 @@ import type { AppContext, Env } from './env'
 import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
-import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
+import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyErrorPage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
 import { account } from './routes/account'
 import { analytics } from './routes/analytics'
 import { analysis } from './routes/analysis'
@@ -672,6 +672,12 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
   if (!row) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   const target = normalizeSiteUrl(c.req.query('url') ?? '')
   if (!target) return c.body('That address is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
+  // Ad and analytics beacons: answered here, never fetched. Nothing draws them
+  // and the page is written to ignore a failure, so the only thing an upstream
+  // call bought was a counted request off the free plan's daily budget.
+  if (isTrackerTarget(target)) {
+    return c.body(null, 204, { 'cache-control': 'private, max-age=3600', ...capabilityHeaders(c.req.raw) })
+  }
   // A page loads dozens of assets at once, so this is a brake on a runaway or
   // abusive preview rather than a per-request quota. It is keyed by the token
   // so one shared address cannot exhaust another preview's budget.
@@ -1220,7 +1226,10 @@ app.get('/api/app-icon/:code', async (c) => {
     if (icon.byteLength === 0 || icon.byteLength > 200_000) return c.body(null, 404)
     return c.body(icon, 200, {
       'content-type': type,
-      'cache-control': 'public, max-age=86400',
+      // A favicon does not change, so a browser that has seen it should never
+      // ask again: a month keeps the fallback as rare as the built files make it.
+      'cache-control': 'public, max-age=2592000',
+      'cache-tag': `app-icon-${code}`,
     })
   } catch {
     // A missing icon only costs the tile its picture; its monogram covers it.

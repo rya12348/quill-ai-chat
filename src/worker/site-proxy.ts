@@ -1924,7 +1924,24 @@ function addLoadingState(html: string): string {
  * loader while fifteen ad frames fight over the main thread. The tags are
  * dropped before the page is rewritten; the page's own scripts are untouched.
  */
-const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|google-analytics\.com|adtrafficquality\.google|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org)$/i
+const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|google-analytics\.com|adtrafficquality\.google|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|onetrust\.com|cookielaw\.org)$/i
+
+/**
+ * Whether an address is ad or analytics machinery.
+ *
+ * The tags are already stripped out of a proxied document. Their runtime
+ * beacons are not: a page's own script still calls them, and each call used to
+ * become a counted request through the proxy. Nothing a person can see depends
+ * on the answer, so the runtime route answers these itself instead of fetching
+ * them — the free plan's daily budget is not spent on telemetry.
+ */
+export function isTrackerTarget(target: string): boolean {
+  try {
+    return AD_HOSTS.test(new URL(target).hostname)
+  } catch {
+    return false
+  }
+}
 
 function isAdSource(src: string): boolean {
   try {

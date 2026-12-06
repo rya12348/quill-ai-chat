@@ -81,9 +81,23 @@ const GAME_FILES_MAX = 400
 const GAME_KEPT_AT = 'x-ink-kept-at'
 const GAME_FILE =
   /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|txt|xml)$/i
+// An engine that asks for `…/level1` or `…/audio?track=3` names no extension at
+// all, so the list above missed exactly the files it then refetched on every
+// visit. The type the host answered with is the better test, and a document or
+// a JSON response is still left live: those can answer differently tomorrow.
+const GAME_TYPE = /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font|octet-stream|gltf-binary|vnd\.unityweb|unity)/i
 
+// Poki's own files are asked for through the same trick: the game's id and
+// version are in the path, the session token in front of them is not part of
+// what the file is. Without this a new session was a new address for every file
+// of a game the same device had already played.
 const gameKeyFor = (url) =>
-  new URL(`/api/web-proxy${url.pathname.replace(/^\/api\/web-proxy\/[0-9a-f]{48}/, '')}${url.search}`, url.origin).href
+  new URL(
+    `${url.pathname
+      .replace(/^\/api\/web-proxy\/[0-9a-f]{48}/, '/api/web-proxy')
+      .replace(/^\/api\/poki-game\/[0-9a-f]{48}/, '/api/poki-game')}${url.search}`,
+    url.origin,
+  ).href
 
 async function keepGameFile(key, response) {
   if (!response.ok) return
@@ -115,7 +129,8 @@ async function cacheFirstGameFile(event, request, url) {
       if (keptAt && Date.now() - keptAt < GAME_TTL) return held
     }
     const response = await fetch(request)
-    if (response.ok && GAME_FILE.test(url.pathname)) {
+    const type = (response.headers.get('content-type') || '').toLowerCase()
+    if (response.ok && (GAME_FILE.test(url.pathname) || GAME_TYPE.test(type))) {
       event.waitUntil(keepGameFile(key, response.clone()).catch(() => {}))
     }
     return response
@@ -211,7 +226,18 @@ self.addEventListener('fetch', (event) => {
   // proxied page can end up seen by this worker instead, and answering a site's
   // own request with the app's 404 for /service/ paths leaves the frame empty.
   // Never touch that here.
-  if (url.pathname.startsWith('/service/') || url.pathname.startsWith('/api/poki-')) return
+  if (url.pathname.startsWith('/service/')) return
+  // A Poki game's files: same treatment as a web-proxied game's, because the
+  // session token in front of the game id made every visit a cold download of a
+  // game the device had already played. The wrapper document and Poki's own CDN
+  // (no token in its path, so the browser already keeps it) stay live.
+  if (url.pathname.startsWith('/api/poki-game/')) {
+    if (request.method === 'GET' && !request.headers.get('range') && /^\/api\/poki-game\/[0-9a-f]{48}\//.test(url.pathname)) {
+      event.respondWith(cacheFirstGameFile(event, request, url))
+    }
+    return
+  }
+  if (url.pathname.startsWith('/api/poki-')) return
   // A proxied page's files are the exception: keeping them is the point. The
   // document itself carries the session and stays live, and a range request is
   // a seek inside a media file rather than a file worth keeping.
