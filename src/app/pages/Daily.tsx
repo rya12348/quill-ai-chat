@@ -1,70 +1,128 @@
-import { Check, Copy, Play } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Check, Copy } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { dayKey, isCorrect, MAX_GUESSES, puzzleFor, shareText } from '../../shared/daily-puzzle'
-import { CATALOG, gamePath, gameThumbUrl } from '../../shared/games'
+import {
+  answerFor,
+  dayKey,
+  dayNumber,
+  gradeGuess,
+  isWord,
+  MAX_GUESSES,
+  shareText,
+  WORD_LENGTH,
+  type Grade,
+} from '../../shared/wordle'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
 
+const TILE: Record<Grade, string> = {
+  correct: 'border-[#4a8a52] bg-[#4a8a52] text-white',
+  present: 'border-[#b08d2a] bg-[#b08d2a] text-white',
+  absent: 'border-[#57544d] bg-[#57544d] text-white',
+}
+
+const KEYS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
+
 /**
- * The daily game.
+ * Word, six tries, five letters.
  *
- * One game from the shelf, six guesses, one hint earned per wrong answer. The
- * answer is a tile, so the reward for solving it is a game rather than a pat on
- * the head — and the share text is squares only, so posting a score cannot spoil
- * the day for whoever reads it.
- *
- * The guess box sits directly under the title: the hints and the empty slots are
- * the atmosphere, not the controls, and anything below the fold reads as a page
- * with nowhere to type.
- *
- * State lives in `localStorage` under the day's date: no account, no server, and
- * a reload cannot be used to take a second run at the same puzzle.
+ * The board and the keyboard are the whole page: anything else belongs under
+ * them. The answer comes from the date, so every reader gets the same word
+ * without a server, and the day's guesses live in `localStorage` so a reload
+ * cannot buy a fresh six.
  */
 export function Daily() {
-  const navigate = useNavigate()
-  const puzzle = useMemo(() => puzzleFor(), [])
-  const titles = useMemo(() => CATALOG.map((game) => game.title), [])
-  const storageKey = `ink-daily:${dayKey()}`
+  const day = useMemo(() => dayNumber(), [])
+  const answer = useMemo(() => answerFor(), [])
+  const storageKey = `ink-word:${dayKey()}`
 
   const [guesses, setGuesses] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(storageKey)
       const parsed: unknown = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : []
+      return Array.isArray(parsed)
+        ? parsed.filter((entry): entry is string => typeof entry === 'string' && /^[a-z]{5}$/.test(entry)).slice(0, MAX_GUESSES)
+        : []
     } catch {
       return []
     }
   })
-  const [value, setValue] = useState('')
+  const [current, setCurrent] = useState('')
+  const [toast, setToast] = useState('')
+  const [shake, setShake] = useState(false)
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(guesses))
     } catch {
-      // Private mode: the puzzle still works, it just does not survive a reload.
+      // Private mode: the board still works, it just does not survive a reload.
     }
   }, [guesses, storageKey])
 
-  const solved = guesses.length > 0 && isCorrect(guesses[guesses.length - 1] ?? '', puzzle.game)
+  const solved = guesses.length > 0 && guesses[guesses.length - 1] === answer
   const finished = solved || guesses.length >= MAX_GUESSES
-  const hints = puzzle.hints.slice(0, Math.min(guesses.length, puzzle.hints.length))
-  const coverStage = hints.filter((hint) => hint.label === 'Cover').length
-  const left = MAX_GUESSES - guesses.length
 
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (finished) return
-    const guess = value.trim()
-    if (!guess) return
-    setGuesses((current) => [...current, guess])
-    setValue('')
-  }
+  const flash = useCallback((message: string) => {
+    setToast(message)
+    setShake(true)
+    window.setTimeout(() => setShake(false), 450)
+    window.setTimeout(() => setToast((shown) => (shown === message ? '' : shown)), 1600)
+  }, [])
+
+  const press = useCallback(
+    (key: string) => {
+      if (finished) return
+      if (key === 'enter') {
+        if (current.length < WORD_LENGTH) return flash('Not enough letters')
+        if (!isWord(current)) return flash('Not in the word list')
+        setGuesses((rows) => [...rows, current])
+        setCurrent('')
+        return
+      }
+      if (key === 'backspace') {
+        setCurrent((word) => word.slice(0, -1))
+        return
+      }
+      if (/^[a-z]$/.test(key)) setCurrent((word) => (word.length < WORD_LENGTH ? word + key : word))
+    },
+    [current, finished, flash],
+  )
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        press('enter')
+      } else if (event.key === 'Backspace') {
+        event.preventDefault()
+        press('backspace')
+      } else if (/^[a-zA-Z]$/.test(event.key)) {
+        press(event.key.toLowerCase())
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [press])
+
+  /** The best grade each letter has earnt, so the keyboard never downgrades a green. */
+  const keyboard = useMemo(() => {
+    const best: Record<string, Grade> = {}
+    const rank: Record<Grade, number> = { absent: 1, present: 2, correct: 3 }
+    for (const guess of guesses) {
+      gradeGuess(answer, guess).forEach((grade, index) => {
+        const letter = guess[index] ?? ''
+        if (!letter) return
+        const known = best[letter]
+        if (!known || rank[grade] > rank[known]) best[letter] = grade
+      })
+    }
+    return best
+  }, [answer, guesses])
 
   function share() {
-    void navigator.clipboard?.writeText(shareText(puzzle.day, guesses, solved)).then(
+    void navigator.clipboard?.writeText(shareText(day, guesses, answer, solved)).then(
       () => {
         setCopied(true)
         window.setTimeout(() => setCopied(false), 1800)
@@ -73,114 +131,113 @@ export function Daily() {
     )
   }
 
+  const rows = Array.from({ length: MAX_GUESSES }).map((_, rowIndex) => {
+    const guess = guesses[rowIndex]
+    if (guess) return { letters: guess.split(''), grades: gradeGuess(answer, guess) }
+    if (rowIndex === guesses.length && !finished) {
+      return { letters: current.padEnd(WORD_LENGTH, ' ').split(''), grades: null }
+    }
+    return { letters: Array.from({ length: WORD_LENGTH }).map(() => ' '), grades: null }
+  })
+
   return (
-    <main className="mx-auto w-full max-w-[560px] px-4 pb-20 pt-8">
+    <main className="mx-auto flex w-full max-w-[420px] flex-col px-3 pb-8 pt-6">
       <div className="flex items-baseline justify-between gap-3">
-        <h1 className="font-display text-[24px] font-semibold tracking-[-0.02em] text-fg">Ink daily</h1>
-        <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">#{puzzle.day}</span>
+        <h1 className="font-display text-[22px] font-semibold tracking-[-0.02em] text-fg">Ink word</h1>
+        <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">#{day}</span>
       </div>
-      <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-        Name the game. Six guesses, one hint per miss. The answer is a game you can play today.
+      <p className="mt-1 text-[13px] text-muted">
+        Six tries, five letters. Green is right, yellow is the wrong place.
       </p>
 
+      <div className="relative mt-4">
+        {toast ? (
+          <div className="pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 rounded-control bg-fg px-3 py-1.5 text-[12px] font-semibold text-bg shadow-pop">
+            {toast}
+          </div>
+        ) : null}
+
+        <div className={cx('grid gap-1.5', shake && 'animate-[ink-row-shake_420ms_ease]')} role="grid" aria-label="Your guesses">
+          {rows.map((row, rowIndex) => (
+            <div key={rowIndex} className="grid grid-cols-5 gap-1.5" role="row">
+              {row.letters.map((letter, index) => {
+                const grade = row.grades ? row.grades[index] : undefined
+                const filled = letter.trim() !== ''
+                return (
+                  <div
+                    key={index}
+                    role="gridcell"
+                    aria-label={grade ? `${letter}: ${grade}` : letter.trim() || 'empty'}
+                    className={cx(
+                      'grid aspect-square place-items-center rounded-tile border text-[22px] font-semibold uppercase transition-[background-color,border-color,color] duration-300',
+                      grade ? TILE[grade] : filled ? 'border-line-strong bg-surface text-fg' : 'border-line bg-transparent text-fg',
+                      filled && !grade && 'animate-[ink-tile-pop_140ms_ease]',
+                    )}
+                    style={grade ? { transitionDelay: `${index * 130}ms` } : undefined}
+                  >
+                    {filled ? letter : ''}
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+
       {finished ? (
-        <div className="mt-5 rounded-tile border border-line bg-surface p-4">
-          <p className="text-[13px] text-muted">{solved ? 'Solved.' : 'Out of guesses.'} The game was</p>
-          <p className="font-display mt-0.5 text-[20px] font-semibold text-fg">{puzzle.game.title}</p>
+        <div className="mt-4 rounded-tile border border-line bg-surface p-3">
+          <p className="text-[13px] text-muted">
+            {solved ? `Got it in ${guesses.length}.` : 'Out of tries.'} The word was{' '}
+            <span className="font-semibold uppercase text-fg">{answer}</span>
+          </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="primary" size="sm" onClick={() => navigate(gamePath(puzzle.game))}>
-              <Play className="size-3.5" />
-              Play it
-            </Button>
             <Button variant="secondary" size="sm" onClick={share}>
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? 'Copied' : 'Copy score'}
             </Button>
+            <span className="text-[12px] text-faint">New word at midnight.</span>
           </div>
-          <p className="mt-3 text-[12px] leading-relaxed text-faint">A new game tomorrow. Same link, no account.</p>
         </div>
-      ) : (
-        <form className="mt-5" onSubmit={submit}>
-          <div className="flex gap-2">
-            <input
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              placeholder="Type the game's name"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              enterKeyHint="go"
-              autoFocus
-              list="ink-daily-games"
-              aria-label="Guess the game"
-              className="h-11 min-w-0 flex-1 rounded-control border border-line bg-surface px-3 text-[15px] text-fg outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-accent/40"
-            />
-            <Button type="submit" size="sm" disabled={!value.trim()}>
-              Guess
-            </Button>
-          </div>
-          <datalist id="ink-daily-games">
-            {titles.map((title) => (
-              <option key={title} value={title} />
+      ) : null}
+
+      <div className="mt-5 grid gap-1.5">
+        {KEYS.map((row, rowIndex) => (
+          <div key={row} className="flex justify-center gap-1.5">
+            {rowIndex === 2 ? (
+              <button
+                type="button"
+                onClick={() => press('enter')}
+                className="h-11 flex-1 rounded-tile border border-line bg-surface text-[11px] font-semibold uppercase tracking-[0.08em] text-muted active:bg-surface-2 sm:flex-none sm:w-[52px]"
+              >
+                Enter
+              </button>
+            ) : null}
+            {row.split('').map((letter) => (
+              <button
+                key={letter}
+                type="button"
+                onClick={() => press(letter)}
+                className={cx(
+                  'h-11 flex-1 rounded-tile border text-[15px] font-semibold uppercase transition-colors active:scale-[0.97]',
+                  keyboard[letter] ? TILE[keyboard[letter]] : 'border-line bg-surface text-fg',
+                )}
+              >
+                {letter}
+              </button>
             ))}
-          </datalist>
-          <p className="mt-2 text-[12px] text-faint">
-            {left} guess{left === 1 ? '' : 'es'} left. Close enough counts — spelling does not have to be exact.
-          </p>
-        </form>
-      )}
-
-      {/* The cover is the last two hints, so it stays hidden until the guesses have earnt it. */}
-      <div className="mt-6 overflow-hidden rounded-tile border border-line bg-surface">
-        {coverStage === 0 ? (
-          <div className="grid h-[132px] place-items-center text-[12px] uppercase tracking-[0.16em] text-faint">
-            cover hidden
+            {rowIndex === 2 ? (
+              <button
+                type="button"
+                onClick={() => press('backspace')}
+                aria-label="Delete"
+                className="h-11 flex-1 rounded-tile border border-line bg-surface text-[13px] font-semibold text-muted active:bg-surface-2 sm:flex-none sm:w-[52px]"
+              >
+                ⌫
+              </button>
+            ) : null}
           </div>
-        ) : (
-          <img
-            src={gameThumbUrl(puzzle.game)}
-            alt={coverStage === 2 ? puzzle.game.title : 'The cover, blurred'}
-            className={cx('h-[132px] w-full object-cover transition-[filter] duration-500', coverStage === 1 && 'blur-[14px]')}
-            style={{ objectPosition: 'center 30%' }}
-          />
-        )}
-      </div>
-
-      <ul className="mt-4 space-y-2">
-        {puzzle.hints.map((hint, index) => (
-          <li
-            key={`${hint.label}-${index}`}
-            className={cx(
-              'flex items-center justify-between rounded-control border px-3 py-2 text-[13px]',
-              index < hints.length ? 'border-line bg-surface text-fg' : 'border-dashed border-line/60 text-faint',
-            )}
-          >
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">{hint.label}</span>
-            <span className={cx('font-medium', index < hints.length ? 'text-fg' : 'text-faint')}>
-              {index < hints.length ? (hint.label === 'Cover' ? 'revealed' : hint.value) : 'locked'}
-            </span>
-          </li>
         ))}
-      </ul>
-
-      <ol className="mt-6 space-y-1.5">
-        {Array.from({ length: MAX_GUESSES }).map((_, index) => {
-          const guess = guesses[index]
-          const won = guess ? isCorrect(guess, puzzle.game) : false
-          return (
-            <li
-              key={index}
-              className={cx(
-                'flex h-9 items-center rounded-control border px-3 text-[13.5px]',
-                guess ? (won ? 'border-accent/40 bg-accent/10 font-medium text-fg' : 'border-line bg-surface text-muted') : 'border-dashed border-line/60 text-faint',
-              )}
-            >
-              {guess ?? '—'}
-            </li>
-          )
-        })}
-      </ol>
+      </div>
     </main>
   )
 }
