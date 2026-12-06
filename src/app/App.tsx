@@ -29,7 +29,6 @@ import { BuffyCode } from './pages/BuffyCode'
 import { Chat } from './pages/Chat'
 import { Daily } from './pages/Daily'
 import { RealOrFake } from './pages/Fake'
-import { Join } from './pages/Join'
 import { Wheel } from './pages/Wheel'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
@@ -242,7 +241,6 @@ function Gate() {
           <Route path="chat" element={<Chat />} />
           <Route path="daily" element={<Daily />} />
           <Route path="daily/fake" element={<RealOrFake />} />
-          <Route path="daily/join" element={<Join />} />
           <Route path="daily/wheel" element={<Wheel />} />
           <Route path="c/:id" element={<Chat />} />
           <Route path="buffy" element={<Buffy />} />
