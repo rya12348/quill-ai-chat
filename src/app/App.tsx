@@ -14,7 +14,6 @@ import { ConnectionRecovery } from './components/ConnectionRecovery'
 import { RoomNotifications } from './components/RoomNotifications'
 import { OfflineBanner } from './components/OfflineBanner'
 import { Shell } from './components/Shell'
-import { AllowAdsCard } from './components/AllowAdsCard'
 import { Spinner, ToastProvider } from './components/ui'
 import { ApiError, useMe } from './lib/api'
 import { refreshAdTags } from './lib/ad-tags'
@@ -296,9 +295,6 @@ export function App() {
             <PageViewAds />
             <ConnectionRecovery />
             <OfflineBanner />
-            {/* The one earning path a blocker leaves open is a person saying
-                yes, so the ask sits beside the page rather than inside it. */}
-            <AllowAdsCard />
             <BacktickNewTab />
             <Routes>
               <Route path="/s/:token" element={<SharedChat />} />

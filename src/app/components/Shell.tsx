@@ -12,6 +12,7 @@ import { ProjectNav } from './ProjectNav'
 import { cx } from '../lib/cx'
 import { DAY_GROUPS, dayGroup } from '../lib/format'
 import { useTurn } from '../lib/turn'
+import { AllowAdsCard } from './AllowAdsCard'
 import { InkThinking } from './InkThinking'
 import { Avatar, Button, ConfirmDialog, Dialog, Input, Menu, useToast } from './ui'
 
@@ -134,6 +135,9 @@ export function Shell() {
               </div>
             </header>
           )}
+          {/* The one earning path a blocker leaves open is a person saying yes.
+              A game surface is never covered by it: the playing is why they came. */}
+          {!isGameSurface && <AllowAdsCard />}
           <Outlet />
         </div>
       </MobileNavContext.Provider>
