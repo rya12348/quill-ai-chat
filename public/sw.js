@@ -75,12 +75,28 @@ self.addEventListener('activate', (event) => {
 // files, oldest dropped first, so a shared school Chromebook never runs out of
 // storage for the sake of a game it played last month.
 const GAME_CACHE = 'ink-game-files-v2'
-const GAME_TTL = 14 * 24 * 60 * 60 * 1000
-const GAME_FILE_MAX = 12 * 1024 * 1024
-const GAME_FILES_MAX = 400
+// A fortnight held roughly two games' worth of files, so a device that plays
+// three was downloading the oldest one again every visit. Nothing about a game
+// file changes under its address, and a month is longer than any school week.
+const GAME_TTL = 30 * 24 * 60 * 60 * 1000
+// A Unity build's data file is often past a dozen megabytes; those were the
+// largest files a play asked for and the ones that kept being asked for again.
+const GAME_FILE_MAX = 32 * 1024 * 1024
+const GAME_FILES_MAX = 1200
+// Trimmed below the cap in one pass rather than one file per insert: at a
+// twelve-hundred-entry cache, scanning on every new file costs more than the
+// files it is making room for.
+const GAME_FILES_TARGET = 960
 const GAME_KEPT_AT = 'x-ink-kept-at'
+// A browsed site can ship a new app.js under the address the old one had, so a
+// script or a stylesheet from one is never kept: the art, the fonts, the audio
+// and the engine binaries under a fixed address are (see `FILE` in
+// public/game-sw.js, which makes the same distinction for the same reason).
 const GAME_FILE =
-  /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|txt|xml)$/i
+  /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a)$/i
+// A Poki release lives under its own version segment, so nothing below it can
+// change under the same address: there, scripts and data are as keepable as art.
+const POKI_FILE = /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|txt|xml)$/i
 // An engine that asks for `…/level1` or `…/audio?track=3` names no extension at
 // all, so the list above missed exactly the files it then refetched on every
 // visit. The type the host answered with is the better test, and a document or
@@ -116,7 +132,7 @@ async function keepGameFile(key, response) {
     dated.push([Number(held?.headers.get(GAME_KEPT_AT) ?? 0), request])
   }
   dated.sort((a, b) => a[0] - b[0])
-  for (const [, request] of dated.slice(0, keys.length - GAME_FILES_MAX)) await cache.delete(request)
+  for (const [, request] of dated.slice(0, keys.length - GAME_FILES_TARGET)) await cache.delete(request)
 }
 
 async function cacheFirstGameFile(event, request, url) {
@@ -130,7 +146,8 @@ async function cacheFirstGameFile(event, request, url) {
     }
     const response = await fetch(request)
     const type = (response.headers.get('content-type') || '').toLowerCase()
-    if (response.ok && (GAME_FILE.test(url.pathname) || GAME_TYPE.test(type))) {
+    const pattern = url.pathname.startsWith('/api/poki-game/') ? POKI_FILE : GAME_FILE
+    if (response.ok && (pattern.test(url.pathname) || GAME_TYPE.test(type))) {
       event.waitUntil(keepGameFile(key, response.clone()).catch(() => {}))
     }
     return response

@@ -35,9 +35,13 @@
  * thing off without asking anyone to clear anything.
  */
 const CACHE = 'ink-pxy-files-v2'
-const TTL = 14 * 24 * 60 * 60 * 1000
-const MAX_FILE = 12 * 1024 * 1024
-const MAX_FILES = 400
+// Same reasoning as the app's own worker: a game file does not change under its
+// address, thirty days outlasts any school week, and a build's data file is
+// routinely larger than a dozen megabytes.
+const TTL = 30 * 24 * 60 * 60 * 1000
+const MAX_FILE = 32 * 1024 * 1024
+const MAX_FILES = 1200
+const TARGET_FILES = 960
 const AT = 'x-ink-kept-at'
 // Engine binaries, models, fonts, images and audio: the large, content-addressed
 // files that make up most of a site's payload and practically never change
@@ -111,7 +115,7 @@ async function keep(cache, key, response) {
     dated.push([Number(held && held.headers.get(AT)) || 0, request])
   }
   dated.sort((a, b) => a[0] - b[0])
-  for (const entry of dated.slice(0, keys.length - MAX_FILES)) await cache.delete(entry[1])
+  for (const entry of dated.slice(0, keys.length - TARGET_FILES)) await cache.delete(entry[1])
 }
 
 async function serve(event, request, key) {
