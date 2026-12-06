@@ -449,11 +449,14 @@ export function Arcade() {
       </section>
 
       <div className="mx-auto w-full max-w-[1680px] px-2 pb-16 pt-5 md:px-4">
-        {/* Above the fold. Every other unit sits under a full grid of games,
-            where a session that only looks at the first screen produced no
-            impression at all; this is the one 300×250 a visitor sees without
-            scrolling. */}
-        <DisplayAdSlot />
+        {/* Above the fold, and now the native banner rather than the 300×250.
+            Adsterra's statistics for this site: the native unit earned $18.58
+            CPM on 24 impressions while the 300×250 earned $0.00 on 381 and the
+            728×90 $0.00 on 83. The unit that pays is the one that gets the
+            impressions nobody scrolls for. There is one native container per
+            page on purpose — the script fills the element carrying its own id,
+            so a second copy would only fill the first. */}
+        <NativeAdCard />
 
         {shownApps.length > 0 && (
           <section className="mt-4 px-1" aria-labelledby="arcade-apps">
@@ -516,7 +519,6 @@ export function Arcade() {
             </div>
           )}
           <DisplayAdSlot />
-          <NativeAdCard />
           <AdSlot placement="shelfTop" />
           <AdSlot placement="shelfBottom" />
         </section>
