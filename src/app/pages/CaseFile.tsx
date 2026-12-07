@@ -105,6 +105,8 @@ type Saved = {
   hints: number
   attempts: boolean[]
   status: Status
+  /** Statements already wrung dry, struck through on the page. */
+  used: number[]
 }
 
 const ink = {
@@ -157,7 +159,7 @@ export function CaseFile() {
   const storageKey = `ink-case:${dayKey()}`
 
   const [saved, setSaved] = useState<Saved>(() => {
-    const fresh: Saved = { marks: emptyMarks(), strikes: 0, hints: 0, attempts: [], status: 'open' }
+    const fresh: Saved = { marks: emptyMarks(), strikes: 0, hints: 0, attempts: [], status: 'open', used: [] }
     try {
       const raw = localStorage.getItem(`ink-case:${dayKey()}`)
       if (!raw) return fresh
@@ -171,6 +173,7 @@ export function CaseFile() {
         hints: typeof parsed.hints === 'number' ? Math.min(MAX_HINTS, parsed.hints) : 0,
         attempts: Array.isArray(parsed.attempts) ? parsed.attempts.filter((v) => typeof v === 'boolean') : [],
         status: parsed.status === 'solved' || parsed.status === 'failed' ? parsed.status : 'open',
+        used: Array.isArray(parsed.used) ? parsed.used.filter((n): n is number => typeof n === 'number') : [],
       }
     } catch {
       return fresh
@@ -445,22 +448,44 @@ export function CaseFile() {
                 <span className="tracking-[0.1em]">{day.clues.length}</span>
               </h2>
               <ol className="mt-3 space-y-3">
-                {day.clues.map((clue, i) => (
-                  <li key={clue} className="flex gap-3">
-                    <span
-                      className="mt-[3px] grid size-[19px] shrink-0 place-items-center rounded-full border font-display text-[10.5px] leading-none"
-                      style={{ borderColor: ink.rule, color: ink.red }}
-                    >
-                      {i + 1}
-                    </span>
-                    <p className="font-display text-[15px] leading-[1.45]">{clue}</p>
-                  </li>
-                ))}
+                {day.clues.map((clue, i) => {
+                  const used = saved.used.includes(i)
+                  return (
+                    <li key={clue}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSaved({
+                            ...saved,
+                            used: used ? saved.used.filter((n) => n !== i) : [...saved.used, i],
+                          })
+                        }
+                        aria-pressed={used}
+                        title={used ? 'Un-strike this statement' : 'Strike this statement out'}
+                        className="group flex w-full gap-3 text-left transition-opacity hover:opacity-80"
+                        style={{ opacity: used ? 0.38 : 1 }}
+                      >
+                        <span
+                          className="mt-[3px] grid size-[19px] shrink-0 place-items-center rounded-full border font-display text-[10.5px] leading-none"
+                          style={{ borderColor: ink.rule, color: ink.red, textDecoration: 'none' }}
+                        >
+                          {i + 1}
+                        </span>
+                        <p
+                          className="font-display text-[15px] leading-[1.45]"
+                          style={{ textDecoration: used ? 'line-through' : 'none', textDecorationThickness: '1px' }}
+                        >
+                          {clue}
+                        </p>
+                      </button>
+                    </li>
+                  )
+                })}
               </ol>
 
               <p className="mt-5 border-l-2 pl-3 font-display text-[13px] italic leading-[1.5]" style={{ borderColor: ink.rule, color: ink.muted }}>
                 Every statement is true. There is exactly one arrangement of guests, rooms, objects and
-                times that satisfies all of them.
+                times that satisfies all of them. Tap a statement to strike it out once you have used it.
               </p>
             </div>
 
