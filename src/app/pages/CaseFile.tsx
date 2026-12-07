@@ -528,15 +528,19 @@ export function CaseFile() {
               </div>
 
               <div className="mt-3 overflow-hidden rounded-[2px] border" style={{ borderColor: ink.line, backgroundColor: ink.paper2 }}>
-                <div className="grid" style={{ gridTemplateColumns: 'minmax(74px,1.15fr) repeat(5, minmax(0,1fr))' }}>
+                <div className="grid" style={{ gridTemplateColumns: 'minmax(60px,1.1fr) repeat(5, minmax(0,1fr))' }}>
                   <div />
                   {values.map((value) => (
                     <div
                       key={value}
-                      className="flex min-h-[52px] items-end justify-center border-l px-0.5 pb-1.5 text-center text-[9.5px] font-semibold uppercase leading-[1.15] tracking-[0.04em]"
+                      className="flex min-h-[52px] items-end justify-center border-l px-0.5 pb-1.5 text-center text-[9px] font-semibold uppercase leading-[1.15] tracking-[0.01em] max-sm:min-h-[74px] max-sm:items-center max-sm:pb-0 max-sm:text-[9.5px] sm:text-[9.5px] sm:tracking-[0.04em]"
                       style={{ borderColor: ink.line, color: ink.muted }}
                     >
-                      <span className="line-clamp-3">{value}</span>
+                      {/* A five-column grid at 390px cannot hold “Conservatory”
+                          horizontally, so the headings stand up on phones. */}
+                      <span className="min-w-0 break-words max-sm:[writing-mode:vertical-rl] max-sm:rotate-180 max-sm:whitespace-nowrap">
+                        {value}
+                      </span>
                     </div>
                   ))}
                   {rows.map((suspect, row) => (
