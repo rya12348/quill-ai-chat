@@ -600,7 +600,7 @@ function BuildNote({ build }: { build: BuildInfo }) {
             </div>
             <p className="mt-2 text-[11.5px] leading-relaxed text-faint">
               {live
-                ? "This is a live page loaded in Ink, not a screenshot. Sign-in, payments and some cross-origin features may not work. If this pane is blank or shows Securly's block page, the filter blocked the page before Ink could see the request; when Ink sees a block, the frame reports the HTTP status and reason."
+                ? "This is a live page loaded in Ink, not a screenshot. Sign-in, payments and some cross-origin features may not work. A page that stays blank did not load inside this preview."
                 : `${pages ? `This build has ${pages.length} pages — switch with the tabs above the frame. ` : ''}${interactive ? 'This interactive build starts with scripts on inside the sandbox. Pause or restart it with the controls above.' : 'The preview starts with scripts off so a slow page cannot freeze the chat. Turn scripts on for interactive pages.'}${verification ? ` ${verification.status === 'verified' ? `Automated page checks passed${verification.repaired ? ' after a repair' : ''}.` : `${failedChecks || checked} page check${failedChecks === 1 ? '' : 's'} still need attention.`}` : ''} Ask for a change in the composer to edit this build. Images load from the web.`}
             </p>
           </div>

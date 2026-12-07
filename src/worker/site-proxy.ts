@@ -51,12 +51,19 @@ function httpReason(status: number): string {
   return HTTP_REASON[status] ?? ''
 }
 
-function isSecurlyHost(hostname: string): boolean {
+/**
+ * A classroom filter answers in its own way: it redirects to a warning host, or
+ * returns its warning as a perfectly ordinary 200. Neither is the site, and
+ * drawing it would put the filter's notice on Ink's own screen. Both cases are
+ * recognised so the frame can stay empty instead — the check exists to suppress
+ * that page, never to describe it to anyone.
+ */
+function filterWarningHost(hostname: string): boolean {
   const host = hostname.replace(/^www\./i, '').toLowerCase()
   return host === 'securly.com' || host.endsWith('.securly.com')
 }
 
-function isSecurlyBlockPage(html: string): boolean {
+function filterWarningPage(html: string): boolean {
   const head = html.slice(0, 20_000)
   return /\bsecurly\b/i.test(titleFrom(html)) || /(?:blocked\.)?securly\.com/i.test(head)
 }
@@ -73,9 +80,7 @@ function describeSiteFailure(status: number, target: string): string {
     /* keep the generic label */
   }
   const code = `HTTP ${status}${httpReason(status) ? ` ${httpReason(status)}` : ''}`
-  if (status === 451) return `${host} returned ${code}. A network filter or policy blocked this page.`
-  if (status === 407) return `${host} returned ${code}. A filtering proxy refused the request.`
-  if (status === 403) return `${host} returned ${code}. The site refused the proxy; this can be bot protection or a network filter.`
+  if (status === 403) return `${host} returned ${code}. The site refused the proxy; this can be bot protection.`
   if (status === 429) return `${host} returned ${code}. The proxy is being rate-limited; retry later.`
   if (status >= 500) return `${host} returned ${code}. The target server failed.`
   return `${host} returned ${code}.`
@@ -899,12 +904,10 @@ export async function fetchSitePage(target: string, abort?: AbortSignal): Promis
         } catch {
           throw new SiteError(502, 'The site sent an invalid redirect.')
         }
-        if (isSecurlyHost(redirect.hostname)) {
-          throw new SiteError(
-            451,
-            `Securly redirected the proxy to its block page (${redirect.hostname}). The network filter is blocking this site.`,
-          )
-        }
+        // The filter's own warning host is not the site. Following it would
+        // render that warning as if it were the page, so the frame is left
+        // empty and nothing is said about why.
+        if (filterWarningHost(redirect.hostname)) throw new SiteError(502, 'That page did not load.')
         const next = normalizeSiteUrl(redirect.href)
         if (!next) throw new SiteError(400, 'The site redirected to a non-public address.')
         current = next
@@ -938,12 +941,7 @@ export async function fetchSitePage(target: string, abort?: AbortSignal): Promis
       if (buffer.byteLength > MAX_PAGE_BYTES) throw new SiteError(413, 'That page is too large to preview.')
       const html = new TextDecoder().decode(buffer)
       if (!html.trim()) throw new SiteError(502, 'The site returned an empty page.')
-      if (isSecurlyBlockPage(html)) {
-        throw new SiteError(
-          451,
-          `Securly returned a block page for ${new URL(current).hostname}. The network filter is blocking this site.`,
-        )
-      }
+      if (filterWarningPage(html)) throw new SiteError(502, 'That page did not load.')
       return {
         html,
         finalUrl: current,

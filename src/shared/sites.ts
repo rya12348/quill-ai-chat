@@ -2,7 +2,7 @@
  * Shortcuts for the Ink Browser.
  *
  * Every tile opens inside Ink's own proxy. A tile never sends the tab to the
- * real domain, so a network filter (Securly and the like) never sees the site,
+ * real domain, so a network filter never sees the site,
  * and it never uses the cloud browser, which belongs to the AI Agent alone
  * (see AGENTS.md).
  */
