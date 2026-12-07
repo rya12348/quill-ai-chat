@@ -46,6 +46,10 @@ import { WebBrowser } from './pages/WebBrowser'
 // of the initial chat bundle so opening Ink does not download them first.
 const PdfWorkbench = lazy(() => import('./pages/PdfWorkbench').then((module) => ({ default: module.PdfWorkbench })))
 
+// Case File carries a year of generated puzzles (hundreds of kB); load it when
+// the case page is opened, not on the front door.
+const CaseFile = lazy(() => import('./pages/CaseFile').then((module) => ({ default: module.CaseFile })))
+
 // networkMode 'always' keeps cached queries running when the browser is
 // offline: the service worker answers from its cache instead of pausing them.
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000, networkMode: 'always' } } })
@@ -244,6 +248,14 @@ function Gate() {
           <Route path="daily/fake" element={<RealOrFake />} />
           <Route path="daily/join" element={<Join />} />
           <Route path="daily/wheel" element={<Wheel />} />
+          <Route
+            path="daily/case"
+            element={
+              <Suspense fallback={<div className="grid min-h-0 flex-1 place-items-center p-10"><Spinner /></div>}>
+                <CaseFile />
+              </Suspense>
+            }
+          />
           <Route path="c/:id" element={<Chat />} />
           <Route path="buffy" element={<Buffy />} />
           <Route path="buffy/code" element={<BuffyCode />} />

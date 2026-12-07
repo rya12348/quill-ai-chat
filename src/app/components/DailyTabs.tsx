@@ -7,6 +7,7 @@ const TABS = [
   { key: 'fake', to: '/daily/fake', label: 'Real or fake' },
   { key: 'join', to: '/daily/join', label: 'Join' },
   { key: 'wheel', to: '/daily/wheel', label: 'Wheel' },
+  { key: 'case', to: '/daily/case', label: 'Case File' },
 ] as const
 
 export type DailyKey = (typeof TABS)[number]['key']
