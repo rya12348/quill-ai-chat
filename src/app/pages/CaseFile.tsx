@@ -467,13 +467,13 @@ export function CaseFile() {
                       >
                         <span
                           className="mt-[3px] grid size-[19px] shrink-0 place-items-center rounded-full border font-display text-[10.5px] leading-none"
-                          style={{ borderColor: ink.rule, color: ink.red, textDecoration: 'none' }}
+                          style={{ borderColor: ink.rule, color: ink.red }}
                         >
                           {i + 1}
                         </span>
                         <p
                           className="font-display text-[15px] leading-[1.45]"
-                          style={{ textDecoration: used ? 'line-through' : 'none', textDecorationThickness: '1px' }}
+                          style={{ textDecorationLine: used ? 'line-through' : 'none', textDecorationThickness: '1px' }}
                         >
                           {clue}
                         </p>
