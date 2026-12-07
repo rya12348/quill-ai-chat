@@ -12,37 +12,6 @@ export function caseFor(index = dayIndex()): CaseDay {
 
 export type Dim = 'room' | 'object' | 'time'
 
-/**
- * A deduction sheet is three five-by-five matrices, one per attribute. 0 is
- * untouched, 1 is ruled out, 2 is confirmed.
- */
-export type Marks = Record<Dim, number[]>
-
-export function emptyMarks(): Marks {
-  return {
-    room: Array<number>(25).fill(0),
-    object: Array<number>(25).fill(0),
-    time: Array<number>(25).fill(0),
-  }
-}
-
-export function cellKey(row: number, col: number): number {
-  return row * 5 + col
-}
-
-/**
- * Confirming a cell rules out the rest of its row and column: the classic
- * logic-grid rule, and without it the sheet is busywork instead of deduction.
- */
-export function confirmCell(marks: Marks, dim: Dim, row: number, col: number): Marks {
-  const next = [...marks[dim]]
-  for (let i = 0; i < 5; i++) {
-    next[cellKey(row, i)] = i === col ? 2 : 1
-    next[cellKey(i, col)] = i === row ? 2 : 1
-  }
-  return { ...marks, [dim]: next }
-}
-
 export type Accusation = { suspect: string; room: string; object: string }
 
 export function verdict(accusation: Accusation, day: CaseDay) {

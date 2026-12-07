@@ -2,7 +2,7 @@
  * Independent check of the generated cases.
  *
  * This deliberately does not reuse the generator's predicates: it reads the
- * clue *text* and re-derives a constraint from it, then counts every world that
+ * clue *text*, re-derives a constraint from it, then counts every world that
  * satisfies all of them. If a template ever drifts from its predicate, or the
  * shipped answer is not the only one, this fails.
  *
@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs'
 
-const SAMPLES = Number(process.argv[2] || 6)
+const SAMPLES = Number(process.argv[2] || 8)
 
 const source = fs.readFileSync('src/data/cases.ts', 'utf8')
 const marker = source.indexOf('export const CASES')
@@ -31,17 +31,13 @@ function permutations(n) {
   return out
 }
 
-const P = permutations(5)
+const P = permutations(3)
 
 const norm = (text) => text.trim().toLowerCase().replace(/^the\s+/, '')
 
-/**
- * Turns one clue string into a predicate over (roomPerm, objPerm, timePerm).
- * Text is split by its sentence shape, then each side is looked up in the
- * case's vocabulary — deliberately mirroring how a reader parses it.
- */
+/** Turns one printed clue into a predicate over (room, object, time) permutations. */
 function parseClue(clue, day) {
-  const suspects = day.suspects.map(norm)
+  const names = day.suspects.map((name) => name.trim())
   const rooms = day.rooms.map(norm)
   const objects = day.objects.map(norm)
   const times = day.times.map((t) => t.trim())
@@ -50,38 +46,43 @@ function parseClue(clue, day) {
     if (index < 0) throw new Error(`unknown ${what} “${value}” in clue: ${clue}`)
     return index
   }
-  const person = (value) => need(suspects.indexOf(norm(value)), 'person', value)
+  const person = (value) => need(names.indexOf(value.trim()), 'person', value)
   const roomAt = (value) => need(rooms.indexOf(norm(value)), 'room', value)
   const objectAt = (value) => need(objects.indexOf(norm(value)), 'object', value)
   const timeAt = (value) => need(times.indexOf(value.trim()), 'time', value)
 
   let m
-  if ((m = /^(.+?) was not in (.+?)\.$/.exec(clue))) {
+  if ((m = /^(.+?) wasn't in (.+?)\.$/.exec(clue))) {
     const s = person(m[1])
     const r = roomAt(m[2])
     return (room) => room[s] !== r
   }
-  if ((m = /^(.+?) never had (.+?) in their possession\.$/.exec(clue))) {
+  if ((m = /^(.+?) didn't have (.+?)\.$/.exec(clue))) {
     const s = person(m[1])
     const o = objectAt(m[2])
     return (room, obj) => obj[s] !== o
   }
-  if ((m = /^(.+?) was found in (.+?)\.$/.exec(clue))) {
+  if ((m = /^(.+?) says they left at (.+?)\.$/.exec(clue))) {
+    const s = person(m[1])
+    const t = timeAt(m[2])
+    return (room, obj, time) => time[s] === t
+  }
+  if ((m = /^(.+?) turned up in (.+?)\.$/.exec(clue))) {
     const o = objectAt(m[1])
     const r = roomAt(m[2])
     return (room, obj) => obj.indexOf(o) === room.indexOf(r)
   }
-  if ((m = /^(.+?) was last accounted for at (.+?)\.$/.exec(clue))) {
-    const o = objectAt(m[1])
-    const t = timeAt(m[2])
-    return (room, obj, time) => time[obj.indexOf(o)] === t
-  }
-  if ((m = /^Whoever was in (.+?) had arrived at (.+?)\.$/.exec(clue))) {
+  if ((m = /^Whoever was in (.+?) left at (.+?)\.$/.exec(clue))) {
     const r = roomAt(m[1])
     const t = timeAt(m[2])
     return (room, obj, time) => time[room.indexOf(r)] === t
   }
-  if ((m = /^(.+?) was in the house before (.+?)\.$/.exec(clue))) {
+  if ((m = /^Whoever had (.+?) left at (.+?)\.$/.exec(clue))) {
+    const o = objectAt(m[1])
+    const t = timeAt(m[2])
+    return (room, obj, time) => time[obj.indexOf(o)] === t
+  }
+  if ((m = /^(.+?) left before (.+?)\.$/.exec(clue))) {
     const a = person(m[1])
     const b = person(m[2])
     return (room, obj, time) => time[a] < time[b]
@@ -96,8 +97,8 @@ const stride = Math.max(1, Math.floor(cases.length / SAMPLES))
 for (let index = 0; index < cases.length && checked < SAMPLES; index += stride) {
   const day = cases[index]
   const predicates = day.clues.map((clue) => parseClue(clue, day))
-
   const truthRow = day.solution
+
   const expected = {
     room: P.findIndex((perm) => perm.every((r, s) => day.rooms[r] === truthRow[s].room)),
     obj: P.findIndex((perm) => perm.every((o, s) => day.objects[o] === truthRow[s].object)),
@@ -105,34 +106,21 @@ for (let index = 0; index < cases.length && checked < SAMPLES; index += stride) 
   }
 
   let solutions = 0
-  let firstSolution = null
-  for (let ri = 0; ri < 120; ri++) {
+  let first = null
+  for (let ri = 0; ri < P.length; ri++) {
     const room = P[ri]
-    for (let oi = 0; oi < 120; oi++) {
+    for (let oi = 0; oi < P.length; oi++) {
       const obj = P[oi]
-      for (let ti = 0; ti < 120; ti++) {
+      for (let ti = 0; ti < P.length; ti++) {
         const time = P[ti]
-        let ok = true
-        for (const rule of predicates) {
-          if (!rule(room, obj, time)) { ok = false; break }
-        }
-        if (!ok) continue
+        if (!predicates.every((rule) => rule(room, obj, time))) continue
         solutions++
-        if (!firstSolution) firstSolution = { ri, oi, ti }
-        if (solutions > 1) break
+        if (!first) first = { ri, oi, ti }
       }
-      if (solutions > 1) break
     }
-    if (solutions > 1) break
   }
 
-  const answerMatches =
-    firstSolution &&
-    firstSolution.ri === expected.room &&
-    firstSolution.oi === expected.obj &&
-    firstSolution.ti === expected.time
-
-  // the shipped answer must also actually be a solution
+  const answerMatches = first && first.ri === expected.room && first.oi === expected.obj && first.ti === expected.time
   const shipped =
     expected.room >= 0 &&
     expected.obj >= 0 &&
