@@ -2,6 +2,7 @@ import { Check, Copy, Lightbulb, RotateCcw, Volume2, VolumeX, X } from 'lucide-r
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { clock, readHistory, statsFrom } from '../../shared/case-stats'
 import { caseFor, confirmCell, emptyMarks, shareText, verdict, type Accusation, type CaseDay, type Dim, type Marks } from '../../shared/casefile'
 import { dayIndex, dayKey, dayNumber } from '../../shared/daily'
 import { DailyTabs } from '../components/DailyTabs'
@@ -12,6 +13,11 @@ import { cx } from '../lib/cx'
  * five arrival times, three bijections and one killer. The clue list is a
  * sufficient set, so the whole thing can be reasoned out on paper — which is
  * exactly what the sheet on the right is for.
+ *
+ * Built on the frame that makes daily puzzles stick: one case, the same for
+ * everybody, a streak that forgives one missed day, a stats page worth
+ * protecting, a spoiler-free result worth posting, and a countdown so the next
+ * case is something to wait for.
  */
 
 const MAX_STRIKES = 3
@@ -39,7 +45,7 @@ function soundEnabled() {
   }
 }
 
-function play(kind: 'rule-out' | 'confirm' | 'stamp' | 'miss') {
+function play(kind: 'rule-out' | 'confirm' | 'stamp' | 'miss' | 'milestone') {
   if (!soundEnabled()) return
   try {
     if (!audioContext) {
@@ -94,6 +100,11 @@ function play(kind: 'rule-out' | 'confirm' | 'stamp' | 'miss') {
       blip(220, 180, 0.12, 0.05, 'sine')
       blip(168, 132, 0.16, 0.045, 'sine', 0.11)
     }
+    if (kind === 'milestone') {
+      blip(523, 523, 0.1, 0.05, 'triangle')
+      blip(659, 659, 0.1, 0.05, 'triangle', 0.1)
+      blip(784, 784, 0.16, 0.055, 'triangle', 0.2)
+    }
   } catch {
     // Audio is a garnish: never let it break a turn.
   }
@@ -107,6 +118,10 @@ type Saved = {
   status: Status
   /** Statements already wrung dry, struck through on the page. */
   used: number[]
+  /** When this case was first opened, so the clock survives a reload. */
+  startedAt?: number
+  /** Set once, when the case closes; the clock stops there. */
+  seconds?: number
 }
 
 const ink = {
@@ -152,6 +167,15 @@ function solvedMarks(day: CaseDay): Marks {
   return marks
 }
 
+/** HH:MM:SS until the next local midnight. */
+function remaining(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const seconds = total % 60
+  return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':')
+}
+
 export function CaseFile() {
   const today = useMemo(() => dayNumber(), [])
   const index = useMemo(() => dayIndex(), [])
@@ -174,6 +198,8 @@ export function CaseFile() {
         attempts: Array.isArray(parsed.attempts) ? parsed.attempts.filter((v) => typeof v === 'boolean') : [],
         status: parsed.status === 'solved' || parsed.status === 'failed' ? parsed.status : 'open',
         used: Array.isArray(parsed.used) ? parsed.used.filter((n): n is number => typeof n === 'number') : [],
+        startedAt: typeof parsed.startedAt === 'number' ? parsed.startedAt : undefined,
+        seconds: typeof parsed.seconds === 'number' ? parsed.seconds : undefined,
       }
     } catch {
       return fresh
@@ -188,6 +214,15 @@ export function CaseFile() {
   const [note, setNote] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [showVerdict, setShowVerdict] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const [tip, setTip] = useState(() => {
+    try {
+      return localStorage.getItem('ink-case:ui') !== '1'
+    } catch {
+      return false
+    }
+  })
 
   useEffect(() => {
     try {
@@ -197,44 +232,63 @@ export function CaseFile() {
     }
   }, [saved, storageKey])
 
+  // The clock runs whether the sheet is open or the verdict is on screen, so
+  // the countdown to tomorrow keeps moving.
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  // A case that was opened before the timer existed still gets a start time.
+  useEffect(() => {
+    if (saved.status !== 'open' || saved.startedAt) return
+    setSaved((current) => ({ ...current, startedAt: Date.now() }))
+  }, [saved.status, saved.startedAt])
+
   useEffect(() => {
     if (saved.status !== 'open') setShowVerdict(true)
   }, [saved.status])
 
   useEffect(() => {
-    if (!accusing) return
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setAccusing(false)
+    if (!accusing && !statsOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setAccusing(false)
+      setStatsOpen(false)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [accusing])
+  }, [accusing, statsOpen])
 
   // Today counts from state, not storage: the write lands in an effect, after
   // the render that shows the verdict.
-  const streak = useMemo(() => {
-    let run = saved.status === 'solved' ? 1 : 0
-    const cursor = new Date()
-    for (let i = 1; i < 400; i++) {
-      const probe = new Date(cursor)
-      probe.setDate(probe.getDate() - i)
-      const raw = localStorage.getItem(`ink-case:${dayKey(probe)}`)
-      if (!raw) break
-      try {
-        const parsed = JSON.parse(raw) as Saved
-        if (parsed.status !== 'solved') break
-        run++
-      } catch {
-        break
-      }
-    }
-    return run
-  }, [saved.status])
+  const history = useMemo(() => readHistory(), [saved])
+  const stats = useMemo(() => statsFrom(history), [history])
+  const streak = stats.streak
+
+  const midnight = useMemo(() => {
+    const date = new Date()
+    date.setHours(24, 0, 0, 0)
+    return date.getTime()
+  }, [])
+  const untilNext = midnight - now
 
   const rows = day.suspects
   const values = columnValues(day, tab)
 
+  const dismissTip = useCallback(() => {
+    setTip(false)
+    try {
+      localStorage.setItem('ink-case:ui', '1')
+    } catch {
+      // It will simply show again next time.
+    }
+  }, [])
+
   const cycle = useCallback(
     (row: number, col: number) => {
       if (saved.status !== 'open') return
+      if (tip) dismissTip()
       const key = row * 5 + col
       const state = saved.marks[tab][key]
       // blank → ruled out → confirmed → blank, so a cell can be crossed out by
@@ -250,7 +304,7 @@ export function CaseFile() {
       setSaved({ ...saved, marks })
       if (next === 1) play('rule-out')
     },
-    [saved, tab],
+    [dismissTip, saved, tab, tip],
   )
 
   const clearSheet = useCallback(() => {
@@ -288,10 +342,12 @@ export function CaseFile() {
     const result = verdict(pick, day)
     setAccusing(false)
     setPick({ suspect: '', room: '', object: '' })
+    const seconds = saved.startedAt ? Math.max(1, Math.round((Date.now() - saved.startedAt) / 1000)) : undefined
     if (result.correct) {
-      setSaved({ ...saved, status: 'solved', attempts: [...saved.attempts, true], marks: solvedMarks(day) })
+      setSaved({ ...saved, status: 'solved', attempts: [...saved.attempts, true], marks: solvedMarks(day), seconds })
       setNote(null)
-      play('stamp')
+      const nextStreak = currentRun(history, dayKey())
+      play(nextStreak >= 3 && nextStreak % 7 === 0 ? 'milestone' : 'stamp')
       return
     }
     play('miss')
@@ -303,16 +359,15 @@ export function CaseFile() {
       attempts: [...saved.attempts, false],
       status: failed ? 'failed' : 'open',
       marks: failed ? solvedMarks(day) : saved.marks,
+      seconds: failed ? seconds : saved.seconds,
     })
     setNote(
-      failed
-        ? 'Three accusations, none of them right. The case goes cold.'
-        : `The constable checks your notes. ${result.matches === 0 ? 'Not one detail matches.' : `${result.matches} of the 3 details are right.`}`,
+      `The constable checks your notes. ${result.matches === 0 ? 'Not one detail matches.' : `${result.matches} of the 3 details are right.`}`,
     )
-  }, [day, pick, saved])
+  }, [day, history, pick, saved])
 
   const share = useCallback(async () => {
-    const text = shareText(today, saved.attempts, saved.hints)
+    const text = shareText(today, saved.attempts, saved.hints, saved.seconds ?? null, streak)
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
@@ -320,10 +375,18 @@ export function CaseFile() {
     } catch {
       setNote(text)
     }
-  }, [saved.attempts, saved.hints, today])
+  }, [saved.attempts, saved.hints, saved.seconds, streak, today])
 
   const closed = saved.status !== 'open'
   const strikeDots = Array.from({ length: MAX_STRIKES }, (_, i) => i < saved.strikes)
+  const elapsed = saved.seconds ?? (saved.startedAt ? Math.max(0, Math.floor((now - saved.startedAt) / 1000)) : 0)
+  const badges: string[] = []
+  if (saved.status === 'solved') {
+    if (saved.attempts.length === 1) badges.push('first accusation')
+    if (saved.hints === 0) badges.push('no hints')
+    if (saved.seconds !== undefined && saved.seconds <= 300) badges.push('under 5:00')
+    if (streak >= 3) badges.push(`${streak}-day streak`)
+  }
 
   return (
     <div
@@ -356,9 +419,19 @@ export function CaseFile() {
       <div className="relative mx-auto w-full max-w-[1120px] px-3 pb-16 pt-4 sm:px-6 sm:pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <DailyTabs active="case" />
-          <p className="font-display text-[13px] italic text-[#e6d7bd]/80">
-            Case № {String(today).padStart(3, '0')} · {new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}
-          </p>
+          <div className="flex items-center gap-2.5">
+            <p className="font-display text-[12.5px] italic text-[#e6d7bd]/65" title="A new case appears at midnight">
+              Next case {remaining(untilNext)}
+            </p>
+            <button
+              type="button"
+              onClick={() => setStatsOpen(true)}
+              className="rounded-full border px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#e6d7bd]/80 transition-colors hover:bg-white/10"
+              style={{ borderColor: 'rgba(230,215,189,.28)' }}
+            >
+              Stats
+            </button>
+          </div>
         </div>
 
         <article
@@ -375,15 +448,15 @@ export function CaseFile() {
           </div>
 
           <header className="relative">
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.3em]" style={{ color: ink.red }}>
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.24em]" style={{ color: ink.red }}>
               {day.victimNote}
             </p>
             <h1 className="mt-2 max-w-[24ch] font-display text-[31px] leading-[1.04] tracking-[-0.012em] sm:text-[41px]">
-              Who killed {day.victim}?
+              Who’s the murderer?
             </h1>
             <p className="mt-3 max-w-[64ch] font-display text-[15.5px] leading-[1.55] sm:text-[16.5px]" style={{ color: ink.muted }}>
-              Five guests, five rooms, five things now in evidence, five arrival times — no two alike. The coroner
-              records <span style={{ color: ink.text }}>{day.cause}</span>.
+              {day.victim} is dead. Five guests were inside that night — five rooms, five things now in evidence, five
+              arrival times, no two alike. The coroner records <span style={{ color: ink.text }}>{day.cause}</span>.
             </p>
 
             {/* wax seal */}
@@ -423,10 +496,10 @@ export function CaseFile() {
           </dl>
 
           <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-10">
-            {/* ------------------------------------------------ household + clues */}
+            {/* ------------------------------------------------ suspects + clues */}
             <div>
               <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.26em]" style={{ color: ink.muted }}>
-                The five
+                Suspects
               </h2>
               <ul className="mt-3 space-y-1.5">
                 {rows.map((name) => (
@@ -443,7 +516,7 @@ export function CaseFile() {
               </ul>
 
               <h2 className="mt-7 flex items-baseline justify-between text-[10.5px] font-semibold uppercase tracking-[0.26em]" style={{ color: ink.muted }}>
-                <span>Statements</span>
+                <span>Clues</span>
                 <span className="tracking-[0.1em]">{day.clues.length}</span>
               </h2>
               <ol className="mt-3 space-y-3">
@@ -460,7 +533,7 @@ export function CaseFile() {
                           })
                         }
                         aria-pressed={used}
-                        title={used ? 'Un-strike this statement' : 'Strike this statement out'}
+                        title={used ? 'Un-strike this clue' : 'Strike this clue out'}
                         className="group flex w-full gap-3 text-left transition-opacity hover:opacity-80"
                         style={{ opacity: used ? 0.38 : 1 }}
                       >
@@ -483,7 +556,7 @@ export function CaseFile() {
               </ol>
 
               <p className="mt-5 border-l-2 pl-3 font-display text-[13px] italic leading-[1.5]" style={{ borderColor: ink.rule, color: ink.muted }}>
-                Every statement is true. Exactly one answer fits. Tap one to cross it off.
+                Every clue is true. Exactly one answer fits. Tap one to cross it off.
               </p>
             </div>
 
@@ -491,7 +564,7 @@ export function CaseFile() {
             <div className="lg:sticky lg:top-4 lg:self-start">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.26em]" style={{ color: ink.muted }}>
-                  Your sheet
+                  Your notes
                 </h2>
                 <span className="font-display text-[12px] italic" style={{ color: ink.muted }}>
                   {DIMS.find((d) => d.key === tab)?.question}
@@ -524,6 +597,31 @@ export function CaseFile() {
                   </button>
                 ))}
               </div>
+
+              <AnimatePresence initial={false}>
+                {tip && !closed && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-3 flex items-start gap-2 rounded-[3px] px-3 py-2" style={{ backgroundColor: '#efe3c9', color: '#4a3a26' }}>
+                      <p className="font-display text-[13px] leading-snug">
+                        New here? Tap a cell to rule it out, again to confirm it. Three accusations, one killer.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={dismissTip}
+                        aria-label="Dismiss the tip"
+                        className="ml-auto shrink-0 rounded-full p-0.5 opacity-60 hover:opacity-100"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <div className="mt-3 overflow-hidden rounded-[2px] border" style={{ borderColor: ink.line, backgroundColor: ink.paper2 }}>
                 <div className="grid" style={{ gridTemplateColumns: 'minmax(60px,1.1fr) repeat(5, minmax(0,1fr))' }}>
@@ -688,6 +786,10 @@ export function CaseFile() {
                   <span aria-hidden style={{ opacity: 0.4 }}>
                     |
                   </span>
+                  <span className="font-display italic tabular-nums">{clock(elapsed)}</span>
+                  <span aria-hidden style={{ opacity: 0.4 }}>
+                    |
+                  </span>
                   <span className="font-display italic">{streak > 0 ? `${streak}-day streak` : 'no streak yet'}</span>
                 </span>
               </div>
@@ -696,13 +798,13 @@ export function CaseFile() {
 
           <details className="mt-8 border-t pt-4 text-[13px]" style={{ borderColor: ink.rule }}>
             <summary className="cursor-pointer font-display text-[13.5px] italic" style={{ color: ink.muted }}>
-              How the sheet works
+              How to play
             </summary>
             <ul className="mt-2 space-y-1.5 pl-4" style={{ color: ink.muted }}>
               <li className="list-disc">Tap a cell to rule it out. Tap again to confirm it — that crosses out the rest of its row and column.</li>
               <li className="list-disc">Times work the same way, on their own grid.</li>
               <li className="list-disc">Three accusations, three hints. You need the guest, the room and the object.</li>
-              <li className="list-disc">Progress saves on this device. A new case at midnight.</li>
+              <li className="list-disc">One case a day, the same for everyone. Your streak survives one missed day.</li>
             </ul>
           </details>
         </article>
@@ -712,6 +814,7 @@ export function CaseFile() {
         </p>
       </div>
 
+      {/* ------------------------------------------------------------- the accusation */}
       <AnimatePresence>
         {accusing && !closed && (
           <motion.div
@@ -776,6 +879,7 @@ export function CaseFile() {
         )}
       </AnimatePresence>
 
+      {/* -------------------------------------------------------------------- verdict */}
       <AnimatePresence>
         {showVerdict && closed && (
           <motion.div
@@ -815,8 +919,29 @@ export function CaseFile() {
               <p className="mt-2 font-display text-[14.5px] leading-snug" style={{ color: ink.muted }}>
                 {saved.status === 'solved'
                   ? `${day.answer.suspect} was in the ${day.answer.room} with the ${day.answer.object}, at ${day.answer.time}.`
-                  : `It was ${day.answer.suspect}, in the ${day.answer.room}, with the ${day.answer.object}.`}
+                  : `It was ${day.answer.suspect}, in the ${day.answer.room}, with the ${day.answer.object}. Tomorrow’s case starts clean.`}
               </p>
+
+              {saved.status === 'solved' && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-display text-[12.5px]" style={{ color: ink.muted }}>
+                  <span className="tabular-nums">Solved in {clock(saved.seconds ?? 0)}</span>
+                  <span aria-hidden style={{ opacity: 0.4 }}>
+                    |
+                  </span>
+                  <span>
+                    {saved.attempts.length} accusation{saved.attempts.length === 1 ? '' : 's'}
+                  </span>
+                  {badges.slice(0, 2).map((badge) => (
+                    <span
+                      key={badge}
+                      className="rounded-full border px-2 py-0.5 text-[10.5px] uppercase tracking-[0.1em]"
+                      style={{ borderColor: ink.rule, color: ink.red }}
+                    >
+                      {badge}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <dl className="mt-4 grid grid-cols-3 gap-x-4 gap-y-2 border-y py-3 text-[12.5px]" style={{ borderColor: ink.rule }}>
                 <div>
@@ -853,8 +978,109 @@ export function CaseFile() {
                   Review the sheet
                 </InkButton>
               </div>
-              <p className="mt-3 text-center font-display text-[12px] italic" style={{ color: ink.muted }}>
-                {saved.status === 'solved' ? 'A new case at midnight.' : 'A new case at midnight. This one stays on your record.'}
+              <p className="mt-2 text-center font-display text-[11.5px] italic" style={{ color: ink.muted, opacity: 0.8 }}>
+                Spoiler-free. Same case for everyone.
+              </p>
+              <p className="mt-2 text-center font-display text-[12px] italic" style={{ color: ink.muted }}>
+                Next case in {remaining(untilNext)}
+              </p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ---------------------------------------------------------------------- stats */}
+      <AnimatePresence>
+        {statsOpen && (
+          <motion.div
+            className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 p-4 backdrop-blur-[3px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onMouseDown={(event) => event.target === event.currentTarget && setStatsOpen(false)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal
+              aria-label="Your stats"
+              initial={{ opacity: 0, y: 16, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="case-paper w-full max-w-[460px] rounded-[3px] px-5 py-5 text-[#241c13] shadow-[0_40px_90px_-20px_rgba(0,0,0,.9)] sm:px-7 sm:py-6"
+              style={{ backgroundColor: ink.paper }}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.28em]" style={{ color: ink.red }}>
+                    Case File
+                  </p>
+                  <h2 className="mt-1 font-display text-[24px] leading-tight">Your record</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStatsOpen(false)}
+                  aria-label="Close"
+                  className="grid size-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-[#ece0c8]"
+                  style={{ color: ink.muted }}
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <dl className="mt-4 grid grid-cols-4 gap-2 text-center">
+                {[
+                  ['Played', stats.played],
+                  ['Win %', stats.winRate],
+                  ['Streak', stats.streak],
+                  ['Best', stats.maxStreak],
+                ].map(([label, value]) => (
+                  <div key={String(label)} className="border-y py-2" style={{ borderColor: ink.rule }}>
+                    <dd className="font-display text-[22px] leading-none tabular-nums">{value}</dd>
+                    <dt className="mt-1 text-[9.5px] uppercase tracking-[0.14em]" style={{ color: ink.muted }}>
+                      {label}
+                    </dt>
+                  </div>
+                ))}
+              </dl>
+
+              <h3 className="mt-5 text-[10px] font-semibold uppercase tracking-[0.24em]" style={{ color: ink.muted }}>
+                Accusations used
+              </h3>
+              <div className="mt-2 space-y-1.5">
+                {stats.distribution.map((count, i) => {
+                  const max = Math.max(1, ...stats.distribution)
+                  return (
+                    <div key={i} className="flex items-center gap-2 text-[12px]">
+                      <span className="w-3 tabular-nums" style={{ color: ink.muted }}>
+                        {i + 1}
+                      </span>
+                      <div className="h-[18px] flex-1 overflow-hidden rounded-[2px]" style={{ backgroundColor: '#e9ddc6' }}>
+                        {count > 0 && (
+                          <div
+                            className="flex h-full items-center justify-end rounded-[2px] px-1.5 text-[10.5px] font-semibold text-[#f7f0e1]"
+                            style={{
+                              width: `${Math.max(12, (count / max) * 100)}%`,
+                              backgroundColor: i === 0 ? ink.red : i === 1 ? '#a8442a' : '#7d4a2e',
+                            }}
+                          >
+                            {count}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t pt-3 font-display text-[12.5px]" style={{ borderColor: ink.rule, color: ink.muted }}>
+                <span>
+                  {stats.perfect} perfect {stats.perfect === 1 ? 'case' : 'cases'}
+                </span>
+                <span>{stats.bestTime ? `best time ${clock(stats.bestTime)}` : 'no time on record'}</span>
+              </div>
+
+              <p className="mt-3 text-center font-display text-[11.5px] italic" style={{ color: ink.muted, opacity: 0.85 }}>
+                One case a day. A missed day is forgiven once.
               </p>
             </motion.div>
           </motion.div>
@@ -862,6 +1088,11 @@ export function CaseFile() {
       </AnimatePresence>
     </div>
   )
+}
+
+/** The streak as it will read once today is solved. */
+function currentRun(history: ReturnType<typeof readHistory>, todayKey: string): number {
+  return statsFrom({ ...history, [todayKey]: { status: 'solved', attempts: [], hints: 0 } }, todayKey).streak
 }
 
 function Row({ children }: { children: React.ReactNode }) {

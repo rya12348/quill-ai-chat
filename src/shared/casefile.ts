@@ -1,4 +1,5 @@
 import { CASES, type CaseDay } from '../data/cases'
+import { clock } from './case-stats'
 import { dayIndex } from './daily'
 
 export type { CaseDay }
@@ -51,8 +52,20 @@ export function verdict(accusation: Accusation, day: CaseDay) {
   return { who, where, what, correct: who && where && what, matches: [who, where, what].filter(Boolean).length }
 }
 
-export function shareText(day: number, attempts: boolean[], hints: number): string {
+/**
+ * Spoiler-free by design: the shape of the attempt, never the answer. Time and
+ * streak are the bragging rights, so they ride along when there are any.
+ */
+export function shareText(
+  day: number,
+  attempts: boolean[],
+  hints: number,
+  seconds?: number | null,
+  streak?: number,
+): string {
   const row = attempts.map((right) => (right ? '🟩' : '🟥')).join('') || '⬜'
   const hintBit = hints === 0 ? 'no hints' : hints === 1 ? '1 hint' : `${hints} hints`
-  return [`🕯 Case File №${String(day).padStart(3, '0')}`, row, hintBit].join('\n')
+  const timeBit = seconds ? ` · ${clock(seconds)}` : ''
+  const streakBit = streak && streak > 1 ? ` · ${streak}-day streak` : ''
+  return [`🕯 Case File №${String(day).padStart(3, '0')}`, row, `${hintBit}${timeBit}${streakBit}`].join('\n')
 }
