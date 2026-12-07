@@ -1,4 +1,4 @@
-import { Check, Copy, Lightbulb, RotateCcw, X } from 'lucide-react'
+import { Check, Copy, Lightbulb, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
@@ -24,6 +24,80 @@ const DIMS: { key: Dim; label: string; question: string }[] = [
 ]
 
 type Status = 'open' | 'solved' | 'failed'
+
+/* --------------------------------------------------------------- paper sounds
+ * Two pens on a desk: a soft rule-out scratch, a firmer confirm tick, and the
+ * thud of a rubber stamp. Synthesised, so nothing ships but code.
+ */
+let audioContext: AudioContext | null = null
+
+function soundEnabled() {
+  try {
+    return localStorage.getItem('ink-case:sound') !== 'off'
+  } catch {
+    return true
+  }
+}
+
+function play(kind: 'rule-out' | 'confirm' | 'stamp' | 'miss') {
+  if (!soundEnabled()) return
+  try {
+    if (!audioContext) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!Ctor) return
+      audioContext = new Ctor()
+    }
+    const ctx = audioContext
+    if (ctx.state === 'suspended') void ctx.resume()
+    const now = ctx.currentTime
+
+    const blip = (from: number, to: number, duration: number, peak: number, type: OscillatorType = 'sine', delay = 0) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = type
+      osc.frequency.setValueAtTime(from, now + delay)
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, to), now + delay + duration)
+      gain.gain.setValueAtTime(0.0001, now + delay)
+      gain.gain.exponentialRampToValueAtTime(peak, now + delay + 0.008)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start(now + delay)
+      osc.stop(now + delay + duration + 0.02)
+    }
+
+    const noise = (duration: number, peak: number, frequency: number) => {
+      const frames = Math.floor(ctx.sampleRate * duration)
+      const buffer = ctx.createBuffer(1, frames, ctx.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < frames; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / frames) ** 2
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = frequency
+      const gain = ctx.createGain()
+      gain.gain.value = peak
+      source.connect(filter).connect(gain).connect(ctx.destination)
+      source.start(now)
+    }
+
+    if (kind === 'rule-out') noise(0.05, 0.04, 3200)
+    if (kind === 'confirm') {
+      blip(560, 380, 0.07, 0.05, 'triangle')
+      noise(0.04, 0.025, 2400)
+    }
+    if (kind === 'stamp') {
+      noise(0.16, 0.11, 420)
+      blip(120, 62, 0.14, 0.09, 'sine')
+    }
+    if (kind === 'miss') {
+      blip(220, 180, 0.12, 0.05, 'sine')
+      blip(168, 132, 0.16, 0.045, 'sine', 0.11)
+    }
+  } catch {
+    // Audio is a garnish: never let it break a turn.
+  }
+}
 
 type Saved = {
   marks: Marks
@@ -105,6 +179,7 @@ export function CaseFile() {
 
   const [tab, setTab] = useState<Dim>('room')
   const [hovered, setHovered] = useState<{ row: number; col: number } | null>(null)
+  const [muted, setMuted] = useState(() => !soundEnabled())
   const [accusing, setAccusing] = useState(false)
   const [pick, setPick] = useState<Accusation>({ suspect: '', room: '', object: '' })
   const [note, setNote] = useState<string | null>(null)
@@ -157,19 +232,22 @@ export function CaseFile() {
   const cycle = useCallback(
     (row: number, col: number) => {
       if (saved.status !== 'open') return
-      setSaved((current) => {
-        const marks = structuredClone(current.marks)
-        const key = row * 5 + col
-        const state = marks[tab][key]
-        // blank → ruled out → confirmed → blank, so a cell can be crossed out
-        // by hand as well as by deduction
-        const next = state === 0 ? 1 : state === 1 ? 2 : 0
-        if (next === 2) return { ...current, marks: confirmCell(marks, tab, row, col) }
-        marks[tab][key] = next
-        return { ...current, marks }
-      })
+      const key = row * 5 + col
+      const state = saved.marks[tab][key]
+      // blank → ruled out → confirmed → blank, so a cell can be crossed out by
+      // hand as well as by deduction
+      const next = state === 0 ? 1 : state === 1 ? 2 : 0
+      const marks = structuredClone(saved.marks)
+      if (next === 2) {
+        setSaved({ ...saved, marks: confirmCell(marks, tab, row, col) })
+        play('confirm')
+        return
+      }
+      marks[tab][key] = next
+      setSaved({ ...saved, marks })
+      if (next === 1) play('rule-out')
     },
-    [saved.status, tab],
+    [saved, tab],
   )
 
   const clearSheet = useCallback(() => {
@@ -210,8 +288,10 @@ export function CaseFile() {
     if (result.correct) {
       setSaved({ ...saved, status: 'solved', attempts: [...saved.attempts, true], marks: solvedMarks(day) })
       setNote(null)
+      play('stamp')
       return
     }
+    play('miss')
     const strikes = saved.strikes + 1
     const failed = strikes >= MAX_STRIKES
     setSaved({
@@ -412,6 +492,9 @@ export function CaseFile() {
                     style={{ color: tab === dim.key ? ink.text : ink.muted }}
                   >
                     {dim.label}
+                    <span className="ml-1 text-[11px] tabular-nums" style={{ color: ink.muted }}>
+                      {saved.marks[dim.key].filter((mark) => mark === 2).length}/5
+                    </span>
                     {tab === dim.key && (
                       <span className="absolute inset-x-0 -bottom-px h-[2px]" style={{ backgroundColor: ink.red }} />
                     )}
@@ -527,12 +610,32 @@ export function CaseFile() {
                 </InkButton>
                 <InkButton
                   tone="quiet"
-                  className="h-11 w-11 px-0"
+                  className="h-11 w-9 px-0"
                   onClick={clearSheet}
                   disabled={closed}
                   aria-label="Clear the sheet"
+                  title="Clear the sheet"
                 >
                   <RotateCcw className="size-4" />
+                </InkButton>
+                <InkButton
+                  tone="quiet"
+                  className="h-11 w-9 px-0"
+                  aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+                  title={muted ? 'Turn sound on' : 'Turn sound off'}
+                  aria-pressed={muted}
+                  onClick={() => {
+                    const next = !muted
+                    setMuted(next)
+                    try {
+                      localStorage.setItem('ink-case:sound', next ? 'off' : 'on')
+                    } catch {
+                      // A silent case still plays.
+                    }
+                    if (!next) play('confirm')
+                  }}
+                >
+                  {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
                 </InkButton>
               </div>
 
