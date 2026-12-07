@@ -18,9 +18,9 @@ const MAX_STRIKES = 3
 const MAX_HINTS = 3
 
 const DIMS: { key: Dim; label: string; question: string }[] = [
-  { key: 'room', label: 'Where', question: 'Which room was each guest in?' },
-  { key: 'object', label: 'What', question: 'What did each guest have on them?' },
-  { key: 'time', label: 'When', question: 'When did each guest arrive?' },
+  { key: 'room', label: 'Where', question: 'Which room for each guest?' },
+  { key: 'object', label: 'What', question: 'What each guest carried?' },
+  { key: 'time', label: 'When', question: 'When each guest arrived?' },
 ]
 
 type Status = 'open' | 'solved' | 'failed'
@@ -256,7 +256,7 @@ export function CaseFile() {
   const clearSheet = useCallback(() => {
     if (saved.status !== 'open') return
     setSaved((current) => ({ ...current, marks: emptyMarks() }))
-    setNote('Sheet wiped. The clues have not changed.')
+    setNote('Sheet cleared. The statements stay.')
   }, [saved.status])
 
   const takeHint = useCallback(() => {
@@ -280,7 +280,7 @@ export function CaseFile() {
       }
     }
     setSaved({ ...saved, marks, hints: Math.min(MAX_HINTS, saved.hints + 1) })
-    setNote(placed ? `For your eyes only: ${where}` : 'Every confirmed line is already on your sheet.')
+    setNote(placed ? `One on the house: ${where}` : 'Every confirmed line is already on your sheet.')
   }, [day, rows, saved])
 
   const accuse = useCallback(() => {
@@ -306,7 +306,7 @@ export function CaseFile() {
     })
     setNote(
       failed
-        ? 'The constable closes the file. Three accusations, none of them right.'
+        ? 'Three accusations, none of them right. The case goes cold.'
         : `The constable checks your notes. ${result.matches === 0 ? 'Not one detail matches.' : `${result.matches} of the 3 details are right.`}`,
     )
   }, [day, pick, saved])
@@ -379,12 +379,11 @@ export function CaseFile() {
               {day.victimNote}
             </p>
             <h1 className="mt-2 max-w-[24ch] font-display text-[31px] leading-[1.04] tracking-[-0.012em] sm:text-[41px]">
-              The murder of {day.victim}
+              Who killed {day.victim}?
             </h1>
             <p className="mt-3 max-w-[64ch] font-display text-[15.5px] leading-[1.55] sm:text-[16.5px]" style={{ color: ink.muted }}>
-              Five people were inside the house that evening. Each was in a different room, each carried
-              something that is now in evidence, and each arrived at a different time. The coroner records{' '}
-              <span style={{ color: ink.text }}>{day.cause}</span>.
+              Five guests, five rooms, five things now in evidence, five arrival times — no two alike. The coroner
+              records <span style={{ color: ink.text }}>{day.cause}</span>.
             </p>
 
             {/* wax seal */}
@@ -427,7 +426,7 @@ export function CaseFile() {
             {/* ------------------------------------------------ household + clues */}
             <div>
               <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.26em]" style={{ color: ink.muted }}>
-                The household
+                The five
               </h2>
               <ul className="mt-3 space-y-1.5">
                 {rows.map((name) => (
@@ -484,8 +483,7 @@ export function CaseFile() {
               </ol>
 
               <p className="mt-5 border-l-2 pl-3 font-display text-[13px] italic leading-[1.5]" style={{ borderColor: ink.rule, color: ink.muted }}>
-                Every statement is true. There is exactly one arrangement of guests, rooms, objects and
-                times that satisfies all of them. Tap a statement to strike it out once you have used it.
+                Every statement is true. Exactly one answer fits. Tap one to cross it off.
               </p>
             </div>
 
@@ -493,7 +491,7 @@ export function CaseFile() {
             <div className="lg:sticky lg:top-4 lg:self-start">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.26em]" style={{ color: ink.muted }}>
-                  Deduction sheet
+                  Your sheet
                 </h2>
                 <span className="font-display text-[12px] italic" style={{ color: ink.muted }}>
                   {DIMS.find((d) => d.key === tab)?.question}
@@ -597,7 +595,7 @@ export function CaseFile() {
                   </span>{' '}
                   confirmed
                 </span>
-                <span className="font-display italic">click a cell to cycle the marks</span>
+                <span className="font-display italic">tap a cell to cycle</span>
               </div>
 
               <AnimatePresence>
@@ -701,10 +699,10 @@ export function CaseFile() {
               How the sheet works
             </summary>
             <ul className="mt-2 space-y-1.5 pl-4" style={{ color: ink.muted }}>
-              <li className="list-disc">A mark on a cell means “this guest, this room”. Confirming one crosses out the rest of its row and column.</li>
-              <li className="list-disc">Times are a third grid of their own: use what you learn from statements to pin them down.</li>
-              <li className="list-disc">You get three accusations and three hints. The verdict needs the guest, the room and the object.</li>
-              <li className="list-disc">Progress is kept on this device for the day; the case changes at midnight.</li>
+              <li className="list-disc">Tap a cell to rule it out. Tap again to confirm it — that crosses out the rest of its row and column.</li>
+              <li className="list-disc">Times work the same way, on their own grid.</li>
+              <li className="list-disc">Three accusations, three hints. You need the guest, the room and the object.</li>
+              <li className="list-disc">Progress saves on this device. A new case at midnight.</li>
             </ul>
           </details>
         </article>
@@ -740,7 +738,7 @@ export function CaseFile() {
                   </p>
                   <h2 className="mt-1 font-display text-[24px] leading-tight">Name the killer</h2>
                   <p className="mt-1 font-display text-[13.5px]" style={{ color: ink.muted }}>
-                    Guest, room and what they carried. All three have to be right.
+                    All three have to be right.
                   </p>
                 </div>
                 <button
