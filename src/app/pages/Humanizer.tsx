@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { HUMANIZER_MAX_CHARS, HUMANIZER_MIN_CHARS, HUMANIZER_VOICE_MAX_CHARS, HUMANIZER_VOICE_MIN_CHARS } from '../../shared/config'
 import type { HumanizerLength, HumanizerPurpose, HumanizerStrength, HumanizerTone } from '../../shared/types'
 import { Button, useToast } from '../components/ui'
+import { refreshAdTagsForSection } from '../lib/ad-tags'
 import { useHumanize } from '../lib/api'
 import { cx } from '../lib/cx'
 
@@ -110,6 +111,9 @@ export function Humanizer() {
 
   const run = async () => {
     if (!canRun) return
+    // A finished pass is a new screen, and `/humanizer` has no Adsterra unit:
+    // this card is new inventory rather than a swap.
+    refreshAdTagsForSection()
     setError('')
     setNotice('')
     setCopied(false)

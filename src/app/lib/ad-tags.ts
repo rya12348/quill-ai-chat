@@ -41,6 +41,19 @@ const REFRESH_MS = 25_000
 const GAME_START_MS = 12_000
 
 /**
+ * The gap between two cards asked for by a section's own handover.
+ *
+ * `/math`, `/butter/party` and `/humanizer` carry no Adsterra unit at all, so a
+ * card on one of them costs the other network nothing. What they were short of
+ * was a page view: each stays mounted while the screen inside it changes — a
+ * search opens a page in the pane, a round is dealt, a rewrite lands — and none
+ * of that is a route change, so a visit there showed the one card it arrived
+ * with. Longer than a route change on purpose: these screens change more often
+ * than a page view happens, and the network must see a page view, not a burst.
+ */
+const SECTION_MS = 60_000
+
+/**
  * True once this document has attached the tags, whatever storage allowed.
  *
  * `sessionStorage` is the cross-reload guard; this is the in-document one. A
@@ -204,4 +217,9 @@ export function refreshAdTags(): void {
  */
 export function refreshAdTagsForGameStart(): void {
   askForAnotherCard(GAME_START_MS)
+}
+
+/** The page view a section's handover is; see `SECTION_MS`. */
+export function refreshAdTagsForSection(): void {
+  askForAnotherCard(SECTION_MS)
 }

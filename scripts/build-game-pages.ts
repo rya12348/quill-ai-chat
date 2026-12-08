@@ -46,7 +46,7 @@ import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
  */
 const PAGE_VIEW_TAG = AD_NETWORK_TAGS.find((tag) => tag.perPageView)
 const PAGE_VIEW_TAG_SCRIPT = PAGE_VIEW_TAG
-  ? `<script async data-cfasync="false" src="${PAGE_VIEW_TAG.src}"${PAGE_VIEW_TAG.zone ? ` data-zone="${PAGE_VIEW_TAG.zone}"` : ''}></script>\n    `
+  ? `<script async data-cfasync="false" src="${PAGE_VIEW_TAG.src}" data-ink-ad-tag="${PAGE_VIEW_TAG.id}"${PAGE_VIEW_TAG.zone ? ` data-zone="${PAGE_VIEW_TAG.zone}"` : ''}></script>\n    `
   : ''
 import { CATALOG, gameFrameUrl, gameThumbUrl, gameSourceUrl, type CatalogGame } from '../src/shared/games'
 
@@ -286,6 +286,7 @@ function page(game: CatalogGame): string {
         var button = document.getElementById('play')
         var stage = document.getElementById('stage')
         if (!button || !stage) return
+        var askedForCard = false
         // The way this page spreads is one person sending it to another, so the
         // phone's own share sheet comes first and a copied link is the fallback.
         var share = document.getElementById('share')
@@ -299,6 +300,27 @@ function page(game: CatalogGame): string {
           navigator.clipboard.writeText(url).then(function () { share.textContent = 'Link copied' }).catch(function () {})
         })
         button.addEventListener('click', function () {
+          // Pressing Play is this document's second page view: the visit
+          // arrived on the game's own page, and Play hands the screen over to
+          // the game. Monetag's in-page push spends one card per script load,
+          // so the tag the document arrived with is attached again here — the
+          // network's own element, unchanged, once per document, and never
+          // while the tab is hidden.
+          if (!askedForCard && document.visibilityState === 'visible') {
+            askedForCard = true
+            var first = document.querySelector('script[data-ink-ad-tag]')
+            if (first) {
+              var again = document.createElement('script')
+              again.async = true
+              again.setAttribute('data-cfasync', 'false')
+              again.setAttribute('data-ink-ad-tag', first.getAttribute('data-ink-ad-tag'))
+              again.src = first.src
+              var zone = first.getAttribute('data-zone')
+              if (zone) again.setAttribute('data-zone', zone)
+              first.remove()
+              document.head.appendChild(again)
+            }
+          }
           var frame = document.createElement('iframe')
           frame.className = 'frame'
           frame.title = ${JSON.stringify(name)}

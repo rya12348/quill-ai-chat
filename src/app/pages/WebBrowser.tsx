@@ -5,6 +5,7 @@ import { useLocation } from 'react-router'
 import { useFrameOrigin } from '../lib/useFrameOrigin'
 import { siteUrlFromCode } from '../../shared/sites'
 import { PlayAdStrip } from '../components/AdUnit'
+import { refreshAdTagsForSection } from '../lib/ad-tags'
 
 /**
  * The site this tab should open.
@@ -175,6 +176,9 @@ export function WebBrowser() {
   }, [])
 
   const open = useCallback(async () => {
+    // A page opened in the pane is this route's next view, and `/math` carries
+    // no Adsterra unit: the card asked for here is inventory nothing else uses.
+    refreshAdTagsForSection()
     setError('')
     setFrame('')
     try {

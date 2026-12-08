@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ButterMenu } from '../components/ButterMenu'
+import { refreshAdTagsForSection } from '../lib/ad-tags'
 import { visibleInterval } from '../lib/visible-poll'
 
 /**
@@ -1385,6 +1386,9 @@ export function Butter() {
 
   const start = useCallback(async () => {
     if (!code || !pid) return
+    // A dealt round is a new screen, and the table carries no Adsterra unit, so
+    // this asks for a card nothing else is using.
+    refreshAdTagsForSection()
     setBusy(true)
     try {
       // Take the dealt table straight from the response: waiting for the next
