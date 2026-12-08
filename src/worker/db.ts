@@ -534,9 +534,6 @@ const SCHEMA = [
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (owner_sub, person_sub)
   )`,
-  // Preserve recent messages from the old single-room deployment. This is
-  // idempotent, so it is safe on the per-isolate schema pass.
-  `UPDATE room_messages SET room = 'general' WHERE room = 'lobby'`,
   // The current Buffy Code project per person. The browser still holds a copy,
   // but this is what survives a reload on another device, and it is the state
   // the sandbox and the next turn actually edit.
@@ -596,6 +593,11 @@ const SCHEMA = [
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   )`,
+  // The proxy expires its own capability tokens by message_id prefix and age.
+  // Without this index the DELETE scanned every build token — about 1.2k rows
+  // read each time a preview was opened. age is in the index too, so the prune
+  // is one range seek instead of a scan plus a filter.
+  `CREATE INDEX IF NOT EXISTS build_embeds_message_age ON build_embeds(message_id, created_at)`,
 ]
 
 let ready: Promise<void> | undefined
@@ -642,9 +644,8 @@ async function addRoomActivityColumn(db: D1Database) {
   } catch (error) {
     if (!/duplicate column|already exists/i.test(String(error))) throw error
   }
-  // Existing rooms get a full grace window when this ships. Their real last
-  // activity cannot be reconstructed once old messages have expired.
-  await db.prepare(`UPDATE chat_rooms SET last_active_at = ? WHERE last_active_at = 0`).bind(Date.now()).run()
+  // The backfill for existing rooms lives in `once` below, so it runs once per
+  // database instead of on every isolate start.
 }
 
 async function addTrafficConfirmedColumn(db: D1Database) {
@@ -680,6 +681,21 @@ async function addRoomInviteColumns(db: D1Database) {
   }
 }
 
+/**
+ * Run a data migration once per database, ever. `traffic_meta` is the marker
+ * store the traffic rollups already use; the first request after deploy marks
+ * the key, and every later cold start skips the statement entirely.
+ */
+async function once(db: D1Database, key: string, run: () => Promise<unknown>): Promise<void> {
+  const done = await db.prepare(`SELECT value FROM traffic_meta WHERE key = ?`).bind(key).first()
+  if (done) return
+  await run()
+  await db
+    .prepare(`INSERT OR REPLACE INTO traffic_meta (key, value) VALUES (?, ?)`)
+    .bind(key, String(Date.now()))
+    .run()
+}
+
 export function ensureSchema(db: D1Database): Promise<void> {
   ready ??= (async () => {
     await db.batch(SCHEMA.map((sql) => db.prepare(sql)))
@@ -690,6 +706,15 @@ export function ensureSchema(db: D1Database): Promise<void> {
     await addRoomInviteNotificationColumns(db)
     await addRoomActivityColumn(db)
     await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS chat_rooms_invite_token ON chat_rooms(invite_token)`).run()
+    // Preserve recent messages from the old single-room deployment, and give
+    // rooms that predate last_active_at a full grace window. Both are no-ops
+    // once applied, but a no-op UPDATE still costs a row write and an isolate
+    // replays this pass on every cold start — 11.8k writes in two days for
+    // rows that were already correct.
+    await once(db, 'room_lobby', () => db.prepare(`UPDATE room_messages SET room = 'general' WHERE room = 'lobby'`).run())
+    await once(db, 'room_activity_backfill', () =>
+      db.prepare(`UPDATE chat_rooms SET last_active_at = ? WHERE last_active_at = 0`).bind(Date.now()).run(),
+    )
   })().then(
     () => undefined,
     (error) => {

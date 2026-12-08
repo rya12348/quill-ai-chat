@@ -3,6 +3,10 @@ import type { RoomInvite, RoomPerson, RoomPeople } from '../shared/types'
 const DISPLAY_NAME_CHARS = 40
 const ONLINE_WINDOW_MS = 2 * 60_000
 const MAX_PEOPLE = 500
+// Presence is a two-minute question, so the directory row is only rewritten once
+// a minute. Updating last_seen_at on every room request wrote ~2.5k rows a day
+// to answer a question with minute resolution.
+const PRESENCE_REFRESH_MS = 60_000
 const MAX_INVITES = 50
 
 export type RoomPersonUser = {
@@ -107,7 +111,10 @@ export async function rememberRoomPerson(
          account_name = excluded.account_name,
          is_guest = excluded.is_guest,
          last_seen_at = excluded.last_seen_at,
-         updated_at = excluded.updated_at`,
+         updated_at = excluded.updated_at
+       WHERE room_people.display_name <> excluded.display_name
+          OR room_people.account_name <> excluded.account_name
+          OR excluded.last_seen_at - room_people.last_seen_at >= ${PRESENCE_REFRESH_MS}`,
     )
     .bind(user.sub, authorId, name, account, guest, at, at, at)
     .run()
@@ -158,12 +165,14 @@ export async function listRoomPeople(
        LEFT JOIN room_people_labels l
          ON l.person_sub = p.user_sub AND l.owner_sub = ?
        WHERE p.user_sub <> ?
-       ORDER BY CASE WHEN p.last_seen_at >= ? THEN 0 ELSE 1 END,
-                p.last_seen_at DESC,
-                p.display_name COLLATE NOCASE
+       -- Most recent first puts everyone online ahead of everyone idle, so a
+       -- CASE on the online window would only add a sort: that sort is what
+       -- made this read the whole 3.5k-row directory on every call instead of
+       -- walking the last_seen index and stopping at the limit.
+       ORDER BY p.last_seen_at DESC, p.display_name COLLATE NOCASE
        LIMIT ?`,
     )
-    .bind(viewerSub, viewerSub, viewerSub, at - ONLINE_WINDOW_MS, MAX_PEOPLE)
+    .bind(viewerSub, viewerSub, viewerSub, MAX_PEOPLE)
     .all<PersonRow>()
   const items: RoomPerson[] = rows.results.map((row) => {
     const label = cleanRoomPersonLabel(row.label)

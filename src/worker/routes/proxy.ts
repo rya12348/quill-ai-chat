@@ -51,8 +51,15 @@ proxy.post('/session', async (c) => {
   // them instead of keeping every visited URL valid forever. Build tokens stay
   // attached to their message and are removed with it.
   if (Math.random() < 0.02) {
+    // A range, not LIKE: SQLite will not use an index for a case-insensitive
+    // LIKE, so the prefix test scanned the whole table before. ':' is 0x3A and
+    // ';' is 0x3B, so this covers exactly the tokens that start with the prefix.
     await db
-      .prepare(`DELETE FROM build_embeds WHERE message_id LIKE 'proxy-tool:%' AND created_at < ?`)
+      .prepare(
+        `DELETE FROM build_embeds
+          WHERE message_id >= 'proxy-tool:' AND message_id < 'proxy-tool;'
+            AND created_at < ?`,
+      )
       .bind(createdAt - 7 * 24 * 60 * 60 * 1_000)
       .run()
       .catch(() => undefined)
