@@ -126,26 +126,45 @@ export async function rememberRoomPerson(
  * shipped. Offline people remain invitable without waiting for a new visit.
  */
 export async function backfillRoomPeople(db: D1Database, limit = 1000): Promise<number> {
-  const rows = await db
-    .prepare(
-      `SELECT u.owner_sub, u.created_at, a.name, a.email
-       FROM users u
-       LEFT JOIN auth_users a ON ('account:' || a.id) = u.owner_sub
-       WHERE (u.owner_sub LIKE 'guest:%' OR u.owner_sub LIKE 'account:%' OR u.owner_sub = 'dev-user')
-         AND NOT EXISTS (SELECT 1 FROM room_people p WHERE p.user_sub = u.owner_sub)
-       ORDER BY u.created_at ASC
-       LIMIT ?`,
-    )
-    .bind(limit)
-    .all<{ owner_sub: string; created_at: number; name: string | null; email: string | null }>()
-  for (const row of rows.results) {
-    await rememberRoomPerson(
-      db,
-      { sub: row.owner_sub, name: row.name ?? '', email: row.email ?? undefined },
-      Number(row.created_at),
-    )
+  // Everyone who visits writes their own directory row, so this only ever
+  // covered accounts that predate the directory. It runs until the gaps are
+  // gone, marks that in traffic_meta, and never scans the users table again —
+  // it used to rescan it on every /rooms/people call, about 7k rows a time, to
+  // rediscover that there was nothing left to do.
+  const done = await db
+    .prepare(`SELECT value FROM traffic_meta WHERE key = 'room_people_backfill'`)
+    .first()
+    .catch(() => null)
+  if (done) return 0
+  let filled = 0
+  for (let pass = 0; pass < 40; pass += 1) {
+    const rows = await db
+      .prepare(
+        `SELECT u.owner_sub, u.created_at, a.name, a.email
+         FROM users u
+         LEFT JOIN auth_users a ON ('account:' || a.id) = u.owner_sub
+         WHERE (u.owner_sub LIKE 'guest:%' OR u.owner_sub LIKE 'account:%' OR u.owner_sub = 'dev-user')
+           AND NOT EXISTS (SELECT 1 FROM room_people p WHERE p.user_sub = u.owner_sub)
+         ORDER BY u.created_at ASC
+         LIMIT ?`,
+      )
+      .bind(limit)
+      .all<{ owner_sub: string; created_at: number; name: string | null; email: string | null }>()
+    for (const row of rows.results) {
+      await rememberRoomPerson(
+        db,
+        { sub: row.owner_sub, name: row.name ?? '', email: row.email ?? undefined },
+        Number(row.created_at),
+      )
+    }
+    filled += rows.results.length
+    if (rows.results.length < limit) break
   }
-  return rows.results.length
+  await db
+    .prepare(`INSERT OR REPLACE INTO traffic_meta (key, value) VALUES ('room_people_backfill', ?)`)
+    .bind(String(Date.now()))
+    .run()
+  return filled
 }
 
 /** Everyone Ink has seen, with the viewer's saved people marked. */

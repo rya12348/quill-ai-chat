@@ -688,7 +688,7 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
   // A page loads dozens of assets at once, so this is a brake on a runaway or
   // abusive preview rather than a per-request quota. It is keyed by the token
   // so one shared address cannot exhaust another preview's budget.
-  const limit = await rateLimit(c.get('db'), 'proxy:net', c.req.raw, 4_000, RATE_WINDOWS.proxy, token)
+  const limit = await rateLimit(c.get('db'), 'proxy:net', c.req.raw, 4_000, RATE_WINDOWS.proxy, token, 25)
   if (!limit.allowed) return tooManyRequests(c, limit)
   try {
     // API calls, media ranges and game assets are streamed: buffering them

@@ -698,6 +698,20 @@ async function once(db: D1Database, key: string, run: () => Promise<unknown>): P
 
 export function ensureSchema(db: D1Database): Promise<void> {
   ready ??= (async () => {
+    // Every statement in this pass is idempotent, but D1 bills a row write for a
+    // CREATE ... IF NOT EXISTS that changes nothing, and a Pages isolate is born
+    // on most requests: ~2.5k cold starts in twelve hours replayed the whole
+    // schema for ~30k writes a day. The marker is keyed by the length of SCHEMA,
+    // so appending a statement (the rule this file already follows) makes the
+    // pass run once more, and a database that has never been built has no marker
+    // and gets everything.
+    const schemaKey = `schema:${SCHEMA.length}`
+    const built = await db
+      .prepare(`SELECT value FROM traffic_meta WHERE key = ?`)
+      .bind(schemaKey)
+      .first<{ value: string }>()
+      .catch(() => null)
+    if (built) return
     await db.batch(SCHEMA.map((sql) => db.prepare(sql)))
     await addAttachmentColumn(db, 'message_attachments')
     await addAttachmentColumn(db, 'room_message_attachments')
@@ -715,6 +729,7 @@ export function ensureSchema(db: D1Database): Promise<void> {
     await once(db, 'room_activity_backfill', () =>
       db.prepare(`UPDATE chat_rooms SET last_active_at = ? WHERE last_active_at = 0`).bind(Date.now()).run(),
     )
+    await db.prepare(`INSERT OR REPLACE INTO traffic_meta (key, value) VALUES (?, ?)`).bind(schemaKey, String(Date.now())).run()
   })().then(
     () => undefined,
     (error) => {

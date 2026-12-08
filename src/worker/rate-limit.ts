@@ -46,10 +46,15 @@ export type RateLimitResult = {
 }
 
 /**
- * Fixed-window, per-IP limiter backed by D1 so it works across Worker isolates.
- * The bucket key is a hash, not an address. The SQL update is atomic, including
- * the reset branch, so simultaneous requests cannot both start a fresh window.
+ * A proxied page asks for dozens of assets at once. Writing a rate-limit row for
+ * every one of them was the largest source of row writes in the database, for a
+ * brake whose whole job is to stop a runaway at four thousand. A `coalesce`
+ * keeps the count in the isolate and flushes it every Nth request, so the limit
+ * is still enforced to within N requests — invisible to a page that will never
+ * see four hundred, let alone four thousand.
  */
+const coalesced = new Map<string, { pending: number; count: number; resetAt: number }>()
+
 export async function rateLimit(
   db: D1Database,
   scope: string,
@@ -57,6 +62,7 @@ export async function rateLimit(
   limit: number,
   windowMs: number,
   subject?: string,
+  coalesce = 1,
 ): Promise<RateLimitResult> {
   const now = Date.now()
   const resetAt = now + windowMs
@@ -64,16 +70,37 @@ export async function rateLimit(
   // are limited by account so one person cannot exhaust a shared network's
   // budget, and our own retries do not lock out another account on that IP.
   const bucket = subject ? await bucketKey(`${scope}:user`, subject) : await clientKey(scope, request)
+
+  let weight = 1
+  if (coalesce > 1) {
+    if (coalesced.size > 1_000) coalesced.clear()
+    const held = coalesced.get(bucket)
+    const expired = held ? held.resetAt <= now : false
+    const pending = (held && !expired ? held.pending : 0) + 1
+    const count = (held && !expired ? held.count : 0) + pending
+    const until = held && !expired ? held.resetAt : resetAt
+    if (pending < coalesce) {
+      coalesced.set(bucket, { pending, count: held && !expired ? held.count : 0, resetAt: until })
+      return {
+        allowed: count <= limit,
+        retryAfter: Math.max(1, Math.ceil((until - now) / 1_000)),
+        remaining: Math.max(0, limit - count),
+      }
+    }
+    coalesced.delete(bucket)
+    weight = pending
+  }
+
   const row = await db
     .prepare(
       `INSERT INTO rate_limits (bucket, count, reset_at)
-       VALUES (?, 1, ?)
+       VALUES (?, ?, ?)
        ON CONFLICT(bucket) DO UPDATE SET
-         count = CASE WHEN rate_limits.reset_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+         count = CASE WHEN rate_limits.reset_at <= ? THEN ? ELSE rate_limits.count + ? END,
          reset_at = CASE WHEN rate_limits.reset_at <= ? THEN excluded.reset_at ELSE rate_limits.reset_at END
        RETURNING count, reset_at`,
     )
-    .bind(bucket, resetAt, now, now)
+    .bind(bucket, weight, resetAt, now, weight, weight, now)
     .first<{ count: number; reset_at: number }>()
 
   if (!row) return { allowed: false, retryAfter: 60, remaining: 0 }
@@ -89,6 +116,7 @@ export async function rateLimit(
 
   const count = Number(row.count)
   const until = Number(row.reset_at)
+  if (coalesce > 1) coalesced.set(bucket, { pending: 0, count, resetAt: until })
   return {
     allowed: count <= limit,
     retryAfter: Math.max(1, Math.ceil((until - now) / 1_000)),
