@@ -154,6 +154,10 @@ export async function listRoomPeople(
   viewerSub: string,
   at = Date.now(),
 ): Promise<RoomPeople> {
+  // Most recent first puts everyone online ahead of everyone idle, so a CASE on
+  // the online window would only add a sort: that sort is what made this read
+  // the whole 3.5k-row directory on every call instead of walking the
+  // last_seen index and stopping at the limit.
   const rows = await db
     .prepare(
       `SELECT p.author_id, p.display_name, p.account_name, p.is_guest,
@@ -165,10 +169,6 @@ export async function listRoomPeople(
        LEFT JOIN room_people_labels l
          ON l.person_sub = p.user_sub AND l.owner_sub = ?
        WHERE p.user_sub <> ?
-       -- Most recent first puts everyone online ahead of everyone idle, so a
-       -- CASE on the online window would only add a sort: that sort is what
-       -- made this read the whole 3.5k-row directory on every call instead of
-       -- walking the last_seen index and stopping at the limit.
        ORDER BY p.last_seen_at DESC, p.display_name COLLATE NOCASE
        LIMIT ?`,
     )
