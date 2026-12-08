@@ -29,7 +29,7 @@ const LAST_KEY = 'ink.ad-tags-at'
  * ten of them: the cooldown keeps the network from seeing a burst the account
  * has to explain, while still earning on a real visit to each page.
  */
-const REFRESH_MS = 45_000
+const REFRESH_MS = 25_000
 
 /**
  * The gap between two cards asked for by starting games.
@@ -38,7 +38,7 @@ const REFRESH_MS = 45_000
  * minute, and each one is a handover from the shelf to a game. Still long enough
  * that pressing Play twice on the same tile is one page view.
  */
-const GAME_START_MS = 20_000
+const GAME_START_MS = 12_000
 
 /**
  * True once this document has attached the tags, whatever storage allowed.
