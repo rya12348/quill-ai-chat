@@ -13,6 +13,8 @@ import {
   gameFromCode,
   gamePath,
   gameThumbUrl,
+  TOP_GAMES,
+  TOP_SLUGS,
   type CatalogGame,
 } from '../../shared/games'
 import { useFrameOrigin } from '../lib/useFrameOrigin'
@@ -39,19 +41,6 @@ const PAGE = 96
 
 /** Every twelfth tile runs double size, so the grid reads as a mosaic. */
 const isHero = (index: number) => index % 12 === 0
-
-/**
- * The three games that sit under the sky at full size.
- *
- * The Games grid starts below Butter, GeoWeb and the Apps row, which is more
- * than a screen down on a Chromebook, so a game a person came looking for by
- * name could not be seen without scrolling. These three are the ones people ask
- * for, so they get their own row at the top of the page. While it is shown the
- * grid leaves them out, so no game appears twice.
- */
-const TOP_SLUGS = ['retro-bowl', 'gta-san-andreas', 'gta-vice-city']
-const BY_SLUG = new Map(CATALOG.map((game) => [game.slug, game]))
-const TOP_GAMES = TOP_SLUGS.map((slug) => BY_SLUG.get(slug)).filter((game): game is CatalogGame => Boolean(game))
 
 /**
  * One game, edge to edge.
@@ -289,49 +278,6 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
 }
 
 /**
- * One of the three big tiles under the sky: the cover, the name, the category.
- * On a phone the first one takes the full width so the two GTAs still fit in
- * the same row beneath it, side by side.
- */
-function TopTile({ game, plays, wide }: { game: CatalogGame; plays?: number; wide?: boolean }) {
-  return (
-    <Link
-      to={gamePath(game)}
-      onClick={openSponsored}
-      className={cx(
-        'group relative block h-[190px] overflow-hidden rounded-lg bg-surface shadow-card transition-transform duration-150 hover:z-10 hover:-translate-y-0.5 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:h-[clamp(150px,17vw,230px)]',
-        wide && 'col-span-2 sm:col-span-1',
-      )}
-    >
-      <span className="absolute inset-0 block" style={{ backgroundColor: gameCategoryColor(game.category) }}>
-        <img
-          src={gameThumbUrl(game)}
-          alt=""
-          loading="eager"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          className="size-full object-cover opacity-95 transition-opacity group-hover:opacity-100"
-        />
-      </span>
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3 pt-14 sm:p-4 sm:pt-20">
-        <span className="block truncate font-semibold leading-tight text-white text-[17px] sm:text-[19px]">
-          {game.title}
-        </span>
-        <span className="mt-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-white/65">
-          {game.category}
-        </span>
-      </span>
-      {plays ? (
-        <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-          <Flame className="size-2.5" />
-          {plays} today
-        </span>
-      ) : null}
-    </Link>
-  )
-}
-
-/**
  * The click that opens a game is the click that pays.
  *
  * The sponsored tab opens with the tile itself, so there is no sheet and no
@@ -342,22 +288,48 @@ function openSponsored(): void {
   window.open(sponsoredOfferPath(), '_blank', 'noopener,noreferrer')
 }
 
-/** One tile of the mosaic. Hero tiles are twice the size and keep their category. */
-function Tile({ game, hero, plays }: { game: CatalogGame; hero: boolean; plays?: number }) {
+/**
+ * One tile of the shelf.
+ *
+ * `top` is the big row under the sky: a fixed height, and the first one takes
+ * the full width on a phone so the two GTAs still fit beside it. `hero` is the
+ * mosaic's double tile. Both keep their category and their count; a small tile
+ * has room for neither.
+ */
+function Tile({
+  game,
+  hero,
+  top,
+  wide,
+  plays,
+}: {
+  game: CatalogGame
+  hero?: boolean
+  top?: boolean
+  wide?: boolean
+  plays?: number
+}) {
+  const big = Boolean(hero || top)
   return (
     <Link
       to={gamePath(game)}
       onClick={openSponsored}
+      aria-label={game.title}
       className={cx(
         'group relative block overflow-hidden rounded-lg bg-surface transition-transform duration-150 hover:z-10 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
-        hero ? 'col-span-2 row-span-2' : 'col-span-1 row-span-1',
+        top
+          ? 'h-[190px] shadow-card hover:-translate-y-0.5 sm:h-[clamp(150px,17vw,230px)]'
+          : hero
+            ? 'col-span-2 row-span-2'
+            : 'col-span-1 row-span-1',
+        top && wide && 'col-span-2 sm:col-span-1',
       )}
     >
       <span className="absolute inset-0 block" style={{ backgroundColor: gameCategoryColor(game.category) }}>
         <img
           src={gameThumbUrl(game)}
           alt=""
-          loading="lazy"
+          loading={top ? 'eager' : 'lazy'}
           decoding="async"
           referrerPolicy="no-referrer"
           className="size-full object-cover opacity-95 transition-opacity group-hover:opacity-100"
@@ -366,27 +338,30 @@ function Tile({ game, hero, plays }: { game: CatalogGame; hero: boolean; plays?:
       <span
         className={cx(
           'pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent',
-          hero ? 'p-3 pt-14 sm:p-4 sm:pt-20' : 'p-2 pt-6',
+          big ? 'p-3 pt-14 sm:p-4 sm:pt-20' : 'p-2 pt-6',
         )}
       >
         <span
           className={cx(
             'block truncate font-semibold leading-tight text-white',
-            hero ? 'text-[15px] sm:text-[19px]' : 'text-[11.5px]',
+            top ? 'text-[17px] sm:text-[19px]' : hero ? 'text-[15px] sm:text-[19px]' : 'text-[11.5px]',
           )}
         >
           {game.title}
         </span>
-        {hero && (
-          <span className="mt-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-white/65">
+        {big && (
+          <span
+            aria-hidden="true"
+            className="mt-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-white/65"
+          >
             {game.category}
           </span>
         )}
       </span>
-      {/* Only the hero tiles have room for a count without turning the grid
+      {/* Only the big tiles have room for a count without turning the grid
           into a spreadsheet. A game nobody opened today says nothing, so it
           shows no badge rather than a zero. */}
-      {hero && plays ? (
+      {big && plays ? (
         <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
           <Flame className="size-2.5" />
           {plays} today
@@ -565,8 +540,11 @@ export function Arcade() {
 
   /** One press instead of scanning a wall: the shelf's answer to itself. */
   const shuffle = () => {
-    if (!games.length) return
-    const pick = games[Math.floor(Math.random() * games.length)]
+    // The top row is out of `games` while it shows, but a shuffle should still
+    // be able to land on one of the three.
+    const pool = showingTop ? CATALOG : games
+    if (!pool.length) return
+    const pick = pool[Math.floor(Math.random() * pool.length)]
     openSponsored()
     navigate(gamePath(pick))
   }
@@ -653,7 +631,7 @@ export function Arcade() {
             </h2>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {TOP_GAMES.map((game, index) => (
-                <TopTile key={game.slug} game={game} plays={counts.get(gameCode(game))} wide={index === 0} />
+                <Tile key={game.slug} game={game} top wide={index === 0} plays={counts.get(gameCode(game))} />
               ))}
             </div>
           </section>
