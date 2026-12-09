@@ -155,7 +155,9 @@ const scene = new THREE.Scene()
 scene.background = new THREE.Color('#c9d6e2')
 scene.fog = new THREE.Fog('#c9d6e2', 120, 700)
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 1400)
+// 58° up and down is about a 88° view across a wide screen: wide enough to
+// walk with, tight enough that the building and the fields keep their size
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 1400)
 camera.rotation.order = 'YXZ'
 
 // sky dome, and a matching environment so glass and metal reflect it
@@ -579,7 +581,9 @@ function tick(dt) {
     str /= mag
   }
   const run = keys.has('shift')
-  const speed = run ? 7.2 : 3.3
+  // real paces: a walk of 1.6 m/s and a jog of 4.8 m/s. Anything faster and a
+  // 200 m school crosses in half the time a person needs.
+  const speed = run ? 4.8 : 1.6
   const sy = Math.sin(P.yaw)
   const cy = Math.cos(P.yaw)
   const dx = (sy * fwd - cy * str) * speed * dt

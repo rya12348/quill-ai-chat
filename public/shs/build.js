@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three'
 import { REAL } from './real.js'
+import { buildFieldArea } from './trackarea.js'
 
 const TAU = Math.PI * 2
 const rand = (a, b) => a + Math.random() * (b - a)
@@ -852,18 +853,18 @@ export function buildWorld(scene, opts = {}) {
   for (const p of DATA.polys) {
     if (p.k === 'parking' || p.k === 'building' || p.k === 'water' || p.k === 'tennis' || p.k === 'track' || p.k === 'bleachers') continue
     if (p.k === 'athletics') {
-      // the throwing and jumping aprons: clay, not a second lane ring
+      // the two aprons by the track are the throwing and jumping grounds:
+      // trackarea.js builds those. The far practice field stays clay.
+      if (bboxOf(p.pts).cz < -150) continue
       flatPoly(p.pts, M.clay, 0.05)
       continue
     }
+    // the football field, its markings and its goals are built in one piece
+    // by trackarea.js
+    if (p.sport === 'american_football') continue
     const m = pitchMats[p.sport]
     if (!m) continue
     const b = bboxOf(p.pts)
-    if (p.sport === 'american_football') {
-      const fmat = new THREE.MeshStandardMaterial({ map: fieldTex(p.pts), roughness: 1 })
-      flatUV(p.pts, fmat, 0.05, (x, z) => [(x - b.x1) / b.w, (b.z2 - z) / b.d])
-      continue
-    }
     const mat = m.clone()
     if (mat.map) {
       mat.map = mat.map.clone()
@@ -883,12 +884,8 @@ export function buildWorld(scene, opts = {}) {
     world.add(infield)
   }
 
-  // the track: the real outline, with eight lanes drawn along its bends
-  for (const p of DATA.polys.filter((f) => f.k === 'track')) {
-    const b = bboxOf(p.pts)
-    const mat = new THREE.MeshStandardMaterial({ map: trackSurfaceTex(p.pts), roughness: 0.95 })
-    flatUV(p.pts, mat, 0.035, (x, z) => [(x - b.x1) / b.w, (b.z2 - z) / b.d])
-  }
+  // the track and the bleachers are built in trackarea.js, on the same
+  // real outlines
 
   // tennis courts, one by one, with nets and a fence
   const tennis = DATA.polys.filter((p) => p.k === 'tennis')
@@ -938,76 +935,10 @@ export function buildWorld(scene, opts = {}) {
     flatPoly(p.pts, M.water, 0.055)
   }
 
-  /* ---------------- bleachers ---------------- */
-  for (const p of DATA.polys.filter((f) => f.k === 'bleachers')) {
-    const b = bboxOf(p.pts)
-    for (let i = 0; i < 8; i++) box(b.w, 0.42, 0.9, M.metal, b.cx, b.z1 + 1.2 + i * 1.1, 0.18 + i * 0.42)
-    colliderAt(b.x1, b.z1, b.x2, b.z2, 0)
-    box(b.w, 0.25, b.d, M.concrete, b.cx, b.cz, 0)
-  }
-
-  /* ---------------- goals ---------------- */
-  {
-    const field = DATA.polys.find((p) => p.sport === 'american_football')
-    if (field) {
-      const b = bboxOf(field.pts)
-      const postGeo = new THREE.CylinderGeometry(0.065, 0.065, 1, 10)
-      const goalW = 7.32
-      const goalH = 2.44
-      const depth = 1.9
-      const upright = (x, z, h, y0 = 0) => {
-        const m = new THREE.Mesh(postGeo, white)
-        m.scale.y = h
-        m.position.set(x, y0 + h / 2, z)
-        world.add(m)
-      }
-      const bar = (x1, z1, x2, z2, y, r = 0.065, mat = white) => {
-        const len = Math.hypot(x2 - x1, z2 - z1)
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), mat)
-        m.position.set((x1 + x2) / 2, y, (z1 + z2) / 2)
-        m.rotation.z = Math.PI / 2
-        m.rotation.y = Math.atan2(-(z2 - z1), x2 - x1)
-        world.add(m)
-        return m
-      }
-      // a soccer goal on each end line, mouth facing the field
-      for (const end of [-1, 1]) {
-        const line = b.cz + end * (b.d / 2 - 3.0)
-        const back = line + end * depth
-        for (const s of [-1, 1]) {
-          upright(b.cx + s * goalW / 2, line, goalH)
-          upright(b.cx + s * goalW / 2, back, goalH * 0.62)
-          colliderAt(b.cx + s * goalW / 2 - 0.12, back - 0.12, b.cx + s * goalW / 2 + 0.12, back + 0.12, 0)
-          const side = new THREE.Mesh(new THREE.PlaneGeometry(depth, goalH), net)
-          side.position.set(b.cx + s * (goalW / 2), goalH / 2, line + (end * depth) / 2)
-          side.rotation.y = Math.PI / 2
-          world.add(side)
-          colliderAt(b.cx + s * goalW / 2 - 0.12, line - 0.12, b.cx + s * goalW / 2 + 0.12, line + 0.12, 0)
-        }
-        bar(b.cx - goalW / 2, line, b.cx + goalW / 2, line, goalH)
-        const backNet = new THREE.Mesh(new THREE.PlaneGeometry(goalW, goalH * 0.62), net)
-        backNet.position.set(b.cx, goalH * 0.31, back)
-        world.add(backNet)
-        const top = new THREE.Mesh(new THREE.PlaneGeometry(goalW, depth), net)
-        top.position.set(b.cx, goalH, line + (end * depth) / 2)
-        top.rotation.x = Math.PI / 2
-        world.add(top)
-      }
-      // football uprights, behind each end line
-      for (const end of [-1, 1]) {
-        const base = b.cz + end * (b.d / 2 + 1.4)
-        const h = 3.05
-        upright(b.cx, base, h, 0)
-        bar(b.cx - 2.8, base, b.cx + 2.8, base, h, 0.07, yellow)
-        for (const s of [-1, 1]) {
-          const m = new THREE.Mesh(postGeo, yellow)
-          m.scale.y = 5.6
-          m.position.set(b.cx + s * 2.8, h + 2.8, base)
-          world.add(m)
-        }
-      }
-    }
-  }
+  /* ---------------- the field ---------------- */
+  // The turf, its paint, the soccer goals and the uprights are one piece of
+  // work in trackarea.js, built from the field's own frame.
+  buildFieldArea(world, { DATA, colliderAt })
 
   /* ---------------- trees ---------------- */
   {
