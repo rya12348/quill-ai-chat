@@ -84,6 +84,10 @@ scene.add(sun)
 scene.add(sun.target)
 const ambient = new THREE.AmbientLight('#ffffff', 0.18)
 scene.add(ambient)
+// indoors the sun cannot reach: a warm lamp travels with the player instead
+const hallLight = new THREE.PointLight('#ffe8c4', 0, 26, 1.2)
+hallLight.position.set(0, 3, 0)
+scene.add(hallLight)
 
 const worldData = buildWorld(scene)
 const { colliders, stairs, campus, campusBox, school } = worldData
@@ -469,10 +473,12 @@ function frame(now) {
   const bob = P.moving ? Math.sin(P.bob) * 0.028 : 0
   camera.position.set(P.x, P.y + EYE + bob, P.z)
   camera.rotation.set(P.pitch, P.yaw + Math.PI, 0)
-  ambient.intensity = inside ? 0.46 : 0.18
-  sun.intensity = inside ? 0.3 : 1.35
-  scene.fog.near = inside ? 12 : 120
-  scene.fog.far = inside ? 95 : 700
+  ambient.intensity = inside ? 0.26 : 0.18
+  sun.intensity = inside ? 0.2 : 1.35
+  scene.fog.near = inside ? 30 : 120
+  scene.fog.far = inside ? 190 : 700
+  hallLight.intensity = inside ? 1.15 : 0
+  hallLight.position.set(P.x, P.y + 3.1, P.z)
   // the shadow box travels with the player, so it stays sharp
   sun.position.set(P.x - 55, 120, P.z + 45)
   sun.target.position.set(P.x, 0, P.z)

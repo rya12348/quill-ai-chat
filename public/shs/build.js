@@ -109,24 +109,6 @@ function courtTex() {
   return tex(c)
 }
 
-function trackTex() {
-  const [c, x] = canvas(1024, 1024)
-  x.fillStyle = '#b4503a'
-  x.fillRect(0, 0, 1024, 1024)
-  for (let i = 0; i < 9000; i++) {
-    x.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`
-    x.fillRect(Math.random() * 1024, Math.random() * 1024, 3, 3)
-  }
-  x.strokeStyle = 'rgba(255,255,255,.7)'
-  x.lineWidth = 2
-  for (let i = 1; i < 9; i++) {
-    x.beginPath()
-    x.ellipse(512, 512, 140 + i * 22, 300 + i * 22, 0, 0, TAU)
-    x.stroke()
-  }
-  return tex(c)
-}
-
 function diamondTex() {
   const [c, x] = canvas(512, 512)
   x.fillStyle = '#4c7039'
@@ -205,7 +187,7 @@ function signTex(lines, opts = {}) {
 
 function terrazzoTex() {
   const [c, x] = canvas(512, 512)
-  x.fillStyle = '#d3cec2'
+  x.fillStyle = '#c3bcae'
   x.fillRect(0, 0, 512, 512)
   for (let i = 0; i < 1800; i++) {
     x.fillStyle = ['#8f8a7d', '#e8e3d5', '#a99f8c'][i % 3]
@@ -215,7 +197,8 @@ function terrazzoTex() {
     x.fill()
   }
   x.globalAlpha = 1
-  return tex(c, 30, 8)
+  // the floor's UVs are in metres, so half a tile is one every two metres
+  return tex(c, 0.45, 0.45)
 }
 
 /* ------------------------------------------------------------------ */
@@ -251,6 +234,193 @@ function bboxOf(pts) {
     z1 = Math.min(z1, z); z2 = Math.max(z2, z)
   }
   return { x1, z1, x2, z2, w: x2 - x1, d: z2 - z1, cx: (x1 + x2) / 2, cz: (z1 + z2) / 2 }
+}
+
+/**
+ * A polygon moved inward by `d` metres.
+ *
+ * The track is a real outline from the map, so its lanes cannot be drawn as a
+ * circle: each lane is the same outline, inset by one lane width. Every vertex
+ * slides along the bisector of its two edges, which keeps the bends parallel.
+ */
+function insetPoly(pts, d) {
+  const n = pts.length
+  const lines = []
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]
+    const b = pts[(i + 1) % n]
+    const dx = b[0] - a[0]
+    const dz = b[1] - a[1]
+    const len = Math.hypot(dx, dz) || 1
+    let nx = -dz / len
+    let nz = dx / len
+    const mx = (a[0] + b[0]) / 2
+    const mz = (a[1] + b[1]) / 2
+    if (!inPoly(pts, mx + nx * 0.5, mz + nz * 0.5)) {
+      nx = -nx
+      nz = -nz
+    }
+    lines.push({ px: a[0] + nx * d, pz: a[1] + nz * d, dx, dz })
+  }
+  const out = []
+  for (let i = 0; i < n; i++) {
+    const l1 = lines[(i + n - 1) % n]
+    const l2 = lines[i]
+    const det = l1.dx * l2.dz - l1.dz * l2.dx
+    if (Math.abs(det) < 1e-7) {
+      out.push([l2.px, l2.pz])
+      continue
+    }
+    const t = ((l2.px - l1.px) * l2.dz - (l2.pz - l1.pz) * l2.dx) / det
+    out.push([l1.px + l1.dx * t, l1.pz + l1.dz * t])
+  }
+  return out
+}
+
+/** Add a polygon to the current canvas path; call beginPath first. */
+function tracePath(ctx, pts, toX, toY) {
+  pts.forEach(([x, z], i) => (i ? ctx.lineTo(toX(x), toY(z)) : ctx.moveTo(toX(x), toY(z))))
+  ctx.closePath()
+}
+
+/**
+ * The track surface: rubber in the ring, grass in the infield, eight white
+ * lanes. Drawn from the real outline so every lane follows the real bends.
+ */
+function trackSurfaceTex(pts) {
+  const b = bboxOf(pts)
+  const S = 1024
+  const [c, x] = canvas(S, S)
+  const toX = (v) => ((v - b.x1) / b.w) * S
+  const toY = (v) => ((v - b.z1) / b.d) * S
+  const LANE = 1.22
+  x.fillStyle = '#557a3f'
+  x.fillRect(0, 0, S, S)
+  x.beginPath()
+  tracePath(x, pts, toX, toY)
+  x.fillStyle = '#b8543c'
+  x.fill()
+  // rubber speckle, kept inside the ring
+  x.save()
+  x.beginPath()
+  tracePath(x, pts, toX, toY)
+  x.clip()
+  for (let i = 0; i < 24000; i++) {
+    x.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.05)'
+    x.fillRect(Math.random() * S, Math.random() * S, 2, 2)
+  }
+  x.restore()
+  const inner = insetPoly(pts, 8 * LANE + 0.7)
+  x.beginPath()
+  tracePath(x, inner, toX, toY)
+  x.fillStyle = '#557a3f'
+  x.fill()
+  // eight lanes, one white line each, and a bolder inner kerb
+  x.strokeStyle = 'rgba(250,250,244,.92)'
+  x.lineWidth = 2.4
+  for (let lane = 1; lane <= 8; lane++) {
+    x.beginPath()
+    tracePath(x, insetPoly(pts, lane * LANE), toX, toY)
+    x.stroke()
+  }
+  x.lineWidth = 4
+  x.beginPath()
+  tracePath(x, inner, toX, toY)
+  x.stroke()
+  // start and finish band across every lane, on the south straight
+  x.save()
+  x.beginPath()
+  tracePath(x, pts, toX, toY)
+  tracePath(x, insetPoly(pts, 8 * LANE + 0.7), toX, toY)
+  x.clip('evenodd')
+  x.fillStyle = '#f7f6ee'
+  x.fillRect(0, toY(b.cz + b.d * 0.28), S, 3)
+  for (let k = 0; k < 8; k++) {
+    x.fillStyle = 'rgba(255,255,255,.55)'
+    x.fillRect(toX(b.cx) - 40 + k * 10, toY(b.cz + b.d * 0.28) + 8, 4, 4)
+  }
+  x.restore()
+  return tex(c)
+}
+
+/** Painted markings for the turf: soccer pitch lines over faint football yards. */
+function fieldTex(pts) {
+  const b = bboxOf(pts)
+  const PX = 11
+  const W = Math.round(b.w * PX)
+  const H = Math.round(b.d * PX)
+  const [c, x] = canvas(W, H)
+  const px = (v) => (v - b.x1) * PX
+  const pz = (v) => (v - b.z1) * PX
+  x.fillStyle = '#3d7a44'
+  x.fillRect(0, 0, W, H)
+  for (let i = 0; i < 10; i++) {
+    x.fillStyle = i % 2 ? '#427f49' : '#39723f'
+    x.fillRect((i * W) / 10, 0, W / 10, H)
+  }
+  // american football yard lines, faint, across the long axis
+  x.strokeStyle = 'rgba(255,255,255,.34)'
+  x.lineWidth = 2
+  for (let z = b.z1 + 6; z < b.z2 - 4; z += 9.14) {
+    x.beginPath()
+    x.moveTo(px(b.x1 + 4), pz(z))
+    x.lineTo(px(b.x2 - 4), pz(z))
+    x.stroke()
+  }
+  // soccer pitch, inside the turf
+  const x1 = b.x1 + 2.6, x2 = b.x2 - 2.6, z1 = b.z1 + 3.0, z2 = b.z2 - 3.0
+  x.strokeStyle = 'rgba(255,255,255,.92)'
+  x.lineWidth = 4
+  x.strokeRect(px(x1), pz(z1), px(x2) - px(x1), pz(z2) - pz(z1))
+  x.beginPath()
+  x.moveTo(px(x1), pz((z1 + z2) / 2))
+  x.lineTo(px(x2), pz((z1 + z2) / 2))
+  x.stroke()
+  x.beginPath()
+  x.arc(px((x1 + x2) / 2), pz((z1 + z2) / 2), 9.15 * PX, 0, TAU)
+  x.stroke()
+  for (const end of [z1, z2]) {
+    const dir = end === z1 ? 1 : -1
+    const box = (depth, width) => {
+      x.strokeRect(px((x1 + x2) / 2 - width / 2), pz(end) + (dir > 0 ? 0 : -depth * PX), width * PX, depth * PX)
+    }
+    box(16.5, 40.3)
+    box(5.5, 18.3)
+  }
+  return tex(c)
+}
+
+/** Painted two-tone wall: cream above, green wainscot below. */
+function paintTex() {
+  const [c, x] = canvas(64, 256)
+  x.fillStyle = '#efe9da'
+  x.fillRect(0, 0, 64, 256)
+  x.fillStyle = '#2f6b5a'
+  x.fillRect(0, 196, 64, 60)
+  x.fillStyle = '#d8cfbb'
+  x.fillRect(0, 190, 64, 7)
+  for (let i = 0; i < 240; i++) {
+    x.fillStyle = 'rgba(0,0,0,.03)'
+    x.fillRect(Math.random() * 64, Math.random() * 256, 1, 2)
+  }
+  return tex(c)
+}
+
+/** A goal net: a fine grid you can see through. */
+function netTex() {
+  const [c, x] = canvas(64, 64)
+  x.clearRect(0, 0, 64, 64)
+  x.strokeStyle = 'rgba(245,245,240,.95)'
+  x.lineWidth = 1
+  for (let i = 0; i <= 64; i += 8) {
+    x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke()
+    x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(6, 3)
+  t.encoding = THREE.sRGBEncoding
+  return t
 }
 
 /* ------------------------------------------------------------------ */
@@ -312,7 +482,7 @@ export function buildWorld(scene) {
     seat: new THREE.MeshLambertMaterial({ color: '#5a1520' }),
     grass: new THREE.MeshLambertMaterial({ map: grassTex() }),
     turf: new THREE.MeshLambertMaterial({ map: turfTex() }),
-    track: new THREE.MeshLambertMaterial({ map: trackTex() }),
+    clay: new THREE.MeshLambertMaterial({ color: '#a9543c' }),
     court: new THREE.MeshLambertMaterial({ map: courtTex() }),
     diamond: new THREE.MeshLambertMaterial({ map: diamondTex() }),
   }
@@ -338,7 +508,24 @@ export function buildWorld(scene) {
         metalness: metal[k] === undefined ? 0 : metal[k],
       })
     }
+    // the ceiling fixtures are the only light indoors: make them glow
+    // (a basic material has no emissive uniform, so this one is rebuilt)
+    M.light = new THREE.MeshStandardMaterial({
+      color: '#fdfbf3',
+      emissive: '#fff4dc',
+      emissiveIntensity: 1.5,
+      roughness: 1,
+    })
   }
+
+  const paint = new THREE.MeshStandardMaterial({ map: paintTex(), roughness: 0.9 })
+  const enamel = new THREE.MeshStandardMaterial({ color: '#ded7c6', roughness: 0.55 })
+  const doorWood = new THREE.MeshStandardMaterial({ color: '#8a6440', roughness: 0.62 })
+  const board = new THREE.MeshStandardMaterial({ color: '#f7f7f1', roughness: 0.32 })
+  const chair = new THREE.MeshStandardMaterial({ color: '#3b5b72', roughness: 0.7 })
+  const white = new THREE.MeshStandardMaterial({ color: '#f4f2ea', roughness: 0.45 })
+  const yellow = new THREE.MeshStandardMaterial({ color: '#e8c53c', roughness: 0.5 })
+  const net = new THREE.MeshStandardMaterial({ map: netTex(), transparent: true, opacity: 0.85, side: THREE.DoubleSide, roughness: 0.9 })
 
   const planeGeo = new THREE.PlaneGeometry(1, 1)
   const boxGeo = new THREE.BoxGeometry(1, 1, 1)
@@ -349,6 +536,23 @@ export function buildWorld(scene) {
 
   function flatPoly(pts, mat, y = 0.03, holes = []) {
     const geo = polysOf(shapeOf(pts, holes))
+    const m = new THREE.Mesh(geo, mat)
+    m.position.y = y
+    world.add(m)
+    return m
+  }
+
+  // an exact UV per vertex: a canvas drawn on the polygon's own box then lays
+  // its lanes and its paint on the real outline, not on an axis-aligned guess
+  function flatUV(pts, mat, y, mapUv) {
+    const geo = polysOf(shapeOf(pts))
+    const pos = geo.attributes.position
+    const uv = geo.attributes.uv
+    for (let i = 0; i < pos.count; i++) {
+      const [u, v] = mapUv(pos.getX(i), pos.getZ(i))
+      uv.setXY(i, u, v)
+    }
+    uv.needsUpdate = true
     const m = new THREE.Mesh(geo, mat)
     m.position.y = y
     world.add(m)
@@ -488,12 +692,18 @@ export function buildWorld(scene) {
   for (const p of DATA.polys) {
     if (p.k === 'parking' || p.k === 'building' || p.k === 'water' || p.k === 'tennis' || p.k === 'track' || p.k === 'bleachers') continue
     if (p.k === 'athletics') {
-      flatPoly(p.pts, M.track, 0.05)
+      // the throwing and jumping aprons: clay, not a second lane ring
+      flatPoly(p.pts, M.clay, 0.05)
       continue
     }
     const m = pitchMats[p.sport]
     if (!m) continue
     const b = bboxOf(p.pts)
+    if (p.sport === 'american_football') {
+      const fmat = new THREE.MeshStandardMaterial({ map: fieldTex(p.pts), roughness: 1 })
+      flatUV(p.pts, fmat, 0.05, (x, z) => [(x - b.x1) / b.w, (b.z2 - z) / b.d])
+      continue
+    }
     const mat = m.clone()
     if (mat.map) {
       mat.map = mat.map.clone()
@@ -513,16 +723,11 @@ export function buildWorld(scene) {
     world.add(infield)
   }
 
-  // the track: the ring itself, with its lanes
+  // the track: the real outline, with eight lanes drawn along its bends
   for (const p of DATA.polys.filter((f) => f.k === 'track')) {
     const b = bboxOf(p.pts)
-    const mat = M.track.clone()
-    mat.map = mat.map.clone()
-    mat.map.needsUpdate = true
-    const tb = bboxOf(p.pts)
-    // one texture across the whole oval, so the lanes follow the ring
-    mat.map.repeat.set(1 / tb.w, 1 / tb.d)
-    flatPoly(p.pts, mat, 0.035)
+    const mat = new THREE.MeshStandardMaterial({ map: trackSurfaceTex(p.pts), roughness: 0.95 })
+    flatUV(p.pts, mat, 0.035, (x, z) => [(x - b.x1) / b.w, (b.z2 - z) / b.d])
   }
 
   // tennis courts, one by one, with nets and a fence
@@ -579,6 +784,69 @@ export function buildWorld(scene) {
     for (let i = 0; i < 8; i++) box(b.w, 0.42, 0.9, M.metal, b.cx, b.z1 + 1.2 + i * 1.1, 0.18 + i * 0.42)
     colliderAt(b.x1, b.z1, b.x2, b.z2, 0)
     box(b.w, 0.25, b.d, M.concrete, b.cx, b.cz, 0)
+  }
+
+  /* ---------------- goals ---------------- */
+  {
+    const field = DATA.polys.find((p) => p.sport === 'american_football')
+    if (field) {
+      const b = bboxOf(field.pts)
+      const postGeo = new THREE.CylinderGeometry(0.065, 0.065, 1, 10)
+      const goalW = 7.32
+      const goalH = 2.44
+      const depth = 1.9
+      const upright = (x, z, h, y0 = 0) => {
+        const m = new THREE.Mesh(postGeo, white)
+        m.scale.y = h
+        m.position.set(x, y0 + h / 2, z)
+        world.add(m)
+      }
+      const bar = (x1, z1, x2, z2, y, r = 0.065, mat = white) => {
+        const len = Math.hypot(x2 - x1, z2 - z1)
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), mat)
+        m.position.set((x1 + x2) / 2, y, (z1 + z2) / 2)
+        m.rotation.z = Math.PI / 2
+        m.rotation.y = Math.atan2(-(z2 - z1), x2 - x1)
+        world.add(m)
+        return m
+      }
+      // a soccer goal on each end line, mouth facing the field
+      for (const end of [-1, 1]) {
+        const line = b.cz + end * (b.d / 2 - 3.0)
+        const back = line + end * depth
+        for (const s of [-1, 1]) {
+          upright(b.cx + s * goalW / 2, line, goalH)
+          upright(b.cx + s * goalW / 2, back, goalH * 0.62)
+          colliderAt(b.cx + s * goalW / 2 - 0.12, back - 0.12, b.cx + s * goalW / 2 + 0.12, back + 0.12, 0)
+          const side = new THREE.Mesh(new THREE.PlaneGeometry(depth, goalH), net)
+          side.position.set(b.cx + s * (goalW / 2), goalH / 2, line + (end * depth) / 2)
+          side.rotation.y = Math.PI / 2
+          world.add(side)
+          colliderAt(b.cx + s * goalW / 2 - 0.12, line - 0.12, b.cx + s * goalW / 2 + 0.12, line + 0.12, 0)
+        }
+        bar(b.cx - goalW / 2, line, b.cx + goalW / 2, line, goalH)
+        const backNet = new THREE.Mesh(new THREE.PlaneGeometry(goalW, goalH * 0.62), net)
+        backNet.position.set(b.cx, goalH * 0.31, back)
+        world.add(backNet)
+        const top = new THREE.Mesh(new THREE.PlaneGeometry(goalW, depth), net)
+        top.position.set(b.cx, goalH, line + (end * depth) / 2)
+        top.rotation.x = Math.PI / 2
+        world.add(top)
+      }
+      // football uprights, behind each end line
+      for (const end of [-1, 1]) {
+        const base = b.cz + end * (b.d / 2 + 1.4)
+        const h = 3.05
+        upright(b.cx, base, h, 0)
+        bar(b.cx - 2.8, base, b.cx + 2.8, base, h, 0.07, yellow)
+        for (const s of [-1, 1]) {
+          const m = new THREE.Mesh(postGeo, yellow)
+          m.scale.y = 5.6
+          m.position.set(b.cx + s * 2.8, h + 2.8, base)
+          world.add(m)
+        }
+      }
+    }
   }
 
   /* ---------------- trees ---------------- */
@@ -811,6 +1079,7 @@ export function buildWorld(scene) {
   const CELL_D = 6.6
   const corridors = { x: 5, z: 4 }
   const wallSegs = [] // per floor
+  const doorways = []
   const rooms = []
   const deskSpots = []
   const lockerSpots = []
@@ -830,6 +1099,14 @@ export function buildWorld(scene) {
     const y = f === 0 ? 0 : FLOOR
     const segs = []
     const addWall = (x1, z1, x2, z2) => segs.push({ x1, z1, x2, z2 })
+    // one opening, one frame: the two cells on either side share the doorway
+    const seenDoors = new Set()
+    const addDoor = (x, z, ry) => {
+      const key = `${Math.round(x * 10)}:${Math.round(z * 10)}`
+      if (seenDoors.has(key)) return
+      seenDoors.add(key)
+      doorways.push({ f, x, z, ry })
+    }
     for (let i = 0; i < cols; i++) {
       for (let j = 0; j < rows; j++) {
         if (!cellInside(i, j)) continue
@@ -853,18 +1130,22 @@ export function buildWorld(scene) {
         if (cellInside(i + 1, j)) {
           addWall(x2, z1, x2, cz - gap)
           addWall(x2, cz + gap, x2, z2)
+          addDoor(x2, cz, Math.PI / 2)
         }
         if (cellInside(i - 1, j)) {
           addWall(x1, z1, x1, cz - gap)
           addWall(x1, cz + gap, x1, z2)
+          addDoor(x1, cz, Math.PI / 2)
         }
         if (cellInside(i, j + 1)) {
           addWall(x1, z2, cx - gap, z2)
           addWall(cx + gap, z2, x2, z2)
+          addDoor(cx, z2, 0)
         }
         if (cellInside(i, j - 1)) {
           addWall(x1, z1, cx - gap, z1)
           addWall(cx + gap, z1, x2, z1)
+          addDoor(cx, z1, 0)
         }
       }
     }
@@ -878,7 +1159,7 @@ export function buildWorld(scene) {
     const kept = entry
       ? segs.filter((s) => Math.hypot((s.x1 + s.x2) / 2 - entry.mx, (s.z1 + s.z2) / 2 - entry.mz) >= 8)
       : segs
-    const inst = new THREE.InstancedMesh(g, M.drywall, kept.length)
+    const inst = new THREE.InstancedMesh(g, paint, kept.length)
     let i = 0
     for (const s of kept) {
       const len = Math.hypot(s.x2 - s.x1, s.z2 - s.z1)
@@ -935,6 +1216,121 @@ export function buildWorld(scene) {
     panels.count = n
     panels.instanceMatrix.needsUpdate = true
     world.add(panels)
+  }
+
+  // doors: a frame in every opening, and a leaf standing open against the wall
+  {
+    const leafW = 1.0
+    const leafH = 2.05
+    // the lobby carries no room walls, so it carries no doors either
+    const placed = doorways.filter((d) => !entry || Math.hypot(d.x - entry.mx, d.z - entry.mz) >= 8)
+    const leaves = new THREE.InstancedMesh(new THREE.BoxGeometry(leafW, leafH, 0.045), doorWood, placed.length)
+    const jambs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, leafH + 0.12, 0.17), enamel, placed.length * 2)
+    const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 0.14, 0.17), enamel, placed.length)
+    const open = 1.62
+    placed.forEach((d, k) => {
+      const y = (d.f === 0 ? 0.1 : FLOOR + 0.1)
+      const along = d.ry === 0 ? [1, 0] : [0, 1]
+      const norm = d.ry === 0 ? [0, 1] : [1, 0]
+      // the leaf hangs on one jamb and stands almost against the wall
+      const hx = d.x - along[0] * 1.0
+      const hz = d.z - along[1] * 1.0
+      const cx = hx + along[0] * Math.cos(open) * (leafW / 2) + norm[0] * Math.sin(open) * (leafW / 2)
+      const cz = hz + along[1] * Math.cos(open) * (leafW / 2) + norm[1] * Math.sin(open) * (leafW / 2)
+      const yaw = d.ry === 0 ? open : Math.PI / 2 + open
+      tf.compose(new THREE.Vector3(cx, y + leafH / 2, cz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), one)
+      leaves.setMatrixAt(k, tf)
+      for (const s of [-1, 1]) {
+        tf.compose(
+          new THREE.Vector3(d.x + along[0] * s * 1.13, y + (leafH + 0.12) / 2, d.z + along[1] * s * 1.13),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, d.ry, 0)),
+          one,
+        )
+        jambs.setMatrixAt(k * 2 + (s > 0 ? 1 : 0), tf)
+      }
+      tf.compose(new THREE.Vector3(d.x, y + leafH + 0.14, d.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, d.ry, 0)), one)
+      heads.setMatrixAt(k, tf)
+    })
+    for (const m of [leaves, jambs, heads]) {
+      m.instanceMatrix.needsUpdate = true
+      m.frustumCulled = false
+      world.add(m)
+    }
+  }
+
+  // classroom kit: a whiteboard on the back wall and chairs at the desks
+  {
+    const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.1, 1.25), board, rooms.length * 2)
+    const trays = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.07, 0.14), M.metal, rooms.length * 2)
+    const seats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.44, 0.42), chair, rooms.length * 8)
+    let bn = 0
+    let sn = 0
+    for (const r of rooms) {
+      for (const f of [0, 1]) {
+        const y = (f === 0 ? 0.1 : FLOOR + 0.1)
+        // a wall with no doorway in it: the board must never cover an entrance
+        const walls = [
+          [r.x, r.z - CELL_D / 2 + 0.18, 0],
+          [r.x, r.z + CELL_D / 2 - 0.18, Math.PI],
+          [r.x - CELL_W / 2 + 0.18, r.z, Math.PI / 2],
+          [r.x + CELL_W / 2 - 0.18, r.z, -Math.PI / 2],
+        ]
+        const spot = walls.find(([bx, bz]) => !doorways.some((d) => d.f === f && Math.hypot(d.x - bx, d.z - bz) < 2.7))
+        if (!spot) continue
+        const [bx, bz, yaw] = spot
+        const qy = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0))
+        tf.compose(new THREE.Vector3(bx, y + 1.7, bz), qy, one)
+        boards.setMatrixAt(bn, tf)
+        tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 0.09, y + 1.05, bz + Math.cos(yaw) * 0.09), qy, one)
+        trays.setMatrixAt(bn, tf)
+        bn += 1
+        for (const [ox, oz] of [[-1.6, 0.9], [1.6, 0.9], [-1.6, -0.9], [1.6, -0.9]]) {
+          tf.compose(new THREE.Vector3(r.x + ox, y + 0.23, r.z + oz), new THREE.Quaternion(), one)
+          seats.setMatrixAt(sn++, tf)
+        }
+      }
+    }
+    boards.count = bn
+    trays.count = bn
+    seats.count = sn
+    for (const m of [boards, trays, seats]) {
+      m.instanceMatrix.needsUpdate = true
+      m.frustumCulled = false
+      world.add(m)
+    }
+  }
+
+  /* ---------------- hall furniture ---------------- */
+  {
+    if (entry) {
+      const ang = Math.atan2(-entry.dz, entry.dx)
+      const ix = entry.mx - entry.nx * 7 + entry.dx * 6
+      const iz = entry.mz - entry.nz * 7 + entry.dz * 6
+      box(2.6, 1.3, 0.55, doorWood, ix, iz, 0.1).rotation.y = ang
+      colliderAt(ix - 1.4, iz - 0.5, ix + 1.4, iz + 0.5, 0)
+      const glass = new THREE.MeshStandardMaterial({ color: '#bfe0ea', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.32 })
+      box(2.45, 1.0, 0.06, glass, ix - entry.nx * 0.3, iz - entry.nz * 0.3, 0.36).rotation.y = ang
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.1, 0.5, 12), M.gold)
+      cup.position.set(ix - entry.dx * 0.7, 1.15, iz - entry.dz * 0.7)
+      world.add(cup)
+      const banner = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.8, 1.15),
+        new THREE.MeshStandardMaterial({ map: signTex('SHS TROJANS', { w: 640, h: 192, size: 62 }), roughness: 0.8 }),
+      )
+      banner.position.set(entry.mx - entry.nx * 0.85 + entry.dx * -9, 3.2, entry.mz - entry.nz * 0.85 + entry.dz * -9)
+      banner.rotation.y = Math.atan2(-entry.nx, -entry.nz)
+      world.add(banner)
+    }
+    // a water fountain every so often along a corridor
+    const spots = lightSpots.filter((s) => s[3]).filter((_, i) => i % 11 === 0).slice(0, 16)
+    const fount = new THREE.InstancedMesh(new THREE.BoxGeometry(0.52, 0.86, 0.42), enamel, spots.length)
+    spots.forEach(([x, z, y], i) => {
+      const base = y - (FLOOR - 0.35)
+      tf.compose(new THREE.Vector3(x + 1.6, base + 0.43, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), one)
+      fount.setMatrixAt(i, tf)
+    })
+    fount.instanceMatrix.needsUpdate = true
+    world.add(fount)
   }
 
   /* ---------------- entrance ---------------- */
