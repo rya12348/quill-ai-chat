@@ -46,6 +46,9 @@ export const INK_SITES: InkSite[] = [
     color: '#0EA5E9',
     icon: '/krillion/gen/optimized/v1/cards/classic.webp',
   },
+  // Ink's own game, served as a static page like /talk/: no proxy, no worker,
+  // no account. It is listed here so the Library can find it.
+  { id: 'hallmonitor', name: 'Hall Monitor', app: '/hall3d/', color: '#7C5CFF' },
   { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/', color: '#FF0000' },
   { id: 'twitch', name: 'Twitch', url: 'https://www.twitch.tv/', color: '#9146FF' },
   { id: 'reddit', name: 'Reddit', url: 'https://www.reddit.com/', color: '#FF4500' },

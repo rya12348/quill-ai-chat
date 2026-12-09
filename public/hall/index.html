@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Ink</title>
+<meta name="theme-color" content="#14161f" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #14161f; color: #f3f0e9;
+    font-family: ui-rounded, "Segoe UI", system-ui, sans-serif; }
+  #wrap { position: fixed; inset: 0; display: grid; place-items: center; }
+  #stage { position: relative; width: min(100vw, 177.7vh); aspect-ratio: 16 / 9; max-height: 100vh; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    background: radial-gradient(120% 90% at 50% 0%, rgba(20,22,31,.72), rgba(20,22,31,.94)); }
+  .overlay[hidden] { display: none; }
+  .card { width: min(92%, 720px); padding: 26px 28px 22px; border-radius: 18px;
+    background: #1d2030; box-shadow: 0 24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); }
+  h1 { margin: 0 0 6px; font-size: clamp(30px, 5.4vw, 54px); letter-spacing: .02em; line-height: 1; }
+  h1 small { display: block; margin-top: 8px; font-size: 12px; letter-spacing: .32em;
+    text-transform: uppercase; color: #8f97b2; font-weight: 600; }
+  p { margin: 0 0 12px; color: #c3c9db; font-size: clamp(13px, 1.7vw, 16px); line-height: 1.55; }
+  .keys { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0 4px; }
+  .key { font: 600 12px/1 ui-monospace, monospace; padding: 8px 10px; border-radius: 8px;
+    background: #262a3d; color: #dfe4f2; border: 1px solid #333850; }
+  .go { margin-top: 18px; display: inline-block; padding: 13px 26px; border: 0; border-radius: 12px;
+    background: #ffcf4d; color: #1b1d27; font-weight: 800; font-size: 16px; letter-spacing: .02em; cursor: pointer; }
+  .go:active { transform: translateY(1px); }
+  .alt { margin-top: 10px; font-size: 12px; color: #7f88a4; }
+  /* HUD */
+  #hud { position: absolute; inset: 0; pointer-events: none; padding: 14px 16px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  #hud[hidden] { display: none; }
+  .pill { background: rgba(20,22,31,.72); border: 1px solid rgba(255,255,255,.09); border-radius: 12px;
+    padding: 8px 12px; backdrop-filter: blur(6px); }
+  #score { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  #score small { display: block; font-size: 10px; letter-spacing: .22em; color: #8f97b2; margin-top: 4px; }
+  #combo { color: #ffcf4d; font-size: 13px; font-weight: 700; min-height: 16px; }
+  #right { text-align: right; }
+  #clock { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #alarmwrap { margin-top: 8px; width: 148px; height: 8px; border-radius: 99px; background: #2a2e42; overflow: hidden; }
+  #alarm { height: 100%; width: 0%; background: #54d68a; transition: width .18s linear, background .3s; }
+  #period { font-size: 10px; letter-spacing: .2em; color: #8f97b2; margin-top: 6px; }
+  /* Bell cards */
+  #bell .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+  @media (max-width: 620px) { #bell .cards { grid-template-columns: 1fr; } }
+  .rule { text-align: left; padding: 14px; border-radius: 14px; background: #232739; cursor: pointer;
+    border: 1px solid #313750; transition: transform .12s, border-color .12s, background .12s; }
+  .rule:hover { transform: translateY(-2px); border-color: #ffcf4d; background: #272c41; }
+  .rule b { display: block; font-size: 14px; letter-spacing: .04em; margin-bottom: 4px; }
+  .rule span { display: block; font-size: 12px; line-height: 1.45; color: #b7bed3; }
+  .rule i { display: block; margin-top: 8px; font-size: 11px; font-style: normal; color: #7f88a4; }
+  .num { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px;
+    background: #333a55; color: #cfd6ea; font: 700 11px/1 ui-monospace, monospace; margin-right: 6px; }
+  /* End */
+  #grade { font-size: 76px; font-weight: 900; line-height: 1; margin: 6px 0 2px; }
+  #stats { display: flex; gap: 22px; justify-content: center; margin: 14px 0 6px; flex-wrap: wrap; }
+  #stats div { font-size: 11px; letter-spacing: .16em; color: #8f97b2; }
+  #stats b { display: block; font-size: 22px; letter-spacing: 0; color: #f3f0e9; margin-top: 4px; }
+  #tools { position: absolute; right: 10px; bottom: 8px; display: flex; gap: 6px; }
+  #tools button { pointer-events: auto; width: 34px; height: 34px; border-radius: 10px; border: 1px solid #313750;
+    background: rgba(29,32,48,.85); color: #cfd6ea; font-size: 14px; cursor: pointer; }
+  #tools button[aria-pressed="false"] { opacity: .45; }
+  #toast { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 9px 14px;
+    border-radius: 10px; background: rgba(20,22,31,.9); border: 1px solid rgba(255,255,255,.1);
+    font-size: 12px; color: #c3c9db; opacity: 0; transition: opacity .25s; }
+  #toast.on { opacity: 1; }
+  body.contrast canvas { filter: contrast(1.28) saturate(1.25); }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="game" width="960" height="540" aria-label="Hall Monitor"></canvas>
+
+  <div id="hud" hidden>
+    <div>
+      <div class="pill"><div id="score">0<small>ATTENDANCE</small></div><div id="combo"></div></div>
+    </div>
+    <div id="right">
+      <div class="pill">
+        <div id="clock">6:00</div>
+        <div id="alarmwrap"><div id="alarm"></div></div>
+        <div id="period">PERIOD 1 / 6</div>
+      </div>
+    </div>
+    <div id="tools">
+      <button id="btnSound" title="Sound" aria-label="Sound" aria-pressed="true">♪</button>
+      <button id="btnMotion" title="Reduce motion" aria-label="Reduce motion" aria-pressed="true">≈</button>
+      <button id="btnPause" title="Pause" aria-label="Pause">⏸</button>
+    </div>
+    <div id="toast"></div>
+  </div>
+
+  <div class="overlay" id="title">
+    <div class="card">
+      <h1>HALL MONITOR<small>Six minutes · one rule</small></h1>
+      <p>You do not stop anyone. You just <b>stand where it matters</b>.<br />
+        Walk near a student and they remember where class is. Walk into a mess and it settles.</p>
+      <div class="keys">
+        <span class="key">W A S D / arrows</span><span class="key">drag to walk</span>
+        <span class="key">SETTLE = stand in it</span><span class="key">SPACE = whistle</span>
+      </div>
+      <button class="go" id="btnStart">Take the badge</button>
+      <div class="alt">No account. Progress saves on this device.</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="bell" hidden>
+    <div class="card">
+      <h1 id="bellTitle">THE BELL<small id="bellSub">Choose one rule for the next period</small></h1>
+      <div class="cards" id="bellCards"></div>
+      <div class="alt">Press 1, 2 or 3</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="end" hidden>
+    <div class="card">
+      <h1 id="endTitle">DISMISSED</h1>
+      <div id="grade">A</div>
+      <div id="stats">
+        <div>ATTENDANCE<b id="sScore">0</b></div>
+        <div>DELIVERED<b id="sCount">0</b></div>
+        <div>BEST CHAIN<b id="sCombo">×1</b></div>
+        <div>BEST EVER<b id="sBest">0</b></div>
+      </div>
+      <p id="endNote">The hall is quiet. For now.</p>
+      <button class="go" id="btnAgain">Again</button>
+      <div class="alt">R restarts · Enter takes the badge back</div>
+    </div>
+  </div>
+</div></div>
+<script src="./game.js" defer></script>
+</body>
+</html>
