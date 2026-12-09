@@ -29,20 +29,60 @@ renderer.setPixelRatio(1)
 renderer.setSize(window.innerWidth, window.innerHeight)
 renderer.outputEncoding = THREE.sRGBEncoding
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 1.02
+renderer.toneMappingExposure = 1.05
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color('#c9d6e2')
-scene.fog = new THREE.Fog('#c9d6e2', 90, 620)
+scene.fog = new THREE.Fog('#c9d6e2', 120, 700)
 
-const camera = new THREE.PerspectiveCamera(69, window.innerWidth / window.innerHeight, 0.08, 1200)
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 1400)
 camera.rotation.order = 'YXZ'
 
-scene.add(new THREE.HemisphereLight('#dce9f7', '#6b6a58', 0.55))
-const sun = new THREE.DirectionalLight('#fff3de', 0.55)
-sun.position.set(-120, 180, -80)
+// sky dome, and a matching environment so glass and metal reflect it
+{
+  const cv = document.createElement('canvas')
+  cv.width = 512
+  cv.height = 512
+  const ctx = cv.getContext('2d')
+  const grd = ctx.createLinearGradient(0, 0, 0, 512)
+  grd.addColorStop(0, '#3f6f9e')
+  grd.addColorStop(0.42, '#8fb4d4')
+  grd.addColorStop(0.62, '#c9d6e2')
+  grd.addColorStop(1, '#d8d3c2')
+  ctx.fillStyle = grd
+  ctx.fillRect(0, 0, 512, 512)
+  const g = new THREE.CanvasTexture(cv)
+  g.encoding = THREE.sRGBEncoding
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(1000, 32, 18),
+    new THREE.MeshBasicMaterial({ map: g, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }),
+  )
+  sky.renderOrder = -10
+  scene.add(sky)
+  const pm = new THREE.PMREMGenerator(renderer)
+  pm.compileEquirectangularShader()
+  scene.environment = pm.fromEquirectangular(g).texture
+  pm.dispose()
+}
+
+scene.add(new THREE.HemisphereLight('#dce9f7', '#6b6a58', 0.5))
+const sun = new THREE.DirectionalLight('#fff3de', 1.35)
+sun.position.set(-90, 150, 70)
+sun.castShadow = true
+sun.shadow.mapSize.set(1024, 1024)
+sun.shadow.camera.left = -70
+sun.shadow.camera.right = 70
+sun.shadow.camera.top = 70
+sun.shadow.camera.bottom = -70
+sun.shadow.camera.near = 1
+sun.shadow.camera.far = 340
+sun.shadow.bias = -0.0006
+sun.shadow.normalBias = 0.04
 scene.add(sun)
-const ambient = new THREE.AmbientLight('#ffffff', 0.2)
+scene.add(sun.target)
+const ambient = new THREE.AmbientLight('#ffffff', 0.18)
 scene.add(ambient)
 
 const worldData = buildWorld(scene)
@@ -429,10 +469,14 @@ function frame(now) {
   const bob = P.moving ? Math.sin(P.bob) * 0.028 : 0
   camera.position.set(P.x, P.y + EYE + bob, P.z)
   camera.rotation.set(P.pitch, P.yaw + Math.PI, 0)
-  ambient.intensity = inside ? 0.52 : 0.2
-  sun.intensity = inside ? 0.22 : 0.55
-  scene.fog.near = inside ? 10 : 90
-  scene.fog.far = inside ? 90 : 620
+  ambient.intensity = inside ? 0.46 : 0.18
+  sun.intensity = inside ? 0.3 : 1.35
+  scene.fog.near = inside ? 12 : 120
+  scene.fog.far = inside ? 95 : 700
+  // the shadow box travels with the player, so it stays sharp
+  sun.position.set(P.x - 55, 120, P.z + 45)
+  sun.target.position.set(P.x, 0, P.z)
+  sun.target.updateMatrixWorld()
   scene.background.set(inside ? '#d9d7cd' : '#c9d6e2')
   scene.fog.color.set(inside ? '#d9d7cd' : '#c9d6e2')
   if (running) {
@@ -511,7 +555,282 @@ window.__shs = {
   key: (k) => keys.add(k),
   unkey: (k) => keys.delete(k),
   collide: (x, z, floor = 1) => blocked(x, z, 0.36, floor),
-  data: { campus: campusBox, school: worldData.bboxOf(school), floors: FLOOR_H, stairs, entry: worldData.entry ? { x: worldData.entry.mx, z: worldData.entry.mz } : null },
+  data: {
+    campus: campusBox,
+    school: worldData.bboxOf(school),
+    floors: FLOOR_H,
+    stairs,
+    entry: worldData.entry
+      ? { x: worldData.entry.mx, z: worldData.entry.mz, dx: worldData.entry.dx, dz: worldData.entry.dz, nx: worldData.entry.nx, nz: worldData.entry.nz }
+      : null,
+  },
 }
 
 requestAnimationFrame(frame)
+
+/* ------------------------------------------------------------------ */
+/* hands, doors and the things you can do here                         */
+/* ------------------------------------------------------------------ */
+
+{
+  const style = document.createElement('style')
+  style.textContent = `#dot{position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.4);z-index:4;pointer-events:none}
+#act{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:4;padding:9px 16px;border-radius:999px;background:rgba(10,18,15,.74);border:1px solid rgba(255,255,255,.16);color:#f2efe3;font-size:13px;letter-spacing:.02em;opacity:0;transition:opacity .16s;pointer-events:none;white-space:nowrap}
+#act b{color:#d8c07a}
+#toast{position:fixed;left:50%;top:62px;transform:translateX(-50%);z-index:4;padding:8px 18px;border-radius:10px;background:rgba(216,192,122,.95);color:#171a10;font-weight:800;font-size:13px;letter-spacing:.06em;opacity:0;transition:opacity .2s;pointer-events:none}
+body.clean #dot,body.clean #act,body.clean #toast{display:none}`
+  document.head.appendChild(style)
+  const dot = document.createElement('div')
+  dot.id = 'dot'
+  const act = document.createElement('div')
+  act.id = 'act'
+  const toastEl = document.createElement('div')
+  toastEl.id = 'toast'
+  document.body.append(dot, act, toastEl)
+  let toastT = 0
+  const say = (m) => {
+    toastEl.textContent = m
+    toastEl.style.opacity = '1'
+    toastT = 1.8
+  }
+
+  const skin = new THREE.MeshStandardMaterial({ color: '#c08a63', roughness: 0.75 })
+  const sleeve = new THREE.MeshStandardMaterial({ color: '#25445c', roughness: 0.92 })
+  const hands = new THREE.Group()
+  const arms = []
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group()
+    const fore = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.5), sleeve)
+    fore.position.set(0, 0, -0.25)
+    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.08), new THREE.MeshStandardMaterial({ color: '#d9d2c2', roughness: 0.8 }))
+    cuff.position.set(0, 0, -0.48)
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.075, 0.18), skin)
+    hand.position.set(0, -0.005, -0.61)
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.05, 0.085), skin)
+    thumb.position.set(s * 0.058, 0.012, -0.59)
+    g.add(fore, cuff, hand, thumb)
+    g.position.set(s * 0.255, -0.29, -0.12)
+    g.rotation.set(-0.34, s * 0.1, s * -0.05)
+    hands.add(g)
+    arms.push(g)
+  }
+  camera.add(hands)
+  scene.add(camera)
+  hands.traverse((o) => {
+    if (!o.isMesh) return
+    o.castShadow = false
+    o.receiveShadow = false
+    o.frustumCulled = false
+  })
+
+  // the front doors, swinging on their hinges
+  const entry = worldData.entry || null
+  const doorMat = new THREE.MeshStandardMaterial({ color: '#b9d2dd', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.4, side: THREE.DoubleSide })
+  const metalMat = new THREE.MeshStandardMaterial({ color: '#8b9096', roughness: 0.38, metalness: 0.7 })
+  const hinges = []
+  if (entry) {
+    const ang = Math.atan2(-entry.dz, entry.dx)
+    for (const s of [-1, 1]) {
+      const hinge = new THREE.Group()
+      hinge.position.set(entry.mx + entry.nx * 0.5 + entry.dx * s * 4.45, 0, entry.mz + entry.nz * 0.5 + entry.dz * s * 4.45)
+      hinge.rotation.y = ang
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.45, 0.09), metalMat)
+      leaf.position.set(-s * 1.45, 1.73, 0)
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.05, 0.05), doorMat)
+      glass.position.set(-s * 1.45, 1.75, 0.02)
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.0, 8), metalMat)
+      bar.position.set(-s * 2.5, 1.12, 0.09)
+      hinge.add(leaf, glass, bar)
+      scene.add(hinge)
+      hinges.push({ hinge, s, ang })
+    }
+  }
+  let doorOpen = 0
+  let doorGoal = 0
+
+  // a football on the turf, a tennis ball and a racket on the courts
+  const ballTex = (() => {
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 256
+    const c = cv.getContext('2d')
+    c.fillStyle = '#f6f4ec'
+    c.fillRect(0, 0, 256, 256)
+    c.fillStyle = '#23272b'
+    for (const [x, y] of [[64, 70], [190, 58], [128, 150], [44, 205], [210, 208]]) {
+      c.beginPath()
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 - Math.PI / 2
+        c.lineTo(x + Math.cos(a) * 26, y + Math.sin(a) * 26)
+      }
+      c.fill()
+    }
+    const t = new THREE.CanvasTexture(cv)
+    t.encoding = THREE.sRGBEncoding
+    return t
+  })()
+  const ballMat = new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.5 })
+  const ball = { p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0.35, rest: 0.42 }
+  const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.35, 26, 18), ballMat)
+  ballMesh.castShadow = true
+  scene.add(ballMesh)
+
+  const tennis = { p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0.11, rest: 0.12 }
+  const tennisMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 14), new THREE.MeshStandardMaterial({ color: '#d8e23a', roughness: 0.65 }))
+  tennisMesh.castShadow = true
+  scene.add(tennisMesh)
+
+  const racket = new THREE.Group()
+  {
+    const frame = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 26), metalMat)
+    frame.rotation.x = Math.PI / 2
+    const strings = new THREE.Mesh(
+      new THREE.CircleGeometry(0.16, 20),
+      new THREE.MeshStandardMaterial({ color: '#e8e6dc', roughness: 0.8, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+    )
+    strings.rotation.x = -Math.PI / 2
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.42), metalMat)
+    shaft.position.set(0, 0, 0.34)
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 0.18), new THREE.MeshStandardMaterial({ color: '#8a2f33', roughness: 0.85 }))
+    grip.position.set(0, 0, 0.6)
+    racket.add(frame, strings, shaft, grip)
+  }
+  racket.position.set(0.36, -0.32, -0.74)
+  racket.rotation.set(-0.45, 0.2, -0.25)
+  racket.scale.setScalar(0.8)
+  racket.visible = false
+  hands.add(racket)
+
+  // put the kit on the real pitches
+  const pick = (pred) => DATA.polys.find(pred)
+  const turf = pick((p) => p.k === 'american_football') || pick((p) => p.k === 'lacrosse') || pick((p) => p.k === 'athletics')
+  const courts = DATA.polys.filter((p) => p.k === 'tennis')
+  const tc = courts.length ? bboxOfPts(courts[0].pts) : null
+  const tf = turf ? bboxOfPts(turf.pts) : null
+  if (tf) {
+    ball.p.set(tf.cx, 0.42, tf.cz)
+    tennis.p.set(tf.cx, 0.12, tf.cz + 4)
+  }
+  if (tc) {
+    tennis.p.set(tc.cx, 0.12, tc.cz)
+  }
+  ballMesh.position.copy(ball.p)
+  tennisMesh.position.copy(tennis.p)
+  const racketSpot = tc ? new THREE.Vector3(tc.x1 + 2.5, 0.1, tc.cz) : new THREE.Vector3(0, 0.1, 0)
+  let hasRacket = false
+  let swing = 0
+  let vT = 0
+
+  function bboxOfPts(pts) {
+    let x1 = Infinity, z1 = Infinity, x2 = -Infinity, z2 = -Infinity
+    for (const [x, z] of pts) {
+      x1 = Math.min(x1, x)
+      x2 = Math.max(x2, x)
+      z1 = Math.min(z1, z)
+      z2 = Math.max(z2, z)
+    }
+    return { x1, z1, x2, z2, cx: (x1 + x2) / 2, cz: (z1 + z2) / 2, w: x2 - x1, d: z2 - z1 }
+  }
+
+  const distTo = (v, r = 0) => Math.hypot(P.x - v.x, P.z - v.z) - r
+  const nearDoors = () => (entry ? distTo({ x: entry.mx, z: entry.mz }) < 3.6 : false)
+
+  const prompt = () => {
+    if (!running) return ''
+    if (nearDoors()) return doorGoal ? '<b>E</b> close the doors' : '<b>E</b> open the doors'
+    if (!hasRacket && distTo(racketSpot) < 2.6) return '<b>E</b> pick up the racket'
+    if (hasRacket && distTo(tennis.p) < 2.6) return '<b>Click</b> hit the ball'
+    if (distTo(ball.p) < 2.4) return '<b>Click</b> kick the ball'
+    if (hasRacket && distTo(tennis.p) < 6) return '<b>Click</b> swing'
+    return ''
+  }
+
+  const forward = new THREE.Vector3()
+  const kick = (b, power, up) => {
+    forward.set(Math.sin(P.yaw), 0, Math.cos(P.yaw))
+    b.v.set(forward.x * power, up, forward.z * power)
+  }
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.code !== 'KeyE' || !running) return
+    if (nearDoors()) {
+      doorGoal = doorGoal ? 0 : 1
+      say(doorGoal ? 'DOORS OPEN' : 'DOORS SHUT')
+    } else if (!hasRacket && distTo(racketSpot) < 2.6) {
+      hasRacket = true
+      racket.visible = true
+      say('RACKET')
+    }
+  })
+
+  window.addEventListener('mousedown', () => {
+    if (!locked || !running) return
+    swing = 1
+    if (hasRacket && distTo(tennis.p) < 2.8) {
+      kick(tennis, 11, 3.2)
+      say('FOREHAND')
+    } else if (!hasRacket && distTo(ball.p) < 2.6) {
+      kick(ball, 9, 4.2)
+      say('KICK')
+    }
+  })
+
+  const step = (b, mesh, dt, drag) => {
+    b.v.y -= 21 * dt
+    b.p.addScaledVector(b.v, dt)
+    if (b.p.y < b.rest) {
+      b.p.y = b.rest
+      if (Math.abs(b.v.y) > 1.2) b.v.y = -b.v.y * 0.42
+      else b.v.y = 0
+      b.v.x *= drag
+      b.v.z *= drag
+      if (Math.hypot(b.v.x, b.v.z) < 0.05) b.v.set(0, 0, 0)
+    }
+    mesh.position.copy(b.p)
+    const spin = Math.hypot(b.v.x, b.v.z) * dt
+    mesh.rotation.x += spin / b.r
+  }
+
+  let last = performance.now()
+  function playFrame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000)
+    last = now
+    doorOpen += (doorGoal - doorOpen) * Math.min(1, dt * 6)
+    for (const h of hinges) h.hinge.rotation.y = h.ang + h.s * 1.82 * doorOpen
+    vT += dt * (keys.size ? 9 : 2.4)
+    const bob = Math.sin(vT) * (keys.size ? 0.012 : 0.004)
+    const sw = swing * Math.sin((1 - swing) * 3.1) * 0.55
+    arms.forEach((g, i) => {
+      g.position.y = -0.29 + bob + sw * 0.12
+      g.rotation.x = -0.34 - sw
+      g.position.z = -0.12 - swing * 0.12 + (i ? 0.01 : 0)
+    })
+    if (swing > 0) swing = Math.max(0, swing - dt * 3.4)
+    if (hasRacket) {
+      racket.position.set(0.36 - swing * 0.14, -0.32 - swing * 0.12, -0.74 - swing * 0.22)
+      racket.rotation.set(-0.45 - swing * 1.1, 0.2, -0.25)
+    }
+    if (running) {
+      step(ball, ballMesh, dt, 0.975)
+      step(tennis, tennisMesh, dt, 0.985)
+      act.innerHTML = prompt()
+      act.style.opacity = act.innerHTML ? '1' : '0'
+    }
+    if (toastT > 0) {
+      toastT -= dt
+      if (toastT <= 0) toastEl.style.opacity = '0'
+    }
+    requestAnimationFrame(playFrame)
+  }
+  requestAnimationFrame(playFrame)
+
+  window.__shs.play = {
+    doors: () => (doorGoal = doorGoal ? 0 : 1),
+    racket: () => ((hasRacket = true), (racket.visible = true)),
+    kick: () => (kick(ball, 9, 4.2), ball.v.toArray()),
+    hit: () => (kick(tennis, 9, 2), tennis.v.toArray()),
+    ball: () => ball.p.toArray(),
+    tennis: () => tennis.p.toArray(),
+    entry: () => (entry ? [entry.mx, entry.mz] : null),
+    doorOpen: () => doorOpen,
+  }
+}

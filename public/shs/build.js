@@ -317,6 +317,29 @@ export function buildWorld(scene) {
     diamond: new THREE.MeshLambertMaterial({ map: diamondTex() }),
   }
 
+  // a physically lit pass: the same colours, but with roughness so the
+  // brick, glass and steel read as different materials under the sun
+  {
+    const rough = { glass: 0.06, water: 0.1, window: 0.05, metal: 0.34, darkMetal: 0.42, car: 0.26, trim: 0.55, roof: 0.95, asphalt: 0.92, concrete: 0.88, grass: 1, turf: 1, track: 0.95, court: 0.7, brick: 0.92, lockers: 0.5, wood: 0.7, light: 1, ceiling: 0.9, drywall: 0.9, terrazzo: 0.5, white: 0.6, red: 0.5, gold: 0.42, green: 0.6 }
+    const metal = { glass: 0.05, metal: 0.85, darkMetal: 0.7, car: 0.55, window: 0.15, gold: 0.5, water: 0.15, trim: 0.1 }
+    for (const k of Object.keys(M)) {
+      const m = M[k]
+      if (!m || !m.isMeshLambertMaterial) continue
+      M[k] = new THREE.MeshStandardMaterial({
+        map: m.map || null,
+        color: m.color ? m.color.clone() : new THREE.Color('#ffffff'),
+        emissive: m.emissive && m.emissive.getHex() ? m.emissive.clone() : new THREE.Color('#000000'),
+        emissiveIntensity: m.emissiveIntensity || 0,
+        transparent: !!m.transparent,
+        opacity: m.opacity,
+        alphaTest: m.alphaTest || 0,
+        side: m.side,
+        roughness: rough[k] === undefined ? 0.85 : rough[k],
+        metalness: metal[k] === undefined ? 0 : metal[k],
+      })
+    }
+  }
+
   const planeGeo = new THREE.PlaneGeometry(1, 1)
   const boxGeo = new THREE.BoxGeometry(1, 1, 1)
   const tf = new THREE.Matrix4()
@@ -582,22 +605,32 @@ export function buildWorld(scene) {
       if (Math.random() < 0.6) continue
       spots.push([x, z])
     }
-    const geoTrunk = new THREE.CylinderGeometry(0.22, 0.34, 4.6, 6)
-    const geoLeaf = new THREE.IcosahedronGeometry(2.7, 1)
+    const geoTrunk = new THREE.CylinderGeometry(0.2, 0.36, 5.2, 7)
+    const geoLeaf = new THREE.IcosahedronGeometry(1, 1)
     const trunks = new THREE.InstancedMesh(geoTrunk, M.trunk, spots.length)
-    const leaves = new THREE.InstancedMesh(geoLeaf, new THREE.MeshLambertMaterial({ color: '#ffffff' }), spots.length)
-    const cols = ['#a8542a', '#8f7a34', '#6e6a2c', '#b2703a', '#5c6b34']
+    const leaves = new THREE.InstancedMesh(geoLeaf, new THREE.MeshStandardMaterial({ color: '#8a6a33', roughness: 0.95, flatShading: true }), spots.length * 3)
+    const cols = ['#a8542a', '#8f7a34', '#6e6a2c', '#b2703a', '#5c6b34', '#9a6b2f']
+    // three overlapping crowns per tree read as foliage, not one ball
+    const crown = [
+      [0, 5.4, 0, 2.9],
+      [1.5, 6.5, 0.9, 2.1],
+      [-1.4, 6.2, -1.0, 2.0],
+    ]
     spots.forEach(([x, z], i) => {
       const s = 0.85 + Math.random() * 0.5
-      tf.compose(new THREE.Vector3(x, 2.3 * s, z), new THREE.Quaternion(), new THREE.Vector3(s, s, s))
+      const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(-0.05, 0.05), rand(0, 6.283), rand(-0.05, 0.05)))
+      tf.compose(new THREE.Vector3(x, 2.6 * s, z), tilt, new THREE.Vector3(s, s, s))
       trunks.setMatrixAt(i, tf)
-      tf.compose(
-        new THREE.Vector3(x, 5.3 * s, z),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random(), Math.random(), 0)),
-        new THREE.Vector3(s * 1.1, s * 0.95, s * 1.1),
-      )
-      leaves.setMatrixAt(i, tf)
-      leaves.setColorAt(i, new THREE.Color(cols[i % cols.length]))
+      crown.forEach((c, k) => {
+        const idx = i * 3 + k
+        tf.compose(
+          new THREE.Vector3(x + c[0] * s, c[1] * s, z + c[2] * s),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6.28), rand(0, 6.28), 0)),
+          new THREE.Vector3(c[3] * s, c[3] * 0.85 * s, c[3] * s),
+        )
+        leaves.setMatrixAt(idx, tf)
+        leaves.setColorAt(idx, new THREE.Color(cols[(i + k) % cols.length]))
+      })
     })
     trunks.instanceMatrix.needsUpdate = true
     leaves.instanceMatrix.needsUpdate = true
@@ -684,13 +717,20 @@ export function buildWorld(scene) {
   {
     const wg = new THREE.PlaneGeometry(2.1, 2.5)
     const wins = new THREE.InstancedMesh(wg, M.window, winPts.length)
+    // a sill under a framed pane: the pane texture carries its own trim
+    const sillGeo = new THREE.BoxGeometry(2.5, 0.14, 0.4)
+    const sills = new THREE.InstancedMesh(sillGeo, M.stone, winPts.length)
     winPts.forEach((w, i) => {
-      tf.compose(new THREE.Vector3(w.x, w.y, w.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, w.angle, 0)), one)
+      const qy = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, w.angle, 0))
+      tf.compose(new THREE.Vector3(w.x, w.y, w.z), qy, one)
       wins.setMatrixAt(i, tf)
+      tf.compose(new THREE.Vector3(w.x, w.y - 1.4, w.z), qy, one)
+      sills.setMatrixAt(i, tf)
     })
     wins.instanceMatrix.needsUpdate = true
+    sills.instanceMatrix.needsUpdate = true
     wins.frustumCulled = false
-    world.add(wins)
+    world.add(wins, sills)
   }
   // courtyard walls: the holes in the outline
   for (const hole of DATA.building.holes) {
@@ -953,6 +993,14 @@ export function buildWorld(scene) {
     posts.instanceMatrix.needsUpdate = true
     world.add(posts)
   }
+
+  // sun shadows on everything that should throw one
+  world.traverse((o) => {
+    if (!o.isMesh) return
+    const m = o.material
+    o.receiveShadow = true
+    o.castShadow = !(m === M.glass || m === M.light || m === M.window || m === M.water)
+  })
 
   return {
     world,
