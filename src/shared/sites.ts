@@ -50,6 +50,10 @@ export const INK_SITES: InkSite[] = [
   // no account. It is listed here so the Library can find it.
   // The Simsbury High campus, built from the real footprints.
   { id: 'shs', name: 'Simsbury High', app: '/shs/', color: '#123f2c' },
+  // Two-player rooms for Ink's own games: hide and seek on the campus, a
+  // bounce fight and a sumo ring. Both players need no account, only the
+  // four-letter code the host reads out.
+  { id: 'duel', name: 'Play a friend', app: '/duel/', color: '#7c2230' },
   { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/', color: '#FF0000' },
   { id: 'twitch', name: 'Twitch', url: 'https://www.twitch.tv/', color: '#9146FF' },
   { id: 'reddit', name: 'Reddit', url: 'https://www.reddit.com/', color: '#FF4500' },

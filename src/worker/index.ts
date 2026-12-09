@@ -49,6 +49,7 @@ import { projects } from './routes/projects'
 import { proxy as proxyTool } from './routes/proxy'
 import { providers } from './routes/providers'
 import { review } from './routes/review'
+import { duel } from './routes/duel'
 import { room } from './routes/room'
 import { settings } from './routes/settings'
 import { shares } from './routes/shares'
@@ -1334,6 +1335,7 @@ app.route('/p', pageView)
 app.route('/api/butter-dive', butterDive)
 app.route('/api/butter-packs', butterPacks)
 app.route('/api/butter', butter)
+app.route('/api/duel', duel)
 /**
  * Butter is the copy. `/butter` serves the mirrored site's own pages — the same
  * files that answer at `/krillion` — so the game under Butter's name is the

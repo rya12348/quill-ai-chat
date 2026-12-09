@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Play a friend — Ink</title>
+<meta name="description" content="Two-player games on Ink: hide and seek on the Simsbury campus, a bounce fight and a sumo ring. One code, two players, no account." />
+<meta name="theme-color" content="#0e1714" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237c2230'/%3E%3Ccircle cx='12' cy='20' r='4' fill='%23d8c07a'/%3E%3Ccircle cx='22' cy='12' r='4' fill='%23f2efe3'/%3E%3C/svg%3E" />
+<style>
+  :root{--ink:#0b1310;--panel:#121d18;--line:rgba(255,255,255,.13);--gold:#d8c07a;--paper:#f2efe3;--muted:#9faea6}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--ink);color:var(--paper);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+  #app{display:flex;flex-direction:column;height:100%;overflow:hidden}
+  header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);flex:0 0 auto}
+  header b{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:800}
+  header .sp{flex:1}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#1a2721;color:var(--paper);padding:10px 16px;font-weight:700}
+  button:hover{filter:brightness(1.15)}
+  button.primary{background:var(--gold);color:#171a10;border-color:transparent}
+  button:disabled{opacity:.45;cursor:default}
+  .wrap{flex:1;min-height:0;display:grid;place-items:center;padding:18px;overflow:auto}
+  .card{width:min(680px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px 22px 18px}
+  h1{margin:0 0 6px;font-size:clamp(26px,4.4vw,40px);line-height:1;letter-spacing:-.02em}
+  h1 span{display:block;font-size:.42em;letter-spacing:.22em;color:var(--gold);font-weight:700;margin-top:9px}
+  p.sub{color:#c9d2cc;font-size:14px;line-height:1.6;margin:12px 0 18px}
+  label{display:block;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+  input{width:100%;font:inherit;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#0d1714;color:var(--paper)}
+  input:focus{outline:2px solid rgba(216,192,122,.5);outline-offset:1px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row > *{flex:1 1 160px}
+  .code{font-size:clamp(40px,12vw,74px);letter-spacing:.18em;font-weight:850;color:var(--gold);line-height:1;
+    text-align:center;margin:10px 0 4px;font-variant-numeric:tabular-nums}
+  .hint{color:var(--muted);font-size:13px;text-align:center;margin:0 0 16px;line-height:1.6}
+  .games{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 0}
+  .pick{text-align:left;padding:14px;background:#0f1a16;display:block}
+  .pick b{display:block;font-size:15px;margin-bottom:4px}
+  .pick i{font-style:normal;color:var(--muted);font-size:12.5px;line-height:1.5}
+  .pick.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+  .err{color:#ffb4a8;font-size:13px;min-height:18px;margin-top:10px}
+  .foot{color:var(--muted);font-size:11.5px;line-height:1.6;margin-top:14px}
+  #play{display:none;position:relative;flex:1;min-height:0}
+  #play.on{display:block}
+  #c{display:block;width:100%;height:100%;background:#0a1210;touch-action:none}
+  #hud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:12px}
+  #bar{display:flex;align-items:center;gap:10px;font-size:13px;flex-wrap:wrap}
+  #bar .tag{background:rgba(10,18,15,.72);border:1px solid var(--line);border-radius:999px;padding:6px 12px;backdrop-filter:blur(6px)}
+  #bar .tag.you{color:var(--gold)}
+  #bar .grow{flex:1}
+  #bottom{display:flex;align-items:flex-end;gap:10px}
+  #how{background:rgba(10,18,15,.72);border:1px solid var(--line);border-radius:12px;padding:8px 12px;
+    font-size:12px;color:#cfd6d0;line-height:1.55;max-width:70%}
+  #bottom .grow{flex:1}
+  #bottom button{pointer-events:auto;padding:8px 12px;font-size:12.5px}
+  #over{position:absolute;inset:0;display:none;place-items:center;padding:20px;
+    background:radial-gradient(ellipse at 50% 45%,rgba(8,14,12,.6),rgba(6,10,9,.94))}
+  #over.on{display:grid}
+  #over .card{max-width:460px;text-align:center}
+  #over h2{margin:0 0 6px;font-size:clamp(24px,5vw,36px)}
+  #over p{margin:0 0 16px;color:#c9d2cc;font-size:14px;line-height:1.6}
+  #wait{position:absolute;inset:0;display:none;place-items:center;background:rgba(6,10,9,.9);text-align:center;padding:20px}
+  #wait.on{display:grid}
+  @media (max-width:640px){ .wrap{padding:12px} .card{padding:18px 16px} #how{font-size:11px} }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <b>Play a friend</b>
+    <span class="sp"></span>
+    <button id="quit" style="display:none">Leave</button>
+  </header>
+
+  <div class="wrap" id="lobby">
+    <div class="card">
+      <h1>Two players, one code<span>Free, no account, works on a school laptop</span></h1>
+      <p class="sub">Pick a game, open a room, and read the four letters to your friend.
+        They type them here on their own screen.</p>
+      <div class="row" style="margin-bottom:12px">
+        <div>
+          <label for="name">Your name</label>
+          <input id="name" maxlength="14" placeholder="Player" autocomplete="off" />
+        </div>
+        <div>
+          <label for="code">Or join a room</label>
+          <input id="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800" />
+        </div>
+      </div>
+      <div class="row">
+        <button class="primary" id="make">Open a room</button>
+        <button id="enter">Join with a code</button>
+      </div>
+      <div class="err" id="err"></div>
+      <div class="foot">Hide and seek runs on the real Simsbury High campus. The other two are
+        top-down arenas. Both screens must stay on this page while you play.</div>
+    </div>
+  </div>
+
+  <div class="wrap" id="room" style="display:none">
+    <div class="card">
+      <div style="text-align:center">
+        <label style="text-align:center">Room code</label>
+        <div class="code" id="roomcode">----</div>
+        <p class="hint" id="roomhint">Waiting for your friend to join…</p>
+      </div>
+      <div id="pickWrap">
+        <label style="margin-top:6px">Pick a game</label>
+        <div class="games">
+          <button class="pick" data-game="seek"><b>Hide and seek</b><i>One hides on the campus, one hunts with a torch. 45 seconds a round.</i></button>
+          <button class="pick" data-game="arena"><b>Bounce fight</b><i>Two tanks in one room. Shots bounce off the walls. First to 3 hits.</i></button>
+          <button class="pick" data-game="sumo"><b>Sumo push</b><i>One ring, and it keeps shrinking. Push the other one out. First to 3.</i></button>
+        </div>
+      </div>
+      <div class="err" id="err2"></div>
+      <div class="foot" id="guestNote" style="display:none">The host picks the game. Your screen will switch when they do.</div>
+    </div>
+  </div>
+
+  <div id="play">
+    <canvas id="c"></canvas>
+    <div id="hud">
+      <div id="bar">
+        <span class="tag you" id="tagYou">You</span>
+        <span class="tag" id="tagThem">Them</span>
+        <span class="tag" id="tagCode">----</span>
+        <span class="grow"></span>
+        <span class="tag" id="tagState">Ready</span>
+      </div>
+      <div id="bottom">
+        <span id="how"></span>
+        <span class="grow"></span>
+        <button id="again" style="display:none">Play again</button>
+      </div>
+    </div>
+    <div id="wait"><div><p class="sub" style="margin:0">Waiting for the other player…</p></div></div>
+    <div id="over"><div class="card">
+      <h2 id="overTitle">You win</h2>
+      <p id="overLine"></p>
+      <button class="primary" id="overAgain">Play again</button>
+      <p class="foot" id="overWait" style="display:none">Waiting for the host to start another round…</p>
+    </div></div>
+  </div>
+</div>
+
+<script type="module">
+import { Room, TICK_MS } from './net.js'
+import * as kit from './kit.js'
+import { create as createSeek } from './seek.js'
+import { create as createArena } from './arena.js'
+import { create as createSumo } from './sumo.js'
+
+const GAMES = {
+  seek: { make: createSeek, title: 'Hide and seek' },
+  arena: { make: createArena, title: 'Bounce fight' },
+  sumo: { make: createSumo, title: 'Sumo push' },
+}
+const GIFTS = { you: 'You win', them: 'You lose', draw: 'A draw' }
+
+const $ = (id) => document.getElementById(id)
+const room = new Room()
+const canvas = $('c')
+const ctx = canvas.getContext('2d')
+const view = { w: 1, h: 1, dpr: 1 }
+
+let phase = 'lobby' // lobby | room | play
+let game = null
+let you = 'host'
+let roundKey = ''
+let otherInput = { fire: false, dash: false }
+let sendExtra = { fire: false }
+let myInput = {}
+let finished = false
+let lastFrame = 0
+
+/* ------------------------------------------------------------------ */
+/* screens                                                             */
+/* ------------------------------------------------------------------ */
+
+function show(which) {
+  phase = which
+  $('lobby').style.display = which === 'lobby' ? '' : 'none'
+  $('room').style.display = which === 'room' ? '' : 'none'
+  $('play').classList.toggle('on', which === 'play')
+  $('quit').style.display = which === 'lobby' ? 'none' : ''
+}
+
+function sayError(text, second) {
+  $(second ? 'err2' : 'err').textContent = text || ''
+}
+
+function name() {
+  const raw = $('name').value.trim().slice(0, 14)
+  return raw || 'Player'
+}
+
+function saveSeat() {
+  try {
+    sessionStorage.setItem('duel-seat', JSON.stringify({ code: room.code, pid: room.pid, name: room.name }))
+  } catch (e) {}
+}
+
+function clearSeat() {
+  try {
+    sessionStorage.removeItem('duel-seat')
+  } catch (e) {}
+}
+
+/* ------------------------------------------------------------------ */
+/* leaving and joining                                                 */
+/* ------------------------------------------------------------------ */
+
+$('make').addEventListener('click', async () => {
+  sayError('')
+  $('make').disabled = true
+  try {
+    await room.create(name())
+    saveSeat()
+    openRoom()
+  } catch (e) {
+    sayError(e.message)
+  } finally {
+    $('make').disabled = false
+  }
+})
+
+$('enter').addEventListener('click', async () => {
+  sayError('')
+  const code = $('code').value.trim().toUpperCase()
+  if (code.length !== 4) return sayError('A room code is four letters.')
+  $('enter').disabled = true
+  try {
+    await room.join(code, name())
+    saveSeat()
+    openRoom()
+  } catch (e) {
+    sayError(e.message)
+  } finally {
+    $('enter').disabled = false
+  }
+})
+
+$('code').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') $('enter').click()
+})
+
+$('quit').addEventListener('click', async () => {
+  await room.leave()
+  clearSeat()
+  stopGame()
+  show('lobby')
+})
+
+function openRoom() {
+  $('roomcode').textContent = room.code
+  $('tagCode').textContent = room.code
+  show('room')
+  const url = `${location.origin}/duel/?code=${room.code}`
+  $('roomhint').innerHTML = `Waiting for your friend to join…<br><span style="color:#7f8d86">They open <b style="color:#d8c07a">Ink → Apps → Play a friend</b> and type this code, or use the link ${url.replace(location.origin, '')}.</span>`
+  room.look()
+}
+
+document.querySelectorAll('.pick').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    if (!room.view?.room.host) return
+    document.querySelectorAll('.pick').forEach((b) => b.classList.remove('on'))
+    btn.classList.add('on')
+    try {
+      await room.pick(btn.dataset.game)
+      room.view = null
+      await room.look()
+      react()
+    } catch (e) {
+      sayError(e.message, true)
+    }
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* the game side                                                       */
+/* ------------------------------------------------------------------ */
+
+function stopGame() {
+  game = null
+  roundKey = ''
+  finished = false
+  $('over').classList.remove('on')
+  $('wait').classList.remove('on')
+  $('again').style.display = 'none'
+}
+
+function startGame(key, round) {
+  const entry = GAMES[key]
+  if (!entry) return
+  you = room.view?.room.host ? 'host' : 'guest'
+  game = entry.make({ canvas, ctx, view, you, seed: round * 7919 + 13 })
+  game.reset(round)
+  roundKey = `${key}:${round}`
+  finished = false
+  otherInput = { fire: false }
+  sendExtra = { fire: false }
+  $('over').classList.remove('on')
+  $('wait').classList.remove('on')
+  $('how').textContent = game.how || ''
+  $('tagYou').textContent = `You · ${room.name || 'Player'}`
+  $('tagThem').textContent = `${room.view?.other?.name || 'Them'}`
+  $('tagState').textContent = entry.title
+  $('again').style.display = 'none'
+  show('play')
+  lastFrame = 0
+}
+
+/** Act on whatever the room says right now. */
+function react() {
+  const v = room.view
+  if (!v) return
+  if (v.room.status === 'gone') {
+    stopGame()
+    show('lobby')
+    sayError('That room closed.')
+    return
+  }
+  $('roomhint').textContent = v.alone ? 'Waiting for your friend to join…' : `${v.other?.name || 'Your friend'} is in the room. Pick a game to start.`
+  $('tagThem').textContent = v.other?.name || 'Them'
+  if (phase === 'room' && v.room.status === 'playing' && !v.alone) {
+    startGame(v.room.game, v.room.round)
+  }
+  if (phase === 'play' && !game && v.room.status === 'playing' && !v.alone) {
+    startGame(v.room.game, v.room.round)
+  }
+  // a new round started by either side
+  if (phase === 'play' && game && v.room.status === 'playing' && `${v.room.game}:${v.room.round}` !== roundKey) {
+    startGame(v.room.game, v.room.round)
+  }
+  if (phase === 'play' && game) {
+    const st = game.status()
+    if (st.over) {
+      const hostWon = v.room.winner
+      const mine = you === 'host' ? hostWon : hostWon === 'you' ? 'them' : hostWon === 'them' ? 'you' : hostWon
+      $('over').classList.add('on')
+      $('overTitle').textContent = GIFTS[mine] || 'Round over'
+      $('overLine').textContent = st.line || ''
+      const host = Boolean(v.room.host)
+      $('overAgain').style.display = host ? '' : 'none'
+      $('overWait').style.display = host ? 'none' : ''
+    } else {
+      $('over').classList.remove('on')
+    }
+    $('wait').classList.toggle('on', !v.other)
+  }
+}
+
+$('overAgain').addEventListener('click', async () => {
+  try {
+    await room.again()
+    react()
+  } catch (e) {
+    sayError(e.message, true)
+  }
+})
+
+$('again').addEventListener('click', () => $('overAgain').click())
+
+/* ------------------------------------------------------------------ */
+/* the loop                                                            */
+/* ------------------------------------------------------------------ */
+
+function drawFrame(now) {
+  requestAnimationFrame(drawFrame)
+  if (!game) return
+  const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0.016
+  lastFrame = now
+  Object.assign(view, kit.fitCanvas(canvas))
+  const mine = game.input()
+  myInput = mine
+  if (you === 'host') game.step(dt, mine, otherInput)
+  else game.step(dt, mine, null)
+  // a tap is worth one push only: the other seat's fire or dash is spent on
+  // the step that used it, not once per frame
+  if (otherInput.fire || otherInput.dash) otherInput = { ...otherInput, fire: false, dash: false }
+  game.draw(dt)
+  sendExtra.fire = sendExtra.fire || Boolean(mine.fire)
+  kit.keys.endFrame()
+  const st = game.status()
+  $('tagState').textContent = st.line || GAMES[game.key]?.title || ''
+  if (st.over && !finished && you === 'host') finished = true
+}
+requestAnimationFrame(drawFrame)
+
+setInterval(async () => {
+  if (phase === 'lobby' || !room.joinable) return
+  if (phase === 'play' && game) {
+    const st = game.status()
+    const out = await room.sync({
+      input: { ...myInput, fire: sendExtra.fire },
+      state: you === 'host' ? game.snapshot() : null,
+      over: st.over && you === 'host',
+      winner: st.over && you === 'host' ? st.winner : undefined,
+    })
+    sendExtra.fire = false
+    if (!out) return
+    if (you === 'host') {
+      const incoming = out.other?.input || {}
+      otherInput = { ...incoming, fire: Boolean(incoming.fire), dash: Boolean(incoming.dash) }
+    } else if (out.other?.state && Object.keys(out.other.state).length) {
+      game.apply(out.other.state)
+    }
+    react()
+    return
+  }
+  const out = await room.sync({})
+  if (out) react()
+}, TICK_MS)
+
+/* ------------------------------------------------------------------ */
+/* a reload keeps the seat                                             */
+/* ------------------------------------------------------------------ */
+
+try {
+  const saved = JSON.parse(sessionStorage.getItem('duel-seat') || 'null')
+  if (saved?.code && saved?.pid) {
+    room.code = saved.code
+    room.pid = saved.pid
+    room.name = saved.name || 'Player'
+    $('name').value = room.name
+    openRoom()
+    room.look().then((v) => {
+      if (!v) {
+        clearSeat()
+        stopGame()
+        show('lobby')
+        return
+      }
+      react()
+    })
+  }
+} catch (e) {}
+
+const code = new URLSearchParams(location.search).get('code')
+if (code) $('code').value = code.toUpperCase().slice(0, 4)
+
+window.addEventListener('pagehide', () => {
+  if (room.joinable) navigator.sendBeacon?.('/api/duel/leave', new Blob([JSON.stringify({ code: room.code, pid: room.pid })], { type: 'application/json' }))
+})
+</script>
+</body>
+</html>
