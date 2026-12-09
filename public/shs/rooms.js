@@ -304,7 +304,7 @@ export function furnishRooms(worldData, opts = {}) {
   part('vent', new THREE.BoxGeometry(0.6, 0.04, 0.6), darkMetal)
   part('sprinkler', new THREE.CylinderGeometry(0.02, 0.02, 0.08, 6), metal)
   part('fireExt', new THREE.CylinderGeometry(0.09, 0.09, 0.5, 10), red)
-  part('accent', new THREE.PlaneGeometry(4.6, 2.8), accent)
+  part('accent', new THREE.PlaneGeometry(2.8, 2.6), accent)
   part('poster', new THREE.PlaneGeometry(0.92, 1.22), paper)
   part('map', new THREE.PlaneGeometry(1.8, 1.15), new THREE.MeshStandardMaterial({ map: mapSheet(), roughness: 0.9 }))
   part('periodic', new THREE.PlaneGeometry(1.6, 1.1), new THREE.MeshStandardMaterial({ map: periodicSheet(), roughness: 0.9 }))
@@ -345,6 +345,9 @@ export function furnishRooms(worldData, opts = {}) {
     const us = (alongX ? 7.6 : 6.6) / 6.6
     const vs = (alongX ? 6.6 : 7.6) / 7.6
     const at = (u, v) => [b.x + nx * u * us + tx * v * vs, b.z + nz * u * us + tz * v * vs]
+    // the board stands to one side of the door, so the desk in front of it does
+    // too (layout units, which `at` stretches back to metres)
+    const bv = (b.off || 0) / vs
     const chairYaw = b.yaw + Math.PI
     const seed = roomIndex
 
@@ -398,13 +401,13 @@ export function furnishRooms(worldData, opts = {}) {
         }
       }
       // the teacher's desk, with its chair turned to the room
-      const [tdx, tdz] = at(1.35, 0)
+      const [tdx, tdz] = at(1.35, bv)
       put('deskTop', tdx, y + 0.76, tdz, b.yaw)
       put('deskBox', tdx, y + 0.66, tdz, b.yaw)
       for (const [ox, oz] of [[-0.55, -0.24], [0.55, -0.24], [-0.55, 0.24], [0.55, 0.24]]) {
         put('deskLeg', tdx + tx * ox + nx * oz, y + 0.37, tdz + tz * ox + nz * oz, b.yaw)
       }
-      const [tcx, tcz] = at(0.55, 1.15)
+      const [tcx, tcz] = at(0.55, bv + 1.15)
       put('chairSeat', tcx, y + 0.45, tcz, chairYaw, 0, '#4a4038')
       put('chairBack', tcx + nx * 0.19, y + 0.68, tcz + nz * 0.19, chairYaw, 0, '#4a4038')
       for (const [ox, oz] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) {

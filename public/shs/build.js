@@ -1667,26 +1667,12 @@ export function buildWorld(scene, opts = {}) {
 
   // classroom kit: a whiteboard on the back wall and fittings for the room type
   {
-    const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.1, 1.25), board, rooms.length)
-    const trays = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.07, 0.14), M.metal, rooms.length)
-    const seats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.44, 0.42), chair, rooms.length * 4)
-    const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.5, 0.07), chair, rooms.length * 4)
-    const teacherDesks = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, 0.76, 0.72), M.wood, rooms.length)
-    const darkMat = new THREE.MeshStandardMaterial({ color: '#24282c', roughness: 0.4 })
-    const monitors = new THREE.InstancedMesh(new THREE.BoxGeometry(0.48, 0.32, 0.06), darkMat, rooms.length * 4)
-    const easels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.98, 0.06), white, rooms.length * 3)
-    const stands = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.5, 0.05), darkMat, rooms.length * 4)
-    const benches = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.07, 0.85), darkMat, rooms.length * 2)
-    const stools = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.16, 0.48, 8), M.metal, rooms.length * 4)
+    const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.4, 1.25), board, rooms.length)
+    const trays = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 0.07, 0.14), M.metal, rooms.length)
+
     const posterSpots = []
     const clockSpots = []
     let bn = 0
-    let sn = 0
-    let mn = 0
-    let ec = 0
-    let mc = 0
-    let bnc = 0
-    let stc = 0
     for (const r of rooms) {
       {
         const f = r.f
@@ -1712,8 +1698,16 @@ export function buildWorld(scene, opts = {}) {
           })
         }
         const allWalls = walls.slice()
+        // every room wall has its door in the middle, so a 3.1 m board can never
+        // sit on one. The board is 2.4 m and stands to one side of the door,
+        // which leaves it clear of the opening on both walls sizes.
+        const OFF = -2.0
         const test = ([bx, bz, wy]) => {
-          if (openings.some((d) => d.f === f && Math.hypot(d.x - bx, d.z - bz) < 2.7)) return false
+          const tx2 = Math.cos(wy)
+          const tz2 = -Math.sin(wy)
+          const px2 = bx + tx2 * OFF
+          const pz2 = bz + tz2 * OFF
+          if (openings.some((d) => d.f === f && Math.hypot(d.x - px2, d.z - pz2) < 1.5)) return false
           // the wall has to be there: a cell at the edge of the outline can have
           // a side that is outside the building, and a board on it would stand
           // in the next room. A real wall has building on at least one side.
@@ -1723,76 +1717,28 @@ export function buildWorld(scene, opts = {}) {
           const b2 = inPoly(school, bx - nx2 * 0.12, bz - nz2 * 0.12)
           return (a || b2) && !DATA.building.holes.some((h) => inPoly(h, bx + nx2 * 0.12, bz + nz2 * 0.12))
         }
-        let spot = walls.find(test)
-        if (!spot) spot = allWalls.find(test)
+        const spot = walls.find(test) || allWalls.find(test)
         if (!spot) continue
         const [bx, bz, yaw] = spot
-        // the room keeps the wall its board is on: the furniture pass lays the
+        const ax = Math.cos(yaw)
+        const az = -Math.sin(yaw)
+        const px = bx + ax * OFF
+        const pz = bz + az * OFF
+        // the room keeps the spot its board is on: the furniture pass lays the
         // desks out facing it, so every room is set up around its own board
-        r.board = { x: bx, z: bz, yaw }
+        r.board = { x: px, z: pz, yaw, off: OFF }
         const qy = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0))
         // the board stands off the wall, so the colour panel behind it is a
         // frame and not a sheet over the board
-        tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 0.07, y + 1.7, bz + Math.cos(yaw) * 0.07), qy, one)
+        tf.compose(new THREE.Vector3(px + Math.sin(yaw) * 0.07, y + 1.7, pz + Math.cos(yaw) * 0.07), qy, one)
         boards.setMatrixAt(bn, tf)
-        tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 0.16, y + 1.05, bz + Math.cos(yaw) * 0.16), qy, one)
+        tf.compose(new THREE.Vector3(px + Math.sin(yaw) * 0.16, y + 1.05, pz + Math.cos(yaw) * 0.16), qy, one)
         trays.setMatrixAt(bn, tf)
         bn += 1
-        // the wall the board is on is the one wall this pass knows, so the
-        // poster and the clock go there too, either side of the board
-        const ax = Math.cos(yaw)
-        const az = -Math.sin(yaw)
-        posterSpots.push({ x: bx + ax * 2.45, z: bz + az * 2.45, y: y + 1.82, yaw })
-        posterSpots.push({ x: bx - ax * 2.45, z: bz - az * 2.45, y: y + 1.82, yaw })
-        clockSpots.push({ x: bx, z: bz, y: y + 2.62, yaw })
-        for (const [ox, oz] of [[-1.6, 0.9], [1.6, 0.9], [-1.6, -0.9], [1.6, -0.9]]) {
-          tf.compose(new THREE.Vector3(r.x + ox, y + 0.23, r.z + oz), new THREE.Quaternion(), one)
-          seats.setMatrixAt(sn, tf)
-          tf.compose(new THREE.Vector3(r.x + ox, y + 0.62, r.z + oz + 0.2), new THREE.Quaternion(), one)
-          backs.setMatrixAt(sn, tf)
-          sn += 1
-        }
-        // the teacher's desk, in front of the board
-        tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 1.6, y + 0.38, bz + Math.cos(yaw) * 1.6), qy, one)
-        teacherDesks.setMatrixAt(bn - 1, tf)
-        // the fittings that tell one room from another
-        if (r.type === 'science') {
-          for (const s of [-1, 1]) {
-            tf.compose(new THREE.Vector3(r.x, y + 0.9, r.z + s * 2.3), new THREE.Quaternion(), one)
-            benches.setMatrixAt(bnc++, tf)
-            for (const ox of [-0.85, 0.85]) {
-              tf.compose(new THREE.Vector3(r.x + ox, y + 0.24, r.z + s * 1.5), new THREE.Quaternion(), one)
-              stools.setMatrixAt(stc++, tf)
-            }
-          }
-        } else if (r.type === 'arts') {
-          for (const oz of [-1.9, 0, 1.9]) {
-            tf.compose(
-              new THREE.Vector3(r.x - 2.4, y + 0.95, r.z + oz),
-              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)),
-              one,
-            )
-            easels.setMatrixAt(ec++, tf)
-          }
-        } else if (r.type === 'music') {
-          for (const [ox, oz] of [[-1.6, -1.4], [1.6, -1.4], [-1.6, 1.4], [1.6, 1.4]]) {
-            tf.compose(
-              new THREE.Vector3(r.x + ox, y + 1.05, r.z + oz),
-              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-ox, -oz), 0)),
-              one,
-            )
-            stands.setMatrixAt(mc++, tf)
-          }
-        } else if (r.type === 'media') {
-          for (const [ox, oz] of [[-1.6, 0], [1.6, 0], [0, -1.6], [0, 1.6]]) {
-            tf.compose(
-              new THREE.Vector3(r.x + ox, y + 0.98, r.z + oz),
-              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-ox, -oz), 0)),
-              one,
-            )
-            monitors.setMatrixAt(mn++, tf)
-          }
-        }
+        // a poster on the far side of the door, and the clock above the board
+        posterSpots.push({ x: px + ax * 4.0, z: pz + az * 4.0, y: y + 1.82, yaw })
+        clockSpots.push({ x: px, z: pz, y: y + 2.62, yaw })
+
       }
     }
     // posters and a clock, on the same wall as the board
@@ -1840,14 +1786,6 @@ export function buildWorld(scene, opts = {}) {
 
     boards.count = bn
     trays.count = bn
-    seats.count = sn
-    backs.count = sn
-    teacherDesks.count = bn
-    monitors.count = mn
-    easels.count = ec
-    stands.count = mc
-    benches.count = bnc
-    stools.count = stc
     // the board and its tray stay: rooms.js hangs the room around them
     for (const m of [boards, trays]) {
       m.instanceMatrix.needsUpdate = true
