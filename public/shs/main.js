@@ -22,19 +22,77 @@ const $ = (id) => document.getElementById(id)
 // graphics card drops the page, and it stays on for that browser.
 const params = new URLSearchParams(location.search)
 const LITE_KEY = 'shs-lite'
-function readLite() {
+// 'lite', 'full', or 'auto' when the page has to decide for itself
+function storedChoice() {
   try {
-    return params.has('lite') || localStorage.getItem(LITE_KEY) === '1'
+    const v = localStorage.getItem(LITE_KEY)
+    return v === '1' ? 'lite' : v === '0' ? 'full' : 'auto'
   } catch (e) {
-    return params.has('lite')
+    return 'auto'
   }
 }
-if (params.has('full')) {
+function remember(choice) {
   try {
-    localStorage.removeItem(LITE_KEY)
+    if (choice === 'lite') localStorage.setItem(LITE_KEY, '1')
+    else if (choice === 'full') localStorage.setItem(LITE_KEY, '0')
+    else localStorage.removeItem(LITE_KEY)
   } catch (e) {}
 }
-const lite = readLite()
+
+// A quick look at the graphics card, before the page asks it for anything.
+// Software rendering, a small maximum texture size, or little memory means the
+// full picture can stop this computer, so the page picks the light path first.
+function probeGpu() {
+  const out = { renderer: '', maxTex: 0, memory: 0, weak: false, why: '' }
+  out.memory = Number(navigator.deviceMemory || 0)
+  let gl = null
+  try {
+    const c = document.createElement('canvas')
+    gl = c.getContext('webgl2') || c.getContext('webgl')
+  } catch (e) {}
+  if (!gl) {
+    out.weak = true
+    out.why = 'this browser has no 3D drawing'
+    return out
+  }
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    out.renderer = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '')
+    out.maxTex = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0
+  } catch (e) {}
+  // the probe context must close again, or a phone runs out of contexts
+  try {
+    const lose = gl.getExtension('WEBGL_lose_context')
+    if (lose) lose.loseContext()
+  } catch (e) {}
+  const name = out.renderer.trim()
+  if (/swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/i.test(name)) {
+    out.weak = true
+    out.why = 'this computer draws in software'
+  } else if (!name || /^(webgl|webkit webgl)$/i.test(name)) {
+    out.weak = true
+    out.why = 'this browser hides the graphics card'
+  } else if (!out.maxTex || out.maxTex < 8192) {
+    out.weak = true
+    out.why = 'the graphics card holds small pictures'
+  } else if (out.memory && out.memory <= 2) {
+    out.weak = true
+    out.why = 'this computer has little memory'
+  }
+  return out
+}
+
+const gpu = probeGpu()
+// a link in the address bar wins, then the choice this browser kept, then the
+// look at the machine: a weak computer starts on the light path by itself
+let pick = 'auto'
+if (params.has('lite')) pick = 'lite'
+else if (params.has('full')) pick = 'full'
+else pick = storedChoice()
+if (pick !== 'auto') remember(pick)
+const lite = pick === 'lite' ? true : pick === 'full' ? false : gpu.weak
+const liteWhy = !lite ? '' : pick === 'lite' ? 'the light path was asked for' : gpu.why
+const liteSource = pick === 'auto' ? (gpu.weak ? 'machine' : '') : pick
 let dead = false
 let drawAcc = 0
 
@@ -52,9 +110,7 @@ function showGpuNotice() {
   box.querySelector('#gpu-reload').addEventListener('click', () => location.reload())
   box.querySelector('#gpu-full').addEventListener('click', (ev) => {
     ev.preventDefault()
-    try {
-      localStorage.removeItem(LITE_KEY)
-    } catch (e) {}
+    remember('full')
     location.reload()
   })
 }
@@ -620,6 +676,20 @@ buildMap()
 onResize()
 $('where').textContent = locationName(P.x, P.z, P.floor)
 
+// the title card says which picture is on, and offers the other one
+if (lite) {
+  const card = document.querySelector('#title .card')
+  const ask = document.getElementById('mode-ask')
+  if (ask) ask.style.display = 'none'
+  if (card) {
+    const note = document.createElement('div')
+    note.className = 'alt'
+    const why = liteSource === 'machine' ? ` because ${liteWhy}` : ''
+    note.innerHTML = `Lighter mode is on${why}. <a href="?full=1">Use the full picture</a>.`
+    card.appendChild(note)
+  }
+}
+
 window.__shs = {
   start: () => $('start').click(),
   setPos: (x, z, floor = 1) => {
@@ -643,6 +713,17 @@ window.__shs = {
   },
   get shadows() {
     return { lite, enabled: renderer.shadowMap.enabled, map: !!sun.shadow.map, size: sun.shadow.mapSize.x }
+  },
+  get gpu() {
+    return {
+      renderer: gpu.renderer,
+      maxTex: gpu.maxTex,
+      memory: gpu.memory,
+      weak: gpu.weak,
+      lite,
+      source: liteSource,
+      why: liteWhy,
+    }
   },
   get where() {
     return locationName(P.x, P.z, P.floor)
