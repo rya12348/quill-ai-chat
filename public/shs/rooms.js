@@ -250,6 +250,8 @@ export function furnishRooms(worldData, opts = {}) {
       const s = Math.abs(Math.sin(ry))
       const ax = hw * c + hd * s
       const az = hw * s + hd * c
+      // nothing may stand in the wall or in the room next door
+      if (roomBox && (x - ax < roomBox.x - 3.78 || x + ax > roomBox.x + 3.78 || z - az < roomBox.z - 3.28 || z + az > roomBox.z + 3.28)) return
       colliders.push({ x1: x - ax, z1: z - az, x2: x + ax, z2: z + az, floor: y > 2 ? 2 : 1 })
     }
     p.list.push({ x, y, z, ry, rx, color })
@@ -329,10 +331,13 @@ export function furnishRooms(worldData, opts = {}) {
   const BAGS = ['#3a4a5c', '#7a2f33', '#2f5d3a', '#4a4038', '#8a4c8f', '#c9a13a']
 
   let roomIndex = 0
+  // the cell a room is drawn in, so a piece can never cross its wall
+  let roomBox = null
   for (const r of rooms) {
     const b = r.board
     if (!b) continue
     roomIndex += 1
+    roomBox = { x: r.x, z: r.z }
     const y = r.f === 0 ? 0.1 : FLOOR + 0.1
     const nx = Math.sin(b.yaw)
     const nz = Math.cos(b.yaw)
@@ -344,9 +349,13 @@ export function furnishRooms(worldData, opts = {}) {
     const alongX = Math.abs(Math.sin(b.yaw)) > 0.5
     const us = (alongX ? 7.6 : 6.6) / 6.6
     const vs = (alongX ? 6.6 : 7.6) / 7.6
-    const at = (u, v) => [b.x + nx * u * us + tx * v * vs, b.z + nz * u * us + tz * v * vs]
-    // the board stands to one side of the door, so the desk in front of it does
-    // too (layout units, which `at` stretches back to metres)
+    // the desks are laid out around the room, not around the board. The board
+    // stands 2 m to one side of the door, and a grid that followed it put a
+    // column of desks through the side wall.
+    const D = alongX ? 7.6 : 6.6
+    const at = (u, v) => [r.x + nx * (u * us - D / 2) + tx * v * vs, r.z + nz * (u * us - D / 2) + tz * v * vs]
+    // the board stands to one side of the door, so the piece in front of it
+    // does too (layout units, which `at` stretches back to metres)
     const bv = (b.off || 0) / vs
     const chairYaw = b.yaw + Math.PI
     const seed = roomIndex
@@ -446,8 +455,8 @@ export function furnishRooms(worldData, opts = {}) {
           }
         }
       }
-      // a demo bench at the front, cabinets along the back wall
-      const [dbx, dbz] = at(1.45, 0)
+      // a demo bench at the front, in front of the board and not the door
+      const [dbx, dbz] = at(1.45, bv)
       put('labTop', dbx, y + 0.82, dbz, b.yaw)
       for (const [ox, oz] of [[-1.0, -0.32], [1.0, -0.32], [-1.0, 0.32], [1.0, 0.32]]) {
         put('labLeg', dbx + tx * ox + nx * oz, y + 0.41, dbz + tz * ox + nz * oz, b.yaw)
