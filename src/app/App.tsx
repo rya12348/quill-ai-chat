@@ -51,6 +51,10 @@ const PdfWorkbench = lazy(() => import('./pages/PdfWorkbench').then((module) => 
 // the case page is opened, not on the front door.
 const CaseFile = lazy(() => import('./pages/CaseFile').then((module) => ({ default: module.CaseFile })))
 
+// GeoWeb carries the world map's country outlines (about a hundred kB), so it
+// loads when the game is opened, not with the front door.
+const GeoWeb = lazy(() => import('./pages/GeoWeb').then((module) => ({ default: module.GeoWeb })))
+
 // networkMode 'always' keeps cached queries running when the browser is
 // offline: the service worker answers from its cache instead of pausing them.
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000, networkMode: 'always' } } })
@@ -253,6 +257,15 @@ function Gate() {
               sidebar sits beside it. */}
           <Route path="back" element={<BackGame />} />
           <Route path="daily" element={<Daily />} />
+          {/* A real website with no address bar, and one question: where? */}
+          <Route
+            path="geo"
+            element={
+              <Suspense fallback={<div className="grid min-h-0 flex-1 place-items-center p-10"><Spinner /></div>}>
+                <GeoWeb />
+              </Suspense>
+            }
+          />
           <Route path="daily/fake" element={<RealOrFake />} />
           <Route path="daily/join" element={<Join />} />
           <Route path="daily/wheel" element={<Wheel />} />

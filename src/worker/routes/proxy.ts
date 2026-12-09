@@ -18,7 +18,9 @@ type SessionBody = { url?: unknown }
  * frames and runtime requests then work through the existing proxy.
  */
 proxy.post('/session', async (c) => {
-  const limit = await rateLimit(c.get('db'), 'proxy:session', c.req.raw, 30, RATE_WINDOWS.proxy)
+  // Account, not address: GeoWeb opens five sessions a game and replays reset
+  // it, while a class behind one network would spend a shared address bucket.
+  const limit = await rateLimit(c.get('db'), 'proxy:session', c.req.raw, 120, RATE_WINDOWS.proxy, c.get('user').sub)
   if (!limit.allowed) return tooManyRequests(c, limit)
   let body: SessionBody
   try {

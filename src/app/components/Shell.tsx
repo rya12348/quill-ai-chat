@@ -55,7 +55,8 @@ export function Shell() {
   const isGameSurface =
     location.pathname === '/butter' ||
     location.pathname.startsWith('/butter/') ||
-    location.pathname === '/back'
+    location.pathname === '/back' ||
+    location.pathname === '/geo'
   useEffect(() => setDrawer(false), [location.pathname, location.search])
   useEffect(() => {
     localStorage.setItem('sidebar', collapsed ? 'closed' : 'open')

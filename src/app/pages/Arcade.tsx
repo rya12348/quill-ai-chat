@@ -612,8 +612,7 @@ export function Arcade() {
                   Butter
                 </h2>
                 <p className="mt-1 max-w-[52ch] text-[13px] leading-relaxed text-muted">
-                  Name the rarest answer you can think of. The fewer people who said it, the higher you score —
-                  plankton to one in a krillion.
+                  Everyone gets the same question. Rare answers score more, and one in a krillion is the top.
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -628,6 +627,40 @@ export function Arcade() {
                   className="inline-flex h-10 items-center rounded-control border border-line px-4 text-[13.5px] font-medium text-fg transition-colors hover:bg-surface-2"
                 >
                   Party
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Ink's second own game: a real site through the proxy, one question.
+            A card rather than a tile, because the game is not a Poki embed. */}
+        <section className="mt-4 px-1" aria-labelledby="arcade-geoweb">
+          <div className="relative overflow-hidden rounded-tile border border-line bg-surface p-4 shadow-card sm:p-5">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-24 -top-24 size-64 rounded-full opacity-70 blur-2xl"
+              style={{ background: 'radial-gradient(circle, rgba(66,133,244,0.22), transparent 70%)' }}
+            />
+            <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-accent">New game on Ink</p>
+                <h2
+                  id="arcade-geoweb"
+                  className="mt-1 font-display text-[26px] font-semibold tracking-[-0.02em] text-fg"
+                >
+                  GeoWeb
+                </h2>
+                <p className="mt-1 max-w-[52ch] text-[13px] leading-relaxed text-muted">
+                  A real site with the address hidden. Poke around it, then drop a pin on the city where it is made.
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Link
+                  to="/geo"
+                  className="inline-flex h-10 items-center rounded-control bg-fg px-4 text-[13.5px] font-semibold text-bg transition-opacity hover:opacity-90"
+                >
+                  Play GeoWeb
                 </Link>
               </div>
             </div>
