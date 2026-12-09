@@ -185,6 +185,68 @@ function signTex(lines, opts = {}) {
   return tex(c)
 }
 
+function shelfTex() {
+  const [c, x] = canvas(256, 256)
+  x.fillStyle = '#5d4a37'
+  x.fillRect(0, 0, 256, 256)
+  const cols = ['#8c3f38', '#2f5d6b', '#c9a23f', '#4a6b3c', '#7b4a7a', '#b06a33']
+  for (let row = 0; row < 5; row++) {
+    const y = 10 + row * 49
+    x.fillStyle = '#3a2c20'
+    x.fillRect(0, y + 37, 256, 6)
+    for (let i = 0; i < 22; i++) {
+      x.fillStyle = cols[(i + row) % cols.length]
+      const w = 8 + ((i * 7) % 5)
+      x.fillRect(6 + i * 11, y + 4, w, 33)
+    }
+  }
+  return tex(c)
+}
+
+function gymFloorTex() {
+  const [c, x] = canvas(1024, 660)
+  // maple boards, then the court paint on top
+  for (let i = 0; i < 660; i += 14) {
+    x.fillStyle = (i / 14) % 2 ? '#cf9f63' : '#c6974f'
+    x.fillRect(0, i, 1024, 14)
+    x.fillStyle = 'rgba(120,80,40,.16)'
+    x.fillRect(0, i, 1024, 1)
+  }
+  x.strokeStyle = '#f7f3e6'
+  x.lineWidth = 5
+  x.strokeRect(34, 34, 1024 - 68, 660 - 68)
+  x.beginPath()
+  x.moveTo(512, 34)
+  x.lineTo(512, 626)
+  x.stroke()
+  x.beginPath()
+  x.arc(512, 330, 92, 0, TAU)
+  x.stroke()
+  for (const s of [0, 1]) {
+    const bx = s ? 1024 - 34 : 34
+    const dir = s ? -1 : 1
+    x.strokeRect(bx, 198, dir * 150, 264)
+    x.beginPath()
+    x.arc(bx + dir * 150, 330, 60, 0, TAU)
+    x.stroke()
+    x.strokeRect(bx, 286, dir * 60, 88)
+  }
+  x.fillStyle = 'rgba(247,243,230,.85)'
+  x.font = 'bold 44px Arial'
+  x.textAlign = 'center'
+  x.fillText('TROJANS', 512, 330)
+  x.fillStyle = 'rgba(247,243,230,.5)'
+  x.font = 'bold 40px Arial'
+  x.fillText('SIMSBURY', 512, 560)
+  // one court on one floor: the texture must not tile, and the floor's plane
+  // reads the canvas bottom up, so the v axis is flipped here
+  const t = tex(c)
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+  t.repeat.set(1, 1)
+  t.flipY = false
+  return t
+}
+
 function terrazzoTex() {
   const [c, x] = canvas(512, 512)
   x.fillStyle = '#c3bcae'
@@ -469,7 +531,7 @@ export function buildWorld(scene) {
       return tex(c)
     })() }),
     terrazzo: new THREE.MeshLambertMaterial({ map: terrazzoTex() }),
-    ceiling: new THREE.MeshLambertMaterial({ color: '#e9e6dd' }),
+    ceiling: new THREE.MeshLambertMaterial({ color: '#e9e6dd', side: THREE.DoubleSide }),
     light: new THREE.MeshBasicMaterial({ color: '#fdfbf3' }),
     wood: new THREE.MeshLambertMaterial({ color: '#a8794a' }),
     greens: new THREE.MeshLambertMaterial({ color: '#1f6b4f' }),
@@ -1046,13 +1108,12 @@ export function buildWorld(scene) {
   const groundFloor = new THREE.Mesh(polysOf(shapeOf(school, DATA.building.holes)), M.terrazzo)
   groundFloor.position.y = 0.1
   world.add(groundFloor)
-  const ceil = new THREE.Mesh(polysOf(shapeOf(school, DATA.building.holes)), M.ceiling)
+  // the stairwells stay open, so the ceiling takes the same holes as the roof
+  const ceil = new THREE.Mesh(polysOf(roofShape), M.ceiling)
   ceil.position.y = FLOOR - 0.12
-  ceil.rotation.x = Math.PI / 2 // face down, into the room
   world.add(ceil)
   const ceil2 = new THREE.Mesh(polysOf(roofShape), M.ceiling)
   ceil2.position.y = WALL_H - 0.12
-  ceil2.rotation.x = Math.PI / 2
   world.add(ceil2)
 
   function rectPts(x, z, w, d) {
@@ -1095,17 +1156,68 @@ export function buildWorld(scene) {
     return true
   }
 
+  // four big rooms: each takes a 4 x 3 block of cells that the outline covers
+  const ZONE_DEFS = [
+    { id: 'gym', label: 'GYM', f: 0, w: 4, d: 3, at: [SB.x1 + SB.w * 0.3, SB.z1 + SB.d * 0.72] },
+    { id: 'cafeteria', label: 'CAFETERIA', f: 0, w: 4, d: 3, at: [SB.x1 + SB.w * 0.7, SB.z1 + SB.d * 0.28] },
+    { id: 'library', label: 'LIBRARY', f: 1, w: 4, d: 3, at: [SB.x1 + SB.w * 0.28, SB.z1 + SB.d * 0.3] },
+    { id: 'auditorium', label: 'AUDITORIUM', f: 1, w: 4, d: 3, at: [SB.x1 + SB.w * 0.72, SB.z1 + SB.d * 0.7] },
+  ]
+  const zones = []
+  const blockFree = (i0, j0, w, d, f) => {
+    for (let i = i0; i < i0 + w; i++) {
+      for (let j = j0; j < j0 + d; j++) {
+        if (!cellInside(i, j)) return false
+        if (i % corridors.x === 0 || j % corridors.z === 0) return false
+        for (const z of zones) if (z.f === f && i >= z.i0 && i < z.i0 + z.w && j >= z.j0 && j < z.j0 + z.d) return false
+      }
+    }
+    return true
+  }
+  for (const def of ZONE_DEFS) {
+    let best = null
+    for (let i0 = 0; i0 + def.w <= cols; i0++) {
+      for (let j0 = 0; j0 + def.d <= rows; j0++) {
+        if (!blockFree(i0, j0, def.w, def.d, def.f)) continue
+        const x = SB.x1 + (i0 + def.w / 2) * CELL_W
+        const z = SB.z1 + (j0 + def.d / 2) * CELL_D
+        const dist = Math.hypot(x - def.at[0], z - def.at[1])
+        if (!best || dist < best.dist) best = { i0, j0, dist }
+      }
+    }
+    if (!best) continue
+    const x1 = SB.x1 + best.i0 * CELL_W
+    const z1 = SB.z1 + best.j0 * CELL_D
+    zones.push({
+      ...def,
+      i0: best.i0,
+      j0: best.j0,
+      x1,
+      z1,
+      x2: x1 + def.w * CELL_W,
+      z2: z1 + def.d * CELL_D,
+      cx: x1 + (def.w * CELL_W) / 2,
+      cz: z1 + (def.d * CELL_D) / 2,
+      floor: def.f + 1,
+    })
+  }
+  const zoneAt = (i, j, f) => zones.find((z) => z.f === f && i >= z.i0 && i < z.i0 + z.w && j >= z.j0 && j < z.j0 + z.d)
+
+  // the small rooms are not all the same: a number picks the fittings
+  const ROOM_TYPES = ['class', 'class', 'class', 'science', 'arts', 'music', 'media']
+  const roomType = (i, j, f) => ROOM_TYPES[(((i * 73856093) ^ (j * 19349663) ^ (f * 83492791)) >>> 0) % ROOM_TYPES.length]
+
   for (let f = 0; f < 2; f++) {
     const y = f === 0 ? 0 : FLOOR
     const segs = []
     const addWall = (x1, z1, x2, z2) => segs.push({ x1, z1, x2, z2 })
     // one opening, one frame: the two cells on either side share the doorway
     const seenDoors = new Set()
-    const addDoor = (x, z, ry) => {
+    const addDoor = (x, z, ry, type) => {
       const key = `${Math.round(x * 10)}:${Math.round(z * 10)}`
       if (seenDoors.has(key)) return
       seenDoors.add(key)
-      doorways.push({ f, x, z, ry })
+      doorways.push({ f, x, z, ry, type })
     }
     for (let i = 0; i < cols; i++) {
       for (let j = 0; j < rows; j++) {
@@ -1122,30 +1234,38 @@ export function buildWorld(scene) {
           if (i % corridors.x === 0 && j % 2 === 0) lockerSpots.push([x1 + 0.55, cz, y, 0])
           continue
         }
-        rooms.push({ f, x: cx, z: cz })
-        deskSpots.push([cx - 1.6, cz], [cx + 1.6, cz], [cx, cz - 1.6], [cx, cz + 1.6])
+        const zone = zoneAt(i, j, f)
+        const type = zone ? zone.id : roomType(i, j, f)
         lightSpots.push([cx, cz, y + FLOOR - 0.35, false])
-        // one doorway in the middle of every wall that leads somewhere
+        if (!zone) {
+          rooms.push({ f, x: cx, z: cz, type })
+          if (type !== 'science') deskSpots.push([cx - 1.6, cz, type, f], [cx + 1.6, cz, type, f], [cx, cz - 1.6, type, f], [cx, cz + 1.6, type, f])
+        }
+        // one doorway in the middle of every wall that leads somewhere,
+        // but a big room has no walls inside it
         const gap = 1.15
-        if (cellInside(i + 1, j)) {
+        const sameZone = (ii, jj) => !!zone && zoneAt(ii, jj, f) === zone
+        // a door on a big room's wall carries the big room's name
+        const doorType = (ii, jj) => (zoneAt(ii, jj, f) || zone)?.id || type
+        if (cellInside(i + 1, j) && !sameZone(i + 1, j)) {
           addWall(x2, z1, x2, cz - gap)
           addWall(x2, cz + gap, x2, z2)
-          addDoor(x2, cz, Math.PI / 2)
+          addDoor(x2, cz, Math.PI / 2, doorType(i + 1, j))
         }
-        if (cellInside(i - 1, j)) {
+        if (cellInside(i - 1, j) && !sameZone(i - 1, j)) {
           addWall(x1, z1, x1, cz - gap)
           addWall(x1, cz + gap, x1, z2)
-          addDoor(x1, cz, Math.PI / 2)
+          addDoor(x1, cz, Math.PI / 2, doorType(i - 1, j))
         }
-        if (cellInside(i, j + 1)) {
+        if (cellInside(i, j + 1) && !sameZone(i, j + 1)) {
           addWall(x1, z2, cx - gap, z2)
           addWall(cx + gap, z2, x2, z2)
-          addDoor(cx, z2, 0)
+          addDoor(cx, z2, 0, doorType(i, j + 1))
         }
-        if (cellInside(i, j - 1)) {
+        if (cellInside(i, j - 1) && !sameZone(i, j - 1)) {
           addWall(x1, z1, cx - gap, z1)
           addWall(cx + gap, z1, x2, z1)
-          addDoor(cx, z1, 0)
+          addDoor(cx, z1, 0, doorType(i, j - 1))
         }
       }
     }
@@ -1183,13 +1303,11 @@ export function buildWorld(scene) {
   // desks, lockers, ceiling lights
   {
     const dg = new THREE.BoxGeometry(1.35, 0.07, 0.72)
-    const desks = new THREE.InstancedMesh(dg, M.wood, deskSpots.length * 2)
+    const desks = new THREE.InstancedMesh(dg, M.wood, deskSpots.length)
     let n = 0
-    for (const [x, z] of deskSpots) {
-      for (const dy of [0, FLOOR]) {
-        tf.compose(new THREE.Vector3(x, 0.82 + dy, z), new THREE.Quaternion(), one)
-        desks.setMatrixAt(n++, tf)
-      }
+    for (const [x, z, , df] of deskSpots) {
+      tf.compose(new THREE.Vector3(x, 0.82 + (df ? FLOOR : 0), z), new THREE.Quaternion(), one)
+      desks.setMatrixAt(n++, tf)
     }
     desks.count = n
     desks.instanceMatrix.needsUpdate = true
@@ -1251,6 +1369,45 @@ export function buildWorld(scene) {
       tf.compose(new THREE.Vector3(d.x, y + leafH + 0.14, d.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, d.ry, 0)), one)
       heads.setMatrixAt(k, tf)
     })
+    // a name plate over each door, both sides, so a room says what it is
+    const DOOR_NAMES = {
+      class: 'CLASSROOM',
+      science: 'SCIENCE LAB',
+      arts: 'ART ROOM',
+      music: 'MUSIC',
+      media: 'MEDIA CENTER',
+      gym: 'GYM',
+      cafeteria: 'CAFETERIA',
+      auditorium: 'AUDITORIUM',
+      library: 'LIBRARY',
+    }
+    for (const [type, label] of Object.entries(DOOR_NAMES)) {
+      const list = placed.filter((d) => d.type === type)
+      if (!list.length) continue
+      const mat = new THREE.MeshLambertMaterial({
+        map: signTex(label, { w: 512, h: 112, size: 46, bg: '#123a33', fg: '#f0e6c8' }),
+        side: THREE.DoubleSide,
+      })
+      const inst = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.35, 0.32), mat, list.length * 2)
+      let n = 0
+      for (const d of list) {
+        const y = (d.f === 0 ? 0.1 : FLOOR + 0.1) + 2.46
+        const norm = d.ry === 0 ? [0, 1] : [1, 0]
+        const yaw = d.ry === 0 ? 0 : Math.PI / 2
+        for (const s of [-1, 1]) {
+          tf.compose(
+            new THREE.Vector3(d.x + norm[0] * s * 0.11, y, d.z + norm[1] * s * 0.11),
+            new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s > 0 ? yaw : yaw + Math.PI, 0)),
+            one,
+          )
+          inst.setMatrixAt(n++, tf)
+        }
+      }
+      inst.count = n
+      inst.instanceMatrix.needsUpdate = true
+      inst.frustumCulled = false
+      world.add(inst)
+    }
     for (const m of [leaves, jambs, heads]) {
       m.instanceMatrix.needsUpdate = true
       m.frustumCulled = false
@@ -1258,15 +1415,27 @@ export function buildWorld(scene) {
     }
   }
 
-  // classroom kit: a whiteboard on the back wall and chairs at the desks
+  // classroom kit: a whiteboard on the back wall and fittings for the room type
   {
-    const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.1, 1.25), board, rooms.length * 2)
-    const trays = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.07, 0.14), M.metal, rooms.length * 2)
-    const seats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.44, 0.42), chair, rooms.length * 8)
+    const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.1, 1.25), board, rooms.length)
+    const trays = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.07, 0.14), M.metal, rooms.length)
+    const seats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.44, 0.42), chair, rooms.length * 4)
+    const darkMat = new THREE.MeshStandardMaterial({ color: '#24282c', roughness: 0.4 })
+    const monitors = new THREE.InstancedMesh(new THREE.BoxGeometry(0.48, 0.32, 0.06), darkMat, rooms.length * 4)
+    const easels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.98, 0.06), white, rooms.length * 3)
+    const stands = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.5, 0.05), darkMat, rooms.length * 4)
+    const benches = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.07, 0.85), darkMat, rooms.length * 2)
+    const stools = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.16, 0.48, 8), M.metal, rooms.length * 4)
     let bn = 0
     let sn = 0
+    let mn = 0
+    let ec = 0
+    let mc = 0
+    let bnc = 0
+    let stc = 0
     for (const r of rooms) {
-      for (const f of [0, 1]) {
+      {
+        const f = r.f
         const y = (f === 0 ? 0.1 : FLOOR + 0.1)
         // a wall with no doorway in it: the board must never cover an entrance
         const walls = [
@@ -1288,15 +1457,162 @@ export function buildWorld(scene) {
           tf.compose(new THREE.Vector3(r.x + ox, y + 0.23, r.z + oz), new THREE.Quaternion(), one)
           seats.setMatrixAt(sn++, tf)
         }
+        // the fittings that tell one room from another
+        if (r.type === 'science') {
+          box(2.6, 0.07, 1.2, M.wood, r.x, r.z, y + 0.76)
+          for (const s of [-1, 1]) {
+            tf.compose(new THREE.Vector3(r.x, y + 0.9, r.z + s * 2.3), new THREE.Quaternion(), one)
+            benches.setMatrixAt(bnc++, tf)
+            for (const ox of [-0.85, 0.85]) {
+              tf.compose(new THREE.Vector3(r.x + ox, y + 0.24, r.z + s * 1.5), new THREE.Quaternion(), one)
+              stools.setMatrixAt(stc++, tf)
+            }
+          }
+        } else if (r.type === 'arts') {
+          for (const oz of [-1.9, 0, 1.9]) {
+            tf.compose(
+              new THREE.Vector3(r.x - 2.4, y + 0.95, r.z + oz),
+              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)),
+              one,
+            )
+            easels.setMatrixAt(ec++, tf)
+          }
+        } else if (r.type === 'music') {
+          for (const [ox, oz] of [[-1.6, -1.4], [1.6, -1.4], [-1.6, 1.4], [1.6, 1.4]]) {
+            tf.compose(
+              new THREE.Vector3(r.x + ox, y + 1.05, r.z + oz),
+              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-ox, -oz), 0)),
+              one,
+            )
+            stands.setMatrixAt(mc++, tf)
+          }
+        } else if (r.type === 'media') {
+          for (const [ox, oz] of [[-1.6, 0], [1.6, 0], [0, -1.6], [0, 1.6]]) {
+            tf.compose(
+              new THREE.Vector3(r.x + ox, y + 0.98, r.z + oz),
+              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-ox, -oz), 0)),
+              one,
+            )
+            monitors.setMatrixAt(mn++, tf)
+          }
+        }
       }
     }
     boards.count = bn
     trays.count = bn
     seats.count = sn
-    for (const m of [boards, trays, seats]) {
+    monitors.count = mn
+    easels.count = ec
+    stands.count = mc
+    benches.count = bnc
+    stools.count = stc
+    for (const m of [boards, trays, seats, monitors, easels, stands, benches, stools]) {
       m.instanceMatrix.needsUpdate = true
       m.frustumCulled = false
       world.add(m)
+    }
+  }
+
+  /* ---------------- the four big rooms ---------------- */
+  {
+    const gymMat = new THREE.MeshStandardMaterial({ map: gymFloorTex(), roughness: 0.4 })
+    const orange = new THREE.MeshStandardMaterial({ color: '#c96a2a', roughness: 0.5 })
+    const red = new THREE.MeshStandardMaterial({ color: '#7c2230', roughness: 0.85 })
+    const shelfMat = new THREE.MeshStandardMaterial({ map: shelfTex(), color: '#ffffff', roughness: 0.8 })
+    const tile = new THREE.MeshStandardMaterial({ color: '#d9d2c2', roughness: 0.55 })
+    const bleacherMat = new THREE.MeshStandardMaterial({ color: '#3d5a6b', roughness: 0.55 })
+    const padMat = new THREE.MeshStandardMaterial({ color: '#1f3b52', roughness: 0.9 })
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#39424b', roughness: 0.45 })
+    for (const z of zones) {
+      const y = z.f === 0 ? 0.1 : FLOOR + 0.1
+      const lvl = z.f + 1
+      const w = z.x2 - z.x1
+      const dd = z.z2 - z.z1
+      // the name of the room, high on the wall you walk in from
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(Math.min(7, w * 0.42), 1.05),
+        new THREE.MeshLambertMaterial({ map: signTex(z.label, { w: 768, h: 112, size: 52, bg: '#0f2b25', fg: '#e7d7a2' }) }),
+      )
+      sign.position.set(z.cx, y + 3.3, z.z1 + 0.14)
+      world.add(sign)
+
+      if (z.id === 'gym') {
+        flat(w - 0.6, dd - 0.6, gymMat, z.cx, z.cz, y + 0.02)
+        for (const s of [-1, 1]) {
+          const hx = z.cx + s * (w / 2 - 1.1)
+          box(0.26, 3.5, 0.26, steelMat, hx, z.cz, y)
+          box(0.36, 0.55, 1.1, padMat, hx, z.cz, y)
+          box(0.1, 1.15, 1.95, steelMat, hx + s * 0.28, z.cz, y + 2.66)
+          box(0.08, 1.0, 1.8, white, hx + s * 0.34, z.cz, y + 2.73)
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.035, 6, 18), orange)
+          rim.position.set(hx + s * 0.62, y + 2.85, z.cz)
+          rim.rotation.x = Math.PI / 2
+          world.add(rim)
+        }
+        // bleachers down the long side
+        for (let k = 0; k < 4; k++) {
+          box(w * 0.62, 0.4 * (k + 1), 1.05, k % 2 ? M.trim : bleacherMat, z.cx, z.z2 - 0.7 - k * 1.05, y)
+        }
+        // no collider: the bank stands across the doors on that wall
+      } else if (z.id === 'cafeteria') {
+        for (let a = 0; a < 3; a++) {
+          for (let b = 0; b < 3; b++) {
+            const tx = z.x1 + w * (0.26 + a * 0.24)
+            const tz = z.z1 + dd * (0.3 + b * 0.2)
+            const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.07, 16), M.wood)
+            top.position.set(tx, y + 0.76, tz)
+            world.add(top)
+            box(0.16, 0.72, 0.16, M.metal, tx, tz, y)
+            for (const [ox, oz] of [[-1.2, 0], [1.2, 0], [0, -1.2], [0, 1.2]]) box(0.42, 0.45, 0.42, chair, tx + ox, tz + oz, y)
+            colliderAt(tx - 1.4, tz - 1.4, tx + 1.4, tz + 1.4, lvl)
+          }
+        }
+        // the serving line along the far wall, in two runs with the door left clear
+        for (const s of [-1, 1]) {
+          const runLen = dd * 0.28
+          const runZ = z.cz + s * (dd * 0.3)
+          box(1.0, 1.0, runLen, M.metal, z.x2 - 0.65, runZ, y)
+          box(1.1, 0.5, runLen - 0.1, tile, z.x2 - 0.65, runZ, y + 1.4)
+          colliderAt(z.x2 - 1.25, runZ - runLen / 2, z.x2 - 0.15, runZ + runLen / 2, lvl)
+        }
+      } else if (z.id === 'auditorium') {
+        // stage at the far end with a curtain, seats facing it
+        box(w - 1.4, 1.1, 5.2, M.wood, z.cx, z.z2 - 3.2, y)
+        box(w - 2.0, 3.0, 0.14, red, z.cx, z.z2 - 0.25, y + 1.1)
+        for (let k = 0; k < 2; k++) box(2.4, 0.38 * (k + 1), 0.55, M.trim, z.cx, z.z2 - 6.1 - k * 0.55, y)
+        const seatSpots = []
+        for (let r2 = 0; r2 < 7; r2++) {
+          for (let c2 = 0; c2 < 22; c2++) seatSpots.push([z.cx - 7.25 + c2 * 0.69, z.z1 + 1.4 + r2 * 1.5])
+        }
+        const seatMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.54, 0.44, 0.5), chair, seatSpots.length)
+        const backMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.54, 0.52, 0.09), chair, seatSpots.length)
+        seatSpots.forEach(([sx, sz], i2) => {
+          tf.compose(new THREE.Vector3(sx, y + 0.32, sz), new THREE.Quaternion(), one)
+          seatMesh.setMatrixAt(i2, tf)
+          tf.compose(new THREE.Vector3(sx, y + 0.8, sz + 0.25), new THREE.Quaternion(), one)
+          backMesh.setMatrixAt(i2, tf)
+        })
+        for (const m of [seatMesh, backMesh]) {
+          m.instanceMatrix.needsUpdate = true
+          m.frustumCulled = false
+          world.add(m)
+        }
+      } else if (z.id === 'library') {
+        for (let k = 0; k < 4; k++) {
+          const sx = z.x1 + 1.7 + k * ((w - 3.4) / 3)
+          // two runs per row, so the doors in the middle of the walls stay clear
+          for (const s of [-1, 1]) {
+            const runLen = dd * 0.26
+            const runZ = z.cz + s * (dd * 0.3)
+            box(0.72, 2.0, runLen, shelfMat, sx, runZ, y)
+            colliderAt(sx - 0.42, runZ - runLen / 2, sx + 0.42, runZ + runLen / 2, lvl)
+          }
+        }
+        for (const oz of [-2.3, 2.3]) {
+          box(2.6, 0.07, 1.0, M.wood, z.cx, z.cz + oz, y + 0.76)
+          for (const s of [-1, 1]) box(0.5, 0.42, 0.5, chair, z.cx + s * 1.15, z.cz + oz, y)
+        }
+      }
     }
   }
 
@@ -1404,6 +1720,7 @@ export function buildWorld(scene) {
     colliders,
     box: { ...SB, floor: FLOOR, wallH: WALL_H },
     stairs,
+    zones: zones.map((z) => ({ id: z.id, label: z.label, floor: z.floor, x1: z.x1, x2: z.x2, z1: z.z1, z2: z.z2 })),
     campus: DATA.campus,
     campusBox: CB,
     school,

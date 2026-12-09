@@ -204,6 +204,10 @@ for (const p of DATA.polys) {
 }
 
 function locationName(x, z, floor) {
+  // inside the building, a big room gives its own name
+  for (const zn of worldData.zones || []) {
+    if (zn.floor === floor && x >= zn.x1 && x <= zn.x2 && z >= zn.z1 && z <= zn.z2) return zn.label
+  }
   if (inPoly(school, x, z) && !DATA.building.holes.some((h) => inPoly(h, x, z))) {
     return floor === 2 ? 'SECOND FLOOR' : 'MAIN HALL'
   }
@@ -566,6 +570,8 @@ window.__shs = {
     school: worldData.bboxOf(school),
     floors: FLOOR_H,
     stairs,
+    zones: worldData.zones || [],
+    world: worldData.world,
     entry: worldData.entry
       ? { x: worldData.entry.mx, z: worldData.entry.mz, dx: worldData.entry.dx, dz: worldData.entry.dz, nx: worldData.entry.nx, nz: worldData.entry.nz }
       : null,
