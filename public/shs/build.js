@@ -1742,7 +1742,7 @@ export function buildWorld(scene, opts = {}) {
     }
   }
 
-  /* ---------------- the four big rooms ---------------- */
+  /* ---------------- the big rooms ---------------- */
   {
     const gymMat = new THREE.MeshStandardMaterial({ map: gymFloorTex(), roughness: 0.4 })
     const orange = new THREE.MeshStandardMaterial({ color: '#c96a2a', roughness: 0.5 })
@@ -1873,7 +1873,7 @@ export function buildWorld(scene, opts = {}) {
         box(pw, 0.4, pd, waterMat, (px1 + px2) / 2, (pz1 + pz2) / 2, y - 0.34)
         const surface = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), waterMat)
         surface.rotation.x = -Math.PI / 2
-        surface.position.set((px1 + px2) / 2, y + 0.02, (pz1 + pz2) / 2)
+        surface.position.set((px1 + px2) / 2, y + 0.005, (pz1 + pz2) / 2)
         world.add(surface)
         // lane lines and ropes on the water
         for (let l = 1; l < 6; l++) {
@@ -1908,11 +1908,13 @@ export function buildWorld(scene, opts = {}) {
         // stainless runs along the end walls with the middle door left clear,
         // a hood over the cooking line and a walk-in in the far corner
         for (const s of [-1, 1]) {
-          const runX = z.cx + s * (w * 0.26)
-          box(w * 0.4, 0.92, 0.78, M.metal, runX, z.z1 + 0.55, y)
-          box(w * 0.4, 0.92, 0.78, M.metal, runX, z.z2 - 0.55, y)
-          colliderAt(runX - w * 0.2, z.z1 + 0.15, runX + w * 0.2, z.z1 + 0.98, lvl)
-          colliderAt(runX - w * 0.2, z.z2 - 0.98, runX + w * 0.2, z.z2 - 0.15, lvl)
+          // the runs stop short of the middle door, so no counter clips a door frame
+          const runX = z.cx + s * (w * 0.3)
+          const runW = w * 0.32
+          box(runW, 0.92, 0.78, M.metal, runX, z.z1 + 0.55, y)
+          box(runW, 0.92, 0.78, M.metal, runX, z.z2 - 0.55, y)
+          colliderAt(runX - runW / 2, z.z1 + 0.15, runX + runW / 2, z.z1 + 0.98, lvl)
+          colliderAt(runX - runW / 2, z.z2 - 0.98, runX + runW / 2, z.z2 - 0.15, lvl)
         }
         box(w * 0.34, 0.5, 1.25, M.metal, z.cx - w * 0.26, z.z1 + 1.45, y + 2.15)
         box(2.3, 2.25, 2.3, M.trim, z.x2 - 3.1, z.z2 - 1.6, y)
