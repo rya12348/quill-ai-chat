@@ -233,9 +233,11 @@ export function dressWorld(scene, worldData, opts = {}) {
   const FLOOR = SB.floor
   for (const z of worldData.zones || []) {
     const y = z.floor === 2 ? FLOOR : 0.1
+    // in the natatorium the basin fills the middle, so the people stand on the deck
+    const deck = z.id === 'pool'
     for (let i = 0; i < 3; i++) {
       people.push({
-        x: rand(z.x1 + 1.5, z.x2 - 1.5),
+        x: deck ? rand(z.x2 - 2.6, z.x2 - 1.2) : rand(z.x1 + 1.5, z.x2 - 1.5),
         z: rand(z.z1 + 1.5, z.z2 - 1.5),
         h: rand(0, TAU),
         speed: 0,

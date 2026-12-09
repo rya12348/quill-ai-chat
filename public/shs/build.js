@@ -1213,11 +1213,22 @@ export function buildWorld(scene, opts = {}) {
   const FLOOR_Y = (f) => (f === 0 ? 0.1 : FLOOR)
 
   // four big rooms: each takes a 4 x 3 block of cells that the outline covers
+  // The real school's big rooms, from its public facility list: a gym and an
+  // auxiliary gym, a natatorium, a wrestling room, the auditorium, the
+  // cafeteria with its kitchen, the library media center, tech ed shops and
+  // the main office. No public map shows where each one sits; the search puts
+  // them at the spots below and keeps them apart.
   const ZONE_DEFS = [
     { id: 'gym', label: 'GYM', f: 0, w: 4, d: 3, at: [SB.x1 + SB.w * 0.3, SB.z1 + SB.d * 0.72] },
     { id: 'cafeteria', label: 'CAFETERIA', f: 0, w: 4, d: 3, at: [SB.x1 + SB.w * 0.7, SB.z1 + SB.d * 0.28] },
-    { id: 'library', label: 'LIBRARY', f: 1, w: 4, d: 3, at: [SB.x1 + SB.w * 0.28, SB.z1 + SB.d * 0.3] },
+    { id: 'library', label: 'LIBRARY MEDIA CENTER', f: 1, w: 4, d: 3, at: [SB.x1 + SB.w * 0.28, SB.z1 + SB.d * 0.3] },
     { id: 'auditorium', label: 'AUDITORIUM', f: 1, w: 4, d: 3, at: [SB.x1 + SB.w * 0.72, SB.z1 + SB.d * 0.7] },
+    { id: 'pool', label: 'NATATORIUM', f: 0, w: 4, d: 3, at: [SB.x1 + SB.w * 0.52, SB.z1 + SB.d * 0.16] },
+    { id: 'gym2', label: 'AUX GYM', f: 0, w: 3, d: 3, at: [SB.x1 + SB.w * 0.14, SB.z1 + SB.d * 0.5] },
+    { id: 'wrestling', label: 'WRESTLING', f: 0, w: 2, d: 2, at: [SB.x1 + SB.w * 0.62, SB.z1 + SB.d * 0.56] },
+    { id: 'kitchen', label: 'KITCHEN', f: 0, w: 2, d: 2, at: [SB.x1 + SB.w * 0.8, SB.z1 + SB.d * 0.34] },
+    { id: 'tech', label: 'TECH ED', f: 0, w: 3, d: 2, at: [SB.x1 + SB.w * 0.1, SB.z1 + SB.d * 0.82] },
+    { id: 'admin', label: 'MAIN OFFICE', f: 0, w: 3, d: 2, at: [SB.x1 + SB.w * 0.08, SB.z1 + SB.d * 0.22] },
   ]
   const zones = []
   const blockFree = (i0, j0, w, d, f) => {
@@ -1558,6 +1569,12 @@ export function buildWorld(scene, opts = {}) {
       music: 'MUSIC',
       media: 'MEDIA CENTER',
       gym: 'GYM',
+      gym2: 'AUX GYM',
+      pool: 'NATATORIUM',
+      wrestling: 'WRESTLING',
+      kitchen: 'KITCHEN',
+      tech: 'TECH ED',
+      admin: 'MAIN OFFICE',
       cafeteria: 'CAFETERIA',
       auditorium: 'AUDITORIUM',
       library: 'LIBRARY',
@@ -1735,6 +1752,8 @@ export function buildWorld(scene, opts = {}) {
     const bleacherMat = new THREE.MeshStandardMaterial({ color: '#3d5a6b', roughness: 0.55 })
     const padMat = new THREE.MeshStandardMaterial({ color: '#1f3b52', roughness: 0.9 })
     const steelMat = new THREE.MeshStandardMaterial({ color: '#39424b', roughness: 0.45 })
+    const waterMat = new THREE.MeshStandardMaterial({ color: '#2f6f7a', roughness: 0.12, metalness: 0.1 })
+    const matMat = new THREE.MeshStandardMaterial({ color: '#1f4f7a', roughness: 0.8 })
     for (const z of zones) {
       const y = z.f === 0 ? 0.1 : FLOOR + 0.1
       const lvl = z.f + 1
@@ -1748,7 +1767,7 @@ export function buildWorld(scene, opts = {}) {
       sign.position.set(z.cx, y + 3.3, z.z1 + 0.14)
       world.add(sign)
 
-      if (z.id === 'gym') {
+      if (z.id === 'gym' || z.id === 'gym2') {
         flat(w - 0.6, dd - 0.6, gymMat, z.cx, z.cz, y + 0.02)
         // two team banners, hung high on the wall you walk in from
         for (const s of [-1, 1]) {
@@ -1842,6 +1861,86 @@ export function buildWorld(scene, opts = {}) {
           colliderAt(z.cx - 1.3, z.cz + oz - 0.5, z.cx + 1.3, z.cz + oz + 0.5, lvl)
           for (const s of [-1, 1]) box(0.5, 0.42, 0.5, chair, z.cx + s * 1.15, z.cz + oz, y)
         }
+      } else if (z.id === 'pool') {
+        // the natatorium: a tiled deck, a six lane basin, blocks and a bench run
+        flat(w - 0.8, dd - 0.8, tile, z.cx, z.cz, y + 0.015)
+        const px1 = z.x1 + 3.2
+        const px2 = z.x2 - 3.2
+        const pz1 = z.z1 + 4.4
+        const pz2 = z.z2 - 3.6
+        const pw = px2 - px1
+        const pd = pz2 - pz1
+        box(pw, 0.4, pd, waterMat, (px1 + px2) / 2, (pz1 + pz2) / 2, y - 0.34)
+        const surface = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), waterMat)
+        surface.rotation.x = -Math.PI / 2
+        surface.position.set((px1 + px2) / 2, y + 0.02, (pz1 + pz2) / 2)
+        world.add(surface)
+        // lane lines and ropes on the water
+        for (let l = 1; l < 6; l++) {
+          const lz = pz1 + (pd * l) / 6
+          box(pw, 0.02, 0.07, white, (px1 + px2) / 2, lz, y + 0.035)
+          box(pw, 0.06, 0.06, red, (px1 + px2) / 2, lz, y + 0.09)
+        }
+        // starting blocks across the west end
+        for (let l = 0; l < 6; l++) box(0.55, 0.32, 0.5, white, px1 + 0.45, pz1 + (pd * (l + 0.5)) / 6, y + 0.05)
+        // two bench tiers on the west wall, split so the door stays clear
+        for (const s of [-1, 1]) {
+          const runZ = z.cz + s * (dd * 0.29)
+          for (let k = 0; k < 2; k++) box(0.85, 0.42 * (k + 1), 3.6, k % 2 ? M.trim : bleacherMat, z.x1 + 0.9 + k * 0.9, runZ, y)
+          colliderAt(z.x1 + 0.4, runZ - 1.8, z.x1 + 2.7, runZ + 1.8, lvl)
+        }
+        colliderAt(px1 - 0.15, pz1 - 0.15, px2 + 0.15, pz2 + 0.15, lvl)
+      } else if (z.id === 'wrestling') {
+        // a mat in the middle, pads on the end walls, clear doors
+        const matR = Math.min(w, dd) * 0.36
+        const mat = new THREE.Mesh(new THREE.CylinderGeometry(matR, matR, 0.05, 40), matMat)
+        mat.position.set(z.cx, y + 0.03, z.cz)
+        world.add(mat)
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(matR * 0.56, 0.045, 6, 40), white)
+        ring.rotation.x = -Math.PI / 2
+        ring.position.set(z.cx, y + 0.06, z.cz)
+        world.add(ring)
+        for (const s of [-1, 1]) {
+          const padZ = z.cz + s * (dd / 2 - 0.16)
+          box(w - 5.2, 1.25, 0.1, padMat, z.cx, padZ, y)
+        }
+      } else if (z.id === 'kitchen') {
+        // stainless runs along the end walls with the middle door left clear,
+        // a hood over the cooking line and a walk-in in the far corner
+        for (const s of [-1, 1]) {
+          const runX = z.cx + s * (w * 0.26)
+          box(w * 0.4, 0.92, 0.78, M.metal, runX, z.z1 + 0.55, y)
+          box(w * 0.4, 0.92, 0.78, M.metal, runX, z.z2 - 0.55, y)
+          colliderAt(runX - w * 0.2, z.z1 + 0.15, runX + w * 0.2, z.z1 + 0.98, lvl)
+          colliderAt(runX - w * 0.2, z.z2 - 0.98, runX + w * 0.2, z.z2 - 0.15, lvl)
+        }
+        box(w * 0.34, 0.5, 1.25, M.metal, z.cx - w * 0.26, z.z1 + 1.45, y + 2.15)
+        box(2.3, 2.25, 2.3, M.trim, z.x2 - 3.1, z.z2 - 1.6, y)
+        colliderAt(z.x2 - 4.3, z.z2 - 2.8, z.x2 - 1.9, z.z2 - 0.4, lvl)
+      } else if (z.id === 'tech') {
+        // the shops: long benches in rows, vises and a saw table
+        for (let k = 0; k < 3; k++) {
+          const bz = z.z1 + 3.2 + k * 4.2
+          for (const s of [-1, 1]) {
+            const bx = z.cx + s * w * 0.24
+            box(5.4, 0.92, 1.0, M.wood, bx, bz, y)
+            colliderAt(bx - 2.7, bz - 0.5, bx + 2.7, bz + 0.5, lvl)
+            box(0.5, 0.55, 0.5, M.metal, bx + s * 1.9, bz, y)
+          }
+        }
+        box(2.0, 1.05, 1.3, M.metal, z.x1 + 3.4, z.z2 - 3.2, y)
+        colliderAt(z.x1 + 2.4, z.z2 - 3.85, z.x1 + 4.4, z.z2 - 2.55, lvl)
+      } else if (z.id === 'admin') {
+        // reception in the middle, two offices at the far end, a waiting row
+        box(4.6, 1.05, 0.8, M.wood, z.cx, z.cz, y)
+        colliderAt(z.cx - 2.3, z.cz - 0.4, z.cx + 2.3, z.cz + 0.4, lvl)
+        for (const s of [-1, 1]) box(3.2, 1.2, 0.16, M.trim, z.cx + s * 3.2, z.cz + 0.4, y)
+        for (const s of [-1, 1]) {
+          const ox = z.cx + s * (w / 2 - 2.6)
+          box(1.6, 0.76, 0.8, M.wood, ox, z.z1 + 1.9, y)
+          for (const t of [-1, 1]) box(0.45, 0.45, 0.45, chair, ox, z.z1 + 2.8 + t * 0.55, y)
+        }
+        for (let k = 0; k < 4; k++) box(0.5, 0.45, 0.5, chair, z.cx - 2.4 + k * 1.6, z.cz + 1.7, y)
       }
     }
   }
