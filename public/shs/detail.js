@@ -578,7 +578,7 @@ export function dressWorld(scene, worldData, opts = {}) {
     const doors = (worldData.doorways || []).map((d) => ({
       x: d.x,
       z: d.z,
-      y: (d.f === 0 ? 0.1 : FLOOR + 0.1) + 3.0,
+      y: (d.f === 0 ? 0.1 : FLOOR) + 3.0,
       ry: d.ry === 0 ? 0 : Math.PI / 2,
     }))
     instanced(new THREE.PlaneGeometry(0.98, 0.32), exitMat, doors, (d, m) => put(d.x, d.y, d.z, d.ry))
@@ -616,7 +616,7 @@ export function dressWorld(scene, worldData, opts = {}) {
     for (const d of worldData.doorways || []) {
       if (d.type !== 'class' && d.type !== 'science') continue
       if (Math.random() < 0.55) continue
-      const base = (d.f === 0 ? 0.1 : FLOOR + 0.1) + 1.75
+      const base = (d.f === 0 ? 0.1 : FLOOR) + 1.75
       const along = d.ry === 0 ? [1, 0] : [0, 1]
       frames.push({
         x: d.x - along[0] * 2.1,

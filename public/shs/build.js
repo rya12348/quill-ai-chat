@@ -1231,6 +1231,10 @@ export function buildWorld(scene, opts = {}) {
     }
     colliderAt(s.x - s.w / 2, s.z - s.d / 2, s.x - s.w / 2 + 0.2, s.z + s.d / 2, 0)
     colliderAt(s.x + s.w / 2 - 0.2, s.z - s.d / 2, s.x + s.w / 2, s.z + s.d / 2, 0)
+    // a half wall across the top of the well: on the second floor the ramp
+    // starts here, and a step off the edge would drop a player to the ground
+    box(s.w - 0.3, 1.05, 0.12, M.trim, s.x, s.z - s.d / 2 - 0.06, FLOOR + 0.05)
+    colliderAt(s.x - s.w / 2, s.z - s.d / 2 - 0.18, s.x + s.w / 2, s.z - s.d / 2 + 0.06, 2)
   }
 
   /* ---------------- interior ---------------- */
@@ -1415,9 +1419,11 @@ export function buildWorld(scene, opts = {}) {
           lightSpots.push([cx, cz, y + FLOOR - 0.35, true])
           // lockers stand against a room wall, never in the open at a crossing
           const wallAt = (ii, jj) => cellInside(ii, jj) && !hallCell(ii, jj)
+          // a stair opens into the hall: nothing may stand in the way out
+          const clear = (x, z) => inSchool(x, z) && !inStair(x, z, 1.3)
           for (const s of [-1, 1]) {
-            if (wallAt(i - 1, j) && inSchool(x1 + 0.55, cz + s * 2.1)) lockerSpots.push([x1 + 0.55, cz + s * 2.1, y, 0])
-            if (wallAt(i + 1, j) && inSchool(x2 - 0.55, cz + s * 2.1)) lockerSpots.push([x2 - 0.55, cz + s * 2.1, y, 0])
+            if (wallAt(i - 1, j) && clear(x1 + 0.55, cz + s * 2.1)) lockerSpots.push([x1 + 0.55, cz + s * 2.1, y, 0])
+            if (wallAt(i + 1, j) && clear(x2 - 0.55, cz + s * 2.1)) lockerSpots.push([x2 - 0.55, cz + s * 2.1, y, 0])
           }
           continue
         }
@@ -1751,7 +1757,6 @@ export function buildWorld(scene, opts = {}) {
         teacherDesks.setMatrixAt(bn - 1, tf)
         // the fittings that tell one room from another
         if (r.type === 'science') {
-          box(2.6, 0.07, 1.2, M.wood, r.x, r.z, y + 0.76)
           for (const s of [-1, 1]) {
             tf.compose(new THREE.Vector3(r.x, y + 0.9, r.z + s * 2.3), new THREE.Quaternion(), one)
             benches.setMatrixAt(bnc++, tf)
@@ -2005,7 +2010,10 @@ export function buildWorld(scene, opts = {}) {
       world.add(banner)
     }
     // a water fountain every so often along a corridor
-    const spots = lightSpots.filter((s) => s[3]).filter((_, i) => i % 11 === 0).slice(0, 16)
+    const spots = lightSpots
+      .filter((s) => s[3] && !inStair(s[0] + 1.6, s[1], 1.3))
+      .filter((_, i) => i % 11 === 0)
+      .slice(0, 16)
     const fount = new THREE.InstancedMesh(new THREE.BoxGeometry(0.52, 0.86, 0.42), enamel, spots.length)
     spots.forEach(([x, z, y], i) => {
       const base = y - (FLOOR - 0.35)
