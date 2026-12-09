@@ -126,18 +126,56 @@ test('chapter 6: Back goes to a page the history never held', () => {
   assert.ok(state.known.includes('found-blog'))
 })
 
-test('chapter 8: the only two endings are the two ways out', () => {
-  let kept = freshState(7)
+test('the last chapter: the only two endings are the two ways out', () => {
+  const last = CHAPTERS.length - 1
+  let kept = freshState(last)
   assert.ok(canCloseTab(kept))
   kept = closeTab(kept)
   assert.equal(kept.ending, 'kept')
 
-  let unread = freshState(7)
+  let unread = freshState(last)
   unread = goBack(unread)
   assert.equal(unread.page, 'blank')
   assert.ok(unread.known.includes('unread'))
   unread = closeTab(unread)
   assert.equal(unread.ending, 'unread')
+})
+
+test('a resumed chapter keeps what the player already did', () => {
+  const seed = {
+    known: ['sent-once', 'why-deceased'],
+    world: [{ id: 'closed', text: '02.14  household 4471 closed' }],
+  }
+  const after = freshState(
+    CHAPTERS.findIndex((chapter) => chapter.id === 'after'),
+    seed,
+  )
+  assert.ok(after.known.includes('sent-once'), 'the save carries what was learned')
+  assert.deepEqual(
+    after.world.map((trace) => trace.id),
+    ['closed'],
+    'and what left the browser',
+  )
+  // The house reads as closed on the first page, because it is.
+  const blocks = blocksOf(after, pageIn(chapterAt(after.chapter), after.page)!)
+  assert.ok(blocks.some((block) => block.k === 'p' && block.text === 'This household is closed.'))
+})
+
+test('the house chapter cannot be left until the boiler is off', () => {
+  const index = CHAPTERS.findIndex((chapter) => chapter.id === 'after')
+  let state = freshState(index, { known: ['sent-once'], world: [] })
+  const exit = () => choicesOf(state, pageIn(chapterAt(state.chapter), state.page)!).find((choice) => choice.next)
+  assert.equal(exit(), undefined, 'the chapter does not offer a way out on arrival')
+
+  state = open(state, 'heat')
+  state = choose(state, choicesOf(state, pageIn(chapterAt(state.chapter), state.page)!).find((c) => c.label === 'Turn the heating off')!)
+  assert.deepEqual(
+    state.world.map((trace) => trace.id),
+    ['heat-off'],
+    'turning the boiler off is a receipt, not a page state',
+  )
+  state = goBack(state)
+  assert.ok(exit(), 'the house lets go once it is out')
 })
 
 test('every chapter can be finished, and every page in it can be opened', () => {

@@ -1,5 +1,5 @@
 /**
- * BACK — one tab, one button, eight chapters.
+ * BACK — one tab, one button, nine chapters.
  *
  * The whole game is a browser with a back arrow. The room around it is dark and
  * keeps the only honest record: the strip at the bottom lists what left the
@@ -8,8 +8,8 @@
  * the story's subject, not its gimmick.
  *
  * Everything here is presentation. The rules live in src/shared/back/engine.ts
- * and the prose in src/shared/back/script.ts, so the whole game can be tested
- * without a browser, and a writer can change a line without touching a view.
+ * and the prose in src/shared/back/script.ts, so the whole game is tested
+ * without a browser and a writer can change a line without touching a view.
  */
 import { ChevronLeft, ChevronRight, Lock, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -23,19 +23,22 @@ import {
   choicesOf,
   closeTab,
   currentPage,
+  choose,
   freshState,
   goBack,
   isMissing,
   mergeSave,
   open,
-  choose,
   readSave,
-  type Ending,
+  type Ending as EndingKind,
   type Save,
   type State,
 } from '../../shared/back/engine'
 import { CHAPTERS, chapterAt, type Block, type Choice, type Intro } from '../../shared/back/script'
+import { useAdCardHidden } from '../lib/use-ad-card-hidden'
 import '../../back.css'
+
+type Light = 'on' | 'off' | 'never'
 
 function readStoredSave(): Save {
   try {
@@ -51,16 +54,26 @@ export function BackGame() {
   const [intro, setIntro] = useState<Intro | null>(null)
   const [menu, setMenu] = useState(false)
   const [copied, setCopied] = useState(false)
-  const saveRef = useRef(save)
   const pageRef = useRef<HTMLDivElement | null>(null)
+  const hintsSeen = useRef(new Set<string>())
+
+  useAdCardHidden()
 
   /* ------------------------------------------------------------- the flow */
 
-  const begin = useCallback((chapter: number) => {
-    setMenu(false)
-    setIntro(chapterAt(chapter).intro)
-    setState(freshState(chapter))
-  }, [])
+  /**
+   * Start a chapter. `carry` is what makes Continue honest: a player who left
+   * mid-story comes back to a house that still knows the order was cancelled
+   * and the household closed, because the save carries it.
+   */
+  const begin = useCallback(
+    (chapter: number, carry = false) => {
+      setMenu(false)
+      setIntro(chapterAt(chapter).intro)
+      setState(freshState(chapter, carry ? { known: save.known, world: save.world } : undefined))
+    },
+    [save],
+  )
 
   const pressBack = useCallback(() => {
     setState((prev) => (prev ? goBack(prev) : prev))
@@ -79,62 +92,28 @@ export function BackGame() {
     setState((prev) => (prev ? open(prev, to) : prev))
   }, [])
 
-  const close = useCallback(() => {
+  const shut = useCallback(() => {
     setState((prev) => (prev ? closeTab(prev) : prev))
   }, [])
 
   /* ------------------------------------------------------------- persistence */
 
+  /* State folds into the save; the save is written once per change. */
   useEffect(() => {
     if (!state) return
-    const merged = mergeSave(saveRef.current, state)
-    if (JSON.stringify(merged) === JSON.stringify(saveRef.current)) return
-    saveRef.current = merged
-    setSave(merged)
+    setSave((prev) => {
+      const merged = mergeSave(prev, state)
+      return JSON.stringify(merged) === JSON.stringify(prev) ? prev : merged
+    })
+  }, [state])
+
+  useEffect(() => {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(merged))
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save))
     } catch {
       // Private mode: the chapter still plays, it just does not survive a reload.
     }
-  }, [state])
-
-  /*
-   * Ink earns from an in-page card: a fixed iframe on top of everything, with a
-   * z-index in the billions. A story read in the dark cannot have a discount
-   * banner over its first page, so while the game is open that one node is
-   * hidden and put back on the way out. Nothing is removed, rewritten or
-   * swapped; only a fixed iframe above z 1,000,000 is touched, which is only
-   * ever the injected card.
-   */
-  useEffect(() => {
-    const hidden = new Map<HTMLIFrameElement, string>()
-    const hide = (frame: HTMLIFrameElement) => {
-      frame.style.setProperty('display', 'none', 'important')
-    }
-    const sweep = () => {
-      for (const frame of document.querySelectorAll('iframe')) {
-        if (!hidden.has(frame)) {
-          const style = window.getComputedStyle(frame)
-          if (style.position !== 'fixed' || Number(style.zIndex) < 1_000_000) continue
-          hidden.set(frame, frame.style.display)
-        }
-        // The card rewrites its own inline style every so often, which puts it
-        // back; the second pass catches that.
-        if (frame.style.display !== 'none') hide(frame)
-      }
-    }
-    sweep()
-    // The card is injected beside <body>, not inside it, so the whole document
-    // is watched, and a light interval catches a re-styled card.
-    const observer = new MutationObserver(sweep)
-    observer.observe(document.documentElement, { childList: true })
-    const timer = window.setInterval(sweep, 1200)
-    return () => {
-      observer.disconnect()
-      window.clearInterval(timer)
-      for (const [frame, display] of hidden) frame.style.setProperty('display', display || 'block', 'important')
-    }
-  }, [])
+  }, [save])
 
   /* The document title is the tab's title, because the tab is the game. */
   useEffect(() => {
@@ -156,7 +135,12 @@ export function BackGame() {
     pageRef.current?.scrollTo({ top: 0 })
   }, [state?.page, state?.chapter])
 
-  /* Left arrow or Backspace is Back. That is the whole control scheme. */
+  /* One line of help, once per page, and never again. */
+  useEffect(() => {
+    if (state) hintsSeen.current.add(state.page)
+  }, [state])
+
+  /* Left arrow or Backspace is Back. Escape closes the chapter list. */
   useEffect(() => {
     if (!state || state.ending) return
     const onKey = (event: KeyboardEvent) => {
@@ -167,7 +151,10 @@ export function BackGame() {
         }
         return
       }
-      if (menu) return
+      if (menu) {
+        if (event.key === 'Escape') setMenu(false)
+        return
+      }
       if (event.key === 'ArrowLeft' || event.key === 'Backspace') {
         event.preventDefault()
         pressBack()
@@ -179,7 +166,7 @@ export function BackGame() {
 
   const copyResult = useCallback(() => {
     if (!state?.ending) return
-    const line = `BACK — ${CHAPTERS.length} chapters, ${state.backs} backs, one tab.`
+    const line = `BACK — ${CHAPTERS.length} chapters, ${state.backs} presses of one button.`
     void (async () => {
       try {
         await navigator.clipboard.writeText(line)
@@ -203,7 +190,7 @@ export function BackGame() {
             <div style={{ marginTop: 34 }}>
               {save.furthest > 0 ? (
                 <>
-                  <button type="button" className="bk-btn" onClick={() => begin(save.furthest)}>
+                  <button type="button" className="bk-btn" onClick={() => begin(save.furthest, true)}>
                     Continue — {chapterAt(save.furthest).name.toLowerCase()}
                   </button>
                   <button type="button" className="bk-btn" data-quiet="true" onClick={() => begin(0)}>
@@ -217,7 +204,7 @@ export function BackGame() {
               )}
             </div>
             <p className="bk-fine">
-              About an hour · saves as you go · no sound
+              About forty minutes · saves as you go · no sound
               {save.endings.length > 0 ? ' · you have closed this tab before' : ''}
             </p>
           </div>
@@ -227,6 +214,11 @@ export function BackGame() {
   }
 
   if (state.ending) {
+    const light: Light = state.world.some((trace) => trace.id === 'porch-off')
+      ? 'off'
+      : state.world.some((trace) => trace.id === 'porch')
+        ? 'on'
+        : 'never'
     return (
       <div className="bk-room">
         <div className="bk-stage">
@@ -238,6 +230,7 @@ export function BackGame() {
           <Ending
             ending={state.ending}
             backs={state.backs}
+            light={light}
             copied={copied}
             onCopy={copyResult}
             onChapters={() => setMenu(true)}
@@ -249,11 +242,13 @@ export function BackGame() {
     )
   }
 
+  const chapter = chapterOf(state)
   const page = currentPage(state)
   const missing = isMissing(state)
   const blocks = blocksOf(state, page)
   const choices = choicesOf(state, page)
   const closable = canCloseTab(state)
+  const hint = page.hint && !hintsSeen.current.has(page.id) ? page.hint : null
 
   return (
     <div className="bk-room">
@@ -262,7 +257,7 @@ export function BackGame() {
           <b>BACK</b>
           <span className="bk-dot" />
           <span>
-            {state.chapter + 1} of {CHAPTERS.length} · {chapterOf(state).name}
+            {state.chapter + 1} of {CHAPTERS.length} · {chapter.name}
           </span>
           <button type="button" className="bk-menu-btn" onClick={() => setMenu(true)}>
             Chapters
@@ -282,7 +277,7 @@ export function BackGame() {
                 title={closable ? 'Close this tab' : 'It does not close'}
                 disabled={!closable}
                 onClick={() => {
-                  if (closable) close()
+                  if (closable) shut()
                 }}
               >
                 <X aria-hidden />
@@ -314,6 +309,7 @@ export function BackGame() {
           <div
             className="bk-page"
             data-missing={missing ? 'true' : 'false'}
+            data-final={chapter.closing ? 'true' : 'false'}
             ref={pageRef}
             aria-live="polite"
             aria-label={page.title}
@@ -346,7 +342,7 @@ export function BackGame() {
                     ))}
                   </div>
                 )}
-                {page.hint && state.backs === 0 && <p className="bk-hint">{page.hint}</p>}
+                {hint && <p className="bk-hint">{hint}</p>}
               </div>
             )}
           </div>
@@ -431,39 +427,71 @@ function BlockView({ block, onFollow }: { block: Block; onFollow: (to: string) =
 
 /* -------------------------------------------------------------- the endings */
 
+const CLOSING: Record<Light, { kept: string[]; unread: string[] }> = {
+  on: {
+    kept: [
+      'You closed the tab with the draft still in it.',
+      'The van comes at seven. The porch light is on, and it will stay on, because nobody is going to turn it off.',
+      'You leave it on.',
+    ],
+    unread: [
+      'You went back to before you read it.',
+      'The page is empty. You are not. You will carry the whole of it now, and the page will carry nothing.',
+      'The van comes at seven. The porch light is on. You leave it on.',
+    ],
+  },
+  off: {
+    kept: [
+      'You closed the tab with the draft still in it.',
+      'The van comes at seven. You turned the porch light off on the way past, and the step is the same colour as the yard.',
+      'You leave it off.',
+    ],
+    unread: [
+      'You went back to before you read it.',
+      'The page is empty. You are not. You will carry the whole of it now, and the page will carry nothing.',
+      'The van comes at seven. The porch light is off. You leave it off.',
+    ],
+  },
+  never: {
+    kept: [
+      'You closed the tab with the draft still in it.',
+      'The van comes at seven. The porch light is off. You never reached for it.',
+      'You leave the house as it was.',
+    ],
+    unread: [
+      'You went back to before you read it.',
+      'The page is empty. You are not. You will carry the whole of it now, and the page will carry nothing.',
+      'The van comes at seven. You leave the house as it was.',
+    ],
+  },
+}
+
 function Ending({
   ending,
   backs,
+  light,
   copied,
   onCopy,
   onChapters,
   onAgain,
 }: {
-  ending: Ending
+  ending: EndingKind
   backs: number
+  light: Light
   copied: boolean
   onCopy: () => void
   onChapters: () => void
   onAgain: () => void
 }) {
-  const kept = ending === 'kept'
+  const lines = CLOSING[light][ending === 'kept' ? 'kept' : 'unread']
   return (
     <div className="bk-end">
-      {kept ? (
-        <>
-          <p>You closed the tab with the draft still in it.</p>
-          <p>The van comes at seven. The porch light is on, and it will stay on, because nobody is going to turn it off.</p>
-          <p>You leave it on.</p>
-        </>
-      ) : (
-        <>
-          <p>You went back to before you read it.</p>
-          <p>The page is empty. You are not. You will carry the whole of it now, and the page will carry nothing.</p>
-          <p>The van comes at seven. The porch light is on. You leave it on.</p>
-        </>
-      )}
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
       <p className="bk-count">
-        {backs} {backs === 1 ? 'press' : 'presses'} of Back · she went back on the draft eleven times · neither of you got anywhere
+        {backs} {backs === 1 ? 'press' : 'presses'} of Back · she went back on the draft eleven times · the hall light had
+        been on since six
       </p>
       <div>
         <button type="button" className="bk-btn" onClick={onCopy}>

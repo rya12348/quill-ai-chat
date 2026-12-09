@@ -572,6 +572,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 0 18px;
   text-align: center;
 }
 
@@ -596,13 +597,22 @@
 }
 
 .bk-fine {
+  max-width: 34ch;
   margin: 30px 0 0;
   font-family: var(--font-mono);
   font-size: 10.5px;
+  line-height: 1.9;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #665d51;
 }
+
+/* The one control that changes in the last chapter says so. */
+@keyframes bk-ready {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(226 200 160 / 0); }
+  50% { box-shadow: 0 0 0 4px rgb(226 200 160 / 0.16); }
+}
+.bk-tab-close[data-live='true'] { animation: bk-ready 2.6s ease-in-out infinite; }
 
 /* chapter list */
 
@@ -685,7 +695,8 @@
 @media (prefers-reduced-motion: reduce) {
   .bk-veil,
   .bk-card,
-  .bk-traces li { animation: none; }
+  .bk-traces li,
+  .bk-tab-close[data-live='true'] { animation: none; }
   .bk-choice { transition: none; }
 }
 

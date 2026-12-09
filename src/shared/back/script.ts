@@ -102,15 +102,10 @@ const ch1: Chapter = {
         { k: 'gap' },
         { k: 'p', text: 'Porch light on. Heating off. Everything else is done.', when: 'porch-on heat-off' },
       ],
-      choices: [
-        { label: 'Step away from the screen', next: true, when: 'porch-on heat-off' },
-        {
-          label: 'Step away from the screen',
-          next: true,
-          not: 'porch-on heat-off',
-          note: 'The light and the heating are still as she left them.',
-        },
-      ],
+      // The house asks for two things and will not let go until it has them.
+      // A player who leaves without doing both has not met the house, and the
+      // last chapter is about what you did to it.
+      choices: [{ label: 'Step away from the screen', next: true, when: 'porch-on heat-off' }],
     },
     {
       id: 'door',
@@ -137,9 +132,12 @@ const ch1: Chapter = {
         { k: 'p', text: 'On. It will stay on until somebody turns it off.', when: 'porch-on' },
       ],
       choices: [
+        // The house's own state, not the page's memory: you can go back to the
+        // panel and the light is still on, because you turned it on.
         {
           label: 'Turn the porch light on',
           set: ['porch-on'],
+          know: ['porch-on'],
           trace: { id: 'porch', text: '01.06  porch light on' },
           not: 'porch-on',
         },
@@ -161,6 +159,7 @@ const ch1: Chapter = {
         {
           label: 'Turn the heating off',
           set: ['heat-off'],
+          know: ['heat-off'],
           trace: { id: 'heat', text: '01.09  heating off' },
           not: 'heat-off',
         },
@@ -327,6 +326,17 @@ const ch3: Chapter = {
   ],
 }
 
+/** The thread as it stands before anything is undone. Used twice, on purpose. */
+const DEVI_THREAD: Block[] = [
+  { k: 'small', text: 'TALKBOX · Devi M.' },
+  { k: 'msg', text: 'you there?' },
+  { k: 'msg', text: "she'd have liked the porch light on. that's all she ever talked about." },
+  { k: 'msg', text: 'i know', mine: true },
+  { k: 'msg', text: 'did she call you back in the end?' },
+  { k: 'msg', text: 'she did. i was at work.', mine: true },
+  { k: 'msg', text: 'right.' },
+]
+
 const ch4: Chapter = {
   id: 'messages',
   name: 'The messages',
@@ -342,13 +352,7 @@ const ch4: Chapter = {
       title: 'Talkbox — Devi',
       url: 'talkbox.chat/devi',
       blocks: [
-        { k: 'small', text: 'TALKBOX · Devi M.' },
-        { k: 'msg', text: 'you there?' },
-        { k: 'msg', text: "she'd have liked the porch light on. that's all she ever talked about." },
-        { k: 'msg', text: 'i know', mine: true },
-        { k: 'msg', text: 'did she call you back in the end?' },
-        { k: 'msg', text: 'she did. i was at work.', mine: true },
-        { k: 'msg', text: 'right.' },
+        ...DEVI_THREAD,
         { k: 'gap' },
         { k: 'msg', text: 'read the drafts, love.', when: 'devi-again' },
         { k: 'note', text: 'The chat box at the bottom is greyed out. The message never sends.', not: 'devi-again' },
@@ -364,17 +368,10 @@ const ch4: Chapter = {
       url: 'talkbox.chat/devi',
       onEnter: { know: ['known-rewind'] },
       blocks: [
-        { k: 'small', text: 'TALKBOX · Devi M.' },
-        { k: 'msg', text: 'you there?' },
-        { k: 'msg', text: "she'd have liked the porch light on. that's all she ever talked about." },
-        { k: 'msg', text: 'i know', mine: true },
-        { k: 'msg', text: 'did she call you back in the end?' },
-        { k: 'msg', text: 'she did. i was at work.', mine: true },
-        { k: 'msg', text: 'right.' },
+        ...DEVI_THREAD,
         { k: 'gap' },
         { k: 'msg', text: 'i already sent that once. why did you delete it?', when: 'known-rewind' },
         { k: 'p', text: 'Nobody is typing.', when: 'known-rewind' },
-        { k: 'note', text: 'Her message about the drafts is gone from this page. She still sent it.', when: 'known-rewind' },
       ],
       choices: [
         { label: 'Leave the tab', to: 'end', when: 'known-rewind' },
@@ -434,9 +431,9 @@ const ch5: Chapter = {
       ],
       onEnter: { know: ['sent-once'], when: 'sent' },
       choices: [
-        { label: 'Moved away', set: ['reason', 'reason-moved'], not: 'sent' },
-        { label: 'Moved into care', set: ['reason', 'reason-care'], not: 'sent' },
-        { label: 'Deceased', set: ['reason', 'reason-deceased'], not: 'sent' },
+        { label: 'Moved away', set: ['reason', 'reason-moved'], know: ['why-moved'], not: 'sent' },
+        { label: 'Moved into care', set: ['reason', 'reason-care'], know: ['why-care'], not: 'sent' },
+        { label: 'Deceased', set: ['reason', 'reason-deceased'], know: ['why-deceased'], not: 'sent' },
         {
           label: 'Send this form',
           set: ['sent'],
@@ -543,11 +540,112 @@ const ch6: Chapter = {
         { k: 'small', text: 'lamp · archive' },
         { k: 'h', text: 'Older posts' },
         { k: 'p', text: 'Nothing stored. The rest of this page was not saved, and the site is gone.' },
-        { k: 'note', text: 'Back gives you the page it kept. It does not give you the site.' },
       ],
       choices: [
         { label: 'Go back to the post', to: 'blog' },
         { label: 'Go on', next: true, when: 'found-blog' },
+      ],
+    },
+  ],
+}
+
+/** The draft's body. Chapter eight reads it; chapter nine admits what it cost. */
+const DRAFT_BODY: Block[] = [
+  { k: 'p', text: 'I know you are busy. I am not asking you to call.' },
+  { k: 'p', text: 'The van is coming on Saturday. I have filled the freezer, which was optimistic.' },
+  { k: 'p', text: 'I only wanted to say that the light in the hall is the best thing in this house. It is on now. It has been on since six.' },
+  { k: 'p', text: 'I will leave it on for you.' },
+]
+
+/**
+ * The chapter the record was built for.
+ *
+ * Every trace before this one was a receipt. Here the receipt is the room: the
+ * household is closed, the heating has been running for six hours, and the only
+ * thing the player can still do is put the house out. Nothing here needs Back,
+ * and that is the point — the one page that will not come back is the household.
+ */
+const chAfter: Chapter = {
+  id: 'after',
+  name: 'The house again',
+  start: 'again',
+  intro: {
+    title: 'Seven · The house again',
+    lines: ['The council writes to a house with nobody in it.', 'You go back to the panel to see what it says.'],
+  },
+  pages: [
+    {
+      id: 'again',
+      title: 'Hale — home',
+      url: 'hale.home',
+      blocks: [
+        { k: 'small', text: 'HALE · home · outside 3°' },
+        { k: 'h', text: '14 Alder Row' },
+        { k: 'p', text: 'This household is closed.', when: 'sent-once' },
+        { k: 'p', text: 'The heating is still on. The hall is 21°.', when: 'sent-once' },
+        { k: 'record', lines: ['Closed 02.14', 'Council ref. AR-4471'], when: 'sent-once' },
+        { k: 'p', text: 'The heating is on. The hall is 21°.', not: 'sent-once' },
+        { k: 'link', label: 'Heating', to: 'heat' },
+        { k: 'link', label: 'Porch light', to: 'porch' },
+        { k: 'link', label: 'Front door', to: 'door' },
+        { k: 'gap' },
+        { k: 'p', text: 'The boiler is off. The screen is the last thing on in this house.', when: 'boiler-off', not: 'porch-off' },
+        { k: 'p', text: 'Everything in this house is off.', when: 'boiler-off porch-off' },
+      ],
+      choices: [{ label: 'Step away from the screen', next: true, when: 'boiler-off' }],
+    },
+    {
+      id: 'heat',
+      title: 'Heating',
+      url: 'hale.home/heating',
+      blocks: [
+        { k: 'small', text: 'HALE · heating' },
+        { k: 'h', text: 'On · 21°', not: 'boiler-off' },
+        { k: 'p', text: 'The schedule was deleted with the household. Nothing will turn this off at ten.' , when: 'sent-once' },
+        { k: 'p', text: 'The schedule is still set: six until ten, every day.', not: 'sent-once' },
+        { k: 'h', text: 'Off', when: 'boiler-off' },
+        { k: 'p', text: 'Off. Nobody will come to turn it back on.', when: 'boiler-off' },
+      ],
+      choices: [
+        {
+          label: 'Turn the heating off',
+          know: ['boiler-off'],
+          trace: { id: 'heat-off', text: '03.06  heating off' },
+          not: 'boiler-off',
+        },
+      ],
+    },
+    {
+      id: 'porch',
+      title: 'Porch light',
+      url: 'hale.home/porch',
+      blocks: [
+        { k: 'small', text: 'HALE · porch light' },
+        { k: 'h', text: 'On', not: 'porch-off' },
+        { k: 'p', text: 'On since yesterday at 21.31. Six hours.' },
+        { k: 'h', text: 'Off', when: 'porch-off' },
+        { k: 'p', text: 'Off. The step is the same colour as the yard now.', when: 'porch-off' },
+        { k: 'note', text: 'She left it on for the van.', not: 'porch-off' },
+      ],
+      choices: [
+        {
+          label: 'Turn the porch light off',
+          know: ['porch-off'],
+          trace: { id: 'porch-off', text: '03.07  porch light off' },
+          not: 'porch-off',
+        },
+      ],
+    },
+    {
+      id: 'door',
+      title: 'Front door',
+      url: 'hale.home/door',
+      blocks: [
+        { k: 'small', text: 'HALE · front door' },
+        { k: 'h', text: 'Locked' },
+        { k: 'p', text: 'Unlocked yesterday at 21.38. Locked yesterday at 21.38.' },
+        { k: 'p', text: 'The council has a key now. So does the estate agent.', when: 'sent-once' },
+        { k: 'note', text: 'The page still says locked, because a page only knows what it was told.' },
       ],
     },
   ],
@@ -558,7 +656,7 @@ const ch7: Chapter = {
   name: 'The drafts',
   start: 'inbox',
   intro: {
-    title: 'Seven · The drafts',
+    title: 'Eight · The drafts',
     lines: ['Her mail is still signed in.', 'There is one thing in it that was never sent.'],
   },
   backOverride: { drafts: { to: 'early' } },
@@ -585,10 +683,7 @@ const ch7: Chapter = {
       blocks: [
         { k: 'small', text: 'POST · drafts' },
         { k: 'record', lines: ['To: (no name)', 'Subject: (no subject)', 'Edited yesterday, 21.14', 'Sent: never'] },
-        { k: 'p', text: 'I know you are busy. I am not asking you to call.' },
-        { k: 'p', text: 'The van is coming on Saturday. I have filled the freezer, which was optimistic.' },
-        { k: 'p', text: 'I only wanted to say that the light in the hall is the best thing in this house. It is on now. It has been on since six.' },
-        { k: 'p', text: 'I will leave it on for you.' },
+        ...DRAFT_BODY,
         { k: 'gap' },
         { k: 'note', text: 'There is no send button. There is no name in the To: line.' },
       ],
@@ -640,11 +735,12 @@ const ch7: Chapter = {
         { k: 'small', text: 'POST · Civic' },
         { k: 'h', text: 'Household 4471 closed', when: 'sent-once' },
         { k: 'h', text: 'Household 4471 registered', not: 'sent-once' },
-        {
-          k: 'p',
-          text: 'We have closed this household. If this was a mistake, telephone us. Do not reply to this message.',
+                { k: 'p', text: 'We have closed this household. If this was a mistake, telephone us. Do not reply to this message.',
           when: 'sent-once',
         },
+        { k: 'record', lines: ['Reason given: moved away'], when: 'sent-once why-moved' },
+        { k: 'record', lines: ['Reason given: moved into care'], when: 'sent-once why-care' },
+        { k: 'record', lines: ['Reason given: deceased'], when: 'sent-once why-deceased' },
         { k: 'p', text: 'Your household is registered at 14 Alder Row. Bins on Thursday.', not: 'sent-once' },
       ],
     },
@@ -658,7 +754,7 @@ const ch8: Chapter = {
   closing: true,
   backOverride: { draft: { to: 'blank' } },
   intro: {
-    title: 'Eight · The last back',
+    title: 'Nine · The last back',
     lines: ['One page left.', 'One button left, and one more you have not used.'],
   },
   pages: [
@@ -670,21 +766,12 @@ const ch8: Chapter = {
       blocks: [
         { k: 'small', text: 'POST · drafts' },
         { k: 'record', lines: ['To: (no name)', 'Subject: (no subject)', 'Written 20.58 — 21.14', 'Undone 11 times', 'Sent: never'] },
-        { k: 'p', text: 'I know you are busy. I am not asking you to call.' },
-        { k: 'p', text: 'The van is coming on Saturday. I have filled the freezer, which was optimistic.' },
-        { k: 'p', text: 'I only wanted to say that the light in the hall is the best thing in this house. It is on now. It has been on since six.' },
-        { k: 'p', text: 'I will leave it on for you.' },
+        ...DRAFT_BODY,
         { k: 'p', text: '— Mum' },
         { k: 'gap' },
         { k: 'note', text: 'She wrote this and went back on it eleven times. The page still has the last one.' },
         { k: 'note', text: 'The tab will close now. It has been open for eleven hours.' },
-      ],
-      choices: [
-        {
-          label: 'Go back to before you read it',
-          to: 'blank',
-          note: 'Back goes to the page as it was. It does not go to you as you were.',
-        },
+        { k: 'note', text: 'You do not have to close it.' },
       ],
     },
     {
@@ -703,8 +790,7 @@ const ch8: Chapter = {
   ],
 }
 
-export const CHAPTERS: Chapter[] = [ch1, ch2, ch3, ch4, ch5, ch6, ch7, ch8]
-export const TOTAL_CHAPTERS = CHAPTERS.length
+export const CHAPTERS: Chapter[] = [ch1, ch2, ch3, ch4, ch5, ch6, chAfter, ch7, ch8]
 
 export function chapterAt(index: number): Chapter {
   return CHAPTERS[Math.min(index, CHAPTERS.length - 1)]

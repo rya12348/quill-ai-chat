@@ -87,10 +87,6 @@ export function choicesOf(state: State, page: Page): Choice[] {
   return (page.choices ?? []).filter((choice) => holds(state, choice.when, choice.not))
 }
 
-export function linksOf(state: State, page: Page): Extract<Block, { k: 'link' }>[] {
-  return blocksOf(state, page).filter((block): block is Extract<Block, { k: 'link' }> => block.k === 'link')
-}
-
 function withEnter(state: State, page: Page | undefined): State {
   if (!page) return state
   const known = new Set(state.known)
@@ -112,15 +108,20 @@ export function overrideFor(state: State): string | undefined {
   return holds(state, entry.when, undefined) ? entry.to : undefined
 }
 
-export function freshState(chapter = 0): State {
+/**
+ * A fresh chapter. `seed` carries what earlier chapters taught and did, so a
+ * player who closes the tab and comes back finds a house that remembers them —
+ * the save is not allowed to promise a continuity the story then breaks.
+ */
+export function freshState(chapter = 0, seed?: { known?: string[]; world?: Trace[] }): State {
   const safe = Math.max(0, Math.min(chapter, CHAPTERS.length - 1))
   const page = chapterAt(safe).start
   const base: State = {
     chapter: safe,
     page,
     flags: {},
-    known: [],
-    world: [],
+    known: [...(seed?.known ?? [])],
+    world: [...(seed?.world ?? [])],
     history: [],
     backs: 0,
     ending: null,
@@ -222,29 +223,50 @@ function toFlags(tokens: string[] | undefined): Flags {
 
 /* ------------------------------------------------------------------ saving */
 
-export type Save = { furthest: number; endings: Ending[]; backs: number }
+export type Save = { furthest: number; endings: Ending[]; known: string[]; world: Trace[] }
 
-export const SAVE_KEY = 'ink-back:v1'
+export const SAVE_KEY = 'ink-back:v2'
+
+export const EMPTY_SAVE: Save = { furthest: 0, endings: [], known: [], world: [] }
 
 export function readSave(raw: string | null): Save {
-  if (!raw) return { furthest: 0, endings: [], backs: 0 }
+  if (!raw) return { ...EMPTY_SAVE }
   try {
     const parsed = JSON.parse(raw) as Partial<Save>
-    const furthest = typeof parsed.furthest === 'number' ? Math.max(0, Math.min(parsed.furthest, CHAPTERS.length - 1)) : 0
-    const endings = Array.isArray(parsed.endings) ? parsed.endings.filter((e): e is Ending => e === 'kept' || e === 'unread') : []
-    const backs = typeof parsed.backs === 'number' ? Math.max(0, parsed.backs) : 0
-    return { furthest, endings, backs }
+    const furthest =
+      typeof parsed.furthest === 'number' ? Math.max(0, Math.min(parsed.furthest, CHAPTERS.length - 1)) : 0
+    const endings = Array.isArray(parsed.endings)
+      ? parsed.endings.filter((ending): ending is Ending => ending === 'kept' || ending === 'unread')
+      : []
+    const known = Array.isArray(parsed.known) ? parsed.known.filter((token): token is string => typeof token === 'string') : []
+    const world = Array.isArray(parsed.world)
+      ? parsed.world.filter(
+          (trace): trace is Trace =>
+            Boolean(trace) && typeof trace.id === 'string' && typeof trace.text === 'string',
+        )
+      : []
+    return { furthest, endings, known, world }
   } catch {
-    return { furthest: 0, endings: [], backs: 0 }
+    return { ...EMPTY_SAVE }
   }
 }
 
+/** What the player has learned and done survives; a trace never repeats. */
 export function mergeSave(save: Save, state: State): Save {
   const endings = new Set<Ending>(save.endings)
   if (state.ending) endings.add(state.ending)
+  const known = new Set([...save.known, ...state.known])
+  const world = [...save.world]
+  const seen = new Set(world.map((trace) => trace.id))
+  for (const trace of state.world) {
+    if (seen.has(trace.id)) continue
+    seen.add(trace.id)
+    world.push(trace)
+  }
   return {
     furthest: Math.max(save.furthest, state.chapter),
     endings: [...endings],
-    backs: Math.max(save.backs, state.backs),
+    known: [...known],
+    world,
   }
 }
