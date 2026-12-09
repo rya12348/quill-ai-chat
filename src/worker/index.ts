@@ -444,6 +444,16 @@ function capabilityHeaders(request: Request): Record<string, string> {
   const self = new URL(request.url).origin
   const allow = !origin ? self : origin === 'null' || origin === self ? origin : ''
   if (allow) headers['access-control-allow-origin'] = allow
+  // A site's own XHR often sets withCredentials (YouTube's data calls do). A
+  // browser refuses that answer unless the response names it, and the error
+  // looks like a blocked page, not a proxy fault. The origin above is never
+  // '*', so naming credentials here cannot hand a page more than it has.
+  if (allow) headers['access-control-allow-credentials'] = 'true'
+  // A wildcard in this list does not match a credentialed request, so a site
+  // that sent its own header (x-youtube-client-name) had its preflight refused
+  // and its data call never ran. Echo the headers the browser asked for.
+  const asked = request.headers.get('access-control-request-headers')
+  if (asked) headers['access-control-allow-headers'] = asked
   return headers
 }
 
