@@ -1,4 +1,4 @@
-import { ArrowLeft, Loader2, Maximize2, Search } from 'lucide-react'
+import { ArrowLeft, Flame, Loader2, Maximize2, Search, Shuffle, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
@@ -8,6 +8,7 @@ import {
   CATALOG,
   GAME_CATEGORY_ORDER,
   gameCategoryColor,
+  gameCode,
   gameFrameUrl,
   gameFromCode,
   gamePath,
@@ -286,7 +287,7 @@ function openSponsored(): void {
 }
 
 /** One tile of the mosaic. Hero tiles are twice the size and keep their category. */
-function Tile({ game, hero }: { game: CatalogGame; hero: boolean }) {
+function Tile({ game, hero, plays }: { game: CatalogGame; hero: boolean; plays?: number }) {
   return (
     <Link
       to={gamePath(game)}
@@ -326,6 +327,15 @@ function Tile({ game, hero }: { game: CatalogGame; hero: boolean }) {
           </span>
         )}
       </span>
+      {/* Only the hero tiles have room for a count without turning the grid
+          into a spreadsheet. A game nobody opened today says nothing, so it
+          shows no badge rather than a zero. */}
+      {hero && plays ? (
+        <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+          <Flame className="size-2.5" />
+          {plays} today
+        </span>
+      ) : null}
     </Link>
   )
 }
@@ -401,6 +411,105 @@ export function Arcade() {
     })
   }, [category, needle])
 
+  /**
+   * What is being played today, from the shelf's own counter.
+   *
+   * The traffic rollups cannot answer this — they drop the query string, and a
+   * game's handle lives there — so `/api/plays` keeps one row per (day, handle).
+   * A number that is a minute old is still a live number, and the route is one
+   * bounded read, so it refreshes once a minute instead of on every scroll.
+   */
+  const [live, setLive] = useState<{ plays: number; games: { code: string; plays: number }[] } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const response = await fetch('/api/plays', { credentials: 'same-origin' })
+        if (!response.ok) return
+        const body = (await response.json()) as { plays?: unknown; games?: unknown }
+        if (cancelled) return
+        const counted = Array.isArray(body.games)
+          ? body.games
+              .map((entry) => {
+                const row = entry as { code?: unknown; plays?: unknown }
+                return { code: String(row.code ?? ''), plays: Number(row.plays ?? 0) }
+              })
+              .filter((entry) => entry.code && Number.isFinite(entry.plays) && entry.plays > 0)
+          : []
+        setLive({ plays: Number(body.plays ?? 0), games: counted })
+      } catch {
+        // A shelf without numbers is still a shelf: leave the counts out.
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 60_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  const counts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const entry of live?.games ?? []) map.set(entry.code, entry.plays)
+    return map
+  }, [live])
+
+  // The strip names a game only while the catalogue still carries its handle,
+  // so a tile removed from the shelf cannot leave a dead link behind.
+  const busiest = useMemo(
+    () =>
+      (live?.games ?? [])
+        .map((entry) => ({ plays: entry.plays, game: gameFromCode(entry.code) }))
+        .filter((entry): entry is { plays: number; game: CatalogGame } => Boolean(entry.game))
+        .slice(0, 6),
+    [live],
+  )
+
+  /** Build output the reader published, back on the shelf it was made for. */
+  const [mine, setMine] = useState<{ id: string; title: string; url: string }[]>([])
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const response = await fetch('/api/pages', { credentials: 'same-origin' })
+        if (!response.ok) return
+        const body = (await response.json()) as { pages?: unknown }
+        if (cancelled || !Array.isArray(body.pages)) return
+        setMine(
+          body.pages
+            .map((entry) => {
+              const row = entry as { id?: unknown; title?: unknown; url?: unknown }
+              return {
+                id: String(row.id ?? ''),
+                title: String(row.title ?? 'Untitled page'),
+                url: String(row.url ?? ''),
+              }
+            })
+            .filter((page) => page.id && page.url.startsWith('/p/')),
+        )
+      } catch {
+        // Offline, or no pages of your own: the section stays out of the way.
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const forgetPage = (pageId: string) => {
+    setMine((pages) => pages.filter((page) => page.id !== pageId))
+    void fetch(`/api/pages/${pageId}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => undefined)
+  }
+
+  /** One press instead of scanning a wall: the shelf's answer to itself. */
+  const shuffle = () => {
+    if (!games.length) return
+    const pick = games[Math.floor(Math.random() * games.length)]
+    openSponsored()
+    navigate(gamePath(pick))
+  }
+
   if (gate) {
     return (
       <AppGate
@@ -424,6 +533,15 @@ export function Arcade() {
         game={playing}
         onStart={() => {
           setStarted(true)
+          // One count for the shelf's "playing today" numbers. Fire and forget:
+          // a refused count is not a reason to stop a game.
+          void fetch('/api/plays', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ code: gameCode(playing) }),
+            keepalive: true,
+          }).catch(() => undefined)
           // The game has taken over the screen, which is one page view the
           // shelf would otherwise never get: without this a long session paid a
           // single impression, on the way in.
@@ -474,6 +592,88 @@ export function Arcade() {
             so a second copy would only fill the first. */}
         <NativeAdCard />
 
+        {/* Butter is the one game Ink makes itself, and it sat three clicks
+            deep behind a shelf of borrowed ones. It goes above the Apps row so
+            the first thing on the page is the thing worth coming back for. */}
+        <section className="mt-4 px-1" aria-labelledby="arcade-butter">
+          <div className="relative overflow-hidden rounded-tile border border-line bg-surface p-4 shadow-card sm:p-5">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full opacity-70 blur-2xl"
+              style={{ background: 'radial-gradient(circle, rgba(30,93,76,0.30), transparent 70%)' }}
+            />
+            <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-accent">Today on Ink</p>
+                <h2
+                  id="arcade-butter"
+                  className="mt-1 font-display text-[26px] font-semibold tracking-[-0.02em] text-fg"
+                >
+                  Butter
+                </h2>
+                <p className="mt-1 max-w-[52ch] text-[13px] leading-relaxed text-muted">
+                  Name the rarest answer you can think of. The fewer people who said it, the higher you score —
+                  plankton to one in a krillion.
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Link
+                  to="/butter"
+                  className="inline-flex h-10 items-center rounded-control bg-fg px-4 text-[13.5px] font-semibold text-bg transition-opacity hover:opacity-90"
+                >
+                  Play today's
+                </Link>
+                <Link
+                  to="/butter/party"
+                  className="inline-flex h-10 items-center rounded-control border border-line px-4 text-[13.5px] font-medium text-fg transition-colors hover:bg-surface-2"
+                >
+                  Party
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Pages somebody built in Build and published. They are documents on
+            this origin, so they open in their own tab rather than in the app. */}
+        {mine.length > 0 && (
+          <section className="mt-5 px-1" aria-labelledby="arcade-mine">
+            <h2
+              id="arcade-mine"
+              className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint"
+            >
+              Your pages
+            </h2>
+            <div className="scrollbar-thin mt-2 flex gap-2 overflow-x-auto pb-1">
+              {mine.map((page) => (
+                <div
+                  key={page.id}
+                  className="flex w-[190px] shrink-0 items-center gap-1 rounded-control border border-line bg-surface p-1.5"
+                >
+                  <a
+                    href={page.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-w-0 flex-1 rounded-[7px] px-1 py-1 transition-colors hover:text-fg"
+                  >
+                    <span className="block truncate text-[11.5px] font-semibold text-fg">{page.title}</span>
+                    <span className="block text-[10.5px] text-muted">Open page</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => forgetPage(page.id)}
+                    aria-label={`Remove ${page.title}`}
+                    title="Remove from your shelf"
+                    className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-surface-2 hover:text-danger"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {shownApps.length > 0 && (
           <section className="mt-4 px-1" aria-labelledby="arcade-apps">
             <h2 id="arcade-apps" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
@@ -487,10 +687,61 @@ export function Arcade() {
           </section>
         )}
 
+        {/* What everybody else opened today. A shelf with no signs of life is
+            the reason a shelf feels dead, and these are the real counts. */}
+        {busiest.length > 0 && (
+          <section className="mt-6 px-1" aria-labelledby="arcade-live">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="arcade-live" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
+                Playing today
+              </h2>
+              <span className="text-[11.5px] text-faint">
+                {(live?.plays ?? 0).toLocaleString()} {(live?.plays ?? 0) === 1 ? 'start' : 'starts'}
+              </span>
+            </div>
+            <div className="scrollbar-thin mt-2 flex gap-2 overflow-x-auto pb-1">
+              {busiest.map(({ game, plays }) => (
+                <Link
+                  key={game.slug}
+                  to={gamePath(game)}
+                  onClick={openSponsored}
+                  className="flex w-[178px] shrink-0 items-center gap-2 rounded-control border border-line bg-surface p-1.5 transition-colors hover:border-line-strong hover:bg-surface-2"
+                >
+                  <img
+                    src={gameThumbUrl(game)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="size-9 shrink-0 rounded-[7px] object-cover"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[11.5px] font-semibold text-fg">{game.title}</span>
+                    <span className="inline-flex items-center gap-1 text-[10.5px] text-muted">
+                      <Flame className="size-2.5 text-accent" />
+                      {plays} {plays === 1 ? 'play' : 'plays'} today
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="mt-6" aria-labelledby="arcade-games">
-          <h2 id="arcade-games" className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
-            Games
-          </h2>
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 id="arcade-games" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
+              Games
+            </h2>
+            <button
+              type="button"
+              onClick={shuffle}
+              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-line px-2.5 text-[12px] font-medium text-muted transition-colors hover:bg-surface hover:text-fg"
+            >
+              <Shuffle className="size-3.5" />
+              Shuffle
+            </button>
+          </div>
 
           <div className="scrollbar-thin mt-2 flex gap-1 overflow-x-auto px-1 pb-1">
             {(['All', ...categories] as const).map((name) => (
@@ -514,7 +765,7 @@ export function Arcade() {
             style={{ gridAutoRows: 'clamp(84px, 11vw, 132px)' }}
           >
             {shown.map((game, index) => (
-              <Tile key={game.slug} game={game} hero={isHero(index)} />
+              <Tile key={game.slug} game={game} hero={isHero(index)} plays={counts.get(gameCode(game))} />
             ))}
           </div>
 

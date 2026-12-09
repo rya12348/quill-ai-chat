@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { dayKey, dayNumber } from '../../shared/daily'
 import { rankFor, shareText, wheelFor } from '../../shared/wheel'
+import { ChallengeBar } from '../components/ChallengeBar'
 import { DailyTabs } from '../components/DailyTabs'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
@@ -220,13 +221,17 @@ export function Wheel() {
               {copied ? 'Copied' : 'Copy score'}
             </Button>
           </div>
+          <div className="mt-2">
+            <ChallengeBar score={found.length} total={board.answers.length} done />
+          </div>
         </div>
       ) : (
-        <div className="mt-4 flex justify-end">
+        <div className="mt-4 flex flex-col items-end gap-2">
           <Button variant="ghost" size="sm" onClick={share}>
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
             {copied ? 'Copied' : 'Copy score'}
           </Button>
+          <ChallengeBar score={found.length} total={board.answers.length} done={false} />
         </div>
       )}
     </main>

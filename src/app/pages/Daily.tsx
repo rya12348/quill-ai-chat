@@ -2,6 +2,7 @@ import { Check, Copy } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { dayKey, dayNumber, shareText, tangleFor } from '../../shared/tangle'
+import { ChallengeBar, ChallengeNotice } from '../components/ChallengeBar'
 import { DailyTabs } from '../components/DailyTabs'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
@@ -89,6 +90,7 @@ export function Daily() {
       <div className="mt-2">
         <DailyTabs active="tangle" />
       </div>
+      <ChallengeNotice done={complete} />
       <p className="mt-2 text-[13px] text-muted">
         Five scrambled words. Each one hides a gold letter — the five make the last word.
       </p>
@@ -122,6 +124,7 @@ export function Daily() {
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? 'Copied' : 'Copy score'}
             </Button>
+            <ChallengeBar score={progress.solved.length} total={total} done={complete} />
           </div>
         </div>
       ) : allWords ? (

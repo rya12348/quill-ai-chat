@@ -464,6 +464,41 @@ function BuildNote({ build }: { build: BuildInfo }) {
     link.click()
     URL.revokeObjectURL(url)
   }
+  /**
+   * Publishing is what stops a build dying in its reply: the document gets a
+   * short public address and a tile on the reader's shelf. Only the page in
+   * front of you is published, not every tab of a multi-page build, because
+   * each tab is its own document with its own address.
+   */
+  const [published, setPublished] = useState<{ url: string } | null>(null)
+  const [publishing, setPublishing] = useState(false)
+  const [publishError, setPublishError] = useState('')
+  const publish = async () => {
+    if (publishing) return
+    setPublishing(true)
+    setPublishError('')
+    try {
+      const response = await fetch('/api/pages', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: build.title, html: documentHtml }),
+      })
+      const body = (await response.json().catch(() => null)) as
+        | { page?: { url?: unknown }; message?: unknown }
+        | null
+      const url = typeof body?.page?.url === 'string' ? body.page.url : ''
+      if (!response.ok || !url) {
+        setPublishError(typeof body?.message === 'string' ? body.message : 'That page could not be published.')
+        return
+      }
+      setPublished({ url })
+    } catch {
+      setPublishError('That page could not be published.')
+    } finally {
+      setPublishing(false)
+    }
+  }
   // Codespaces authorises a forwarded port with its cookie. A sandboxed
   // (opaque-origin) frame requests module scripts without credentials, so the
   // game's assets are redirected to the port sign-in page and it stays on its
@@ -564,14 +599,39 @@ function BuildNote({ build }: { build: BuildInfo }) {
                   </a>
                 ) : null
               ) : (
-                <button
-                  type="button"
-                  onClick={download}
-                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-muted transition-colors hover:text-fg"
-                >
-                  <Download className="size-3" />
-                  Download .html
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={download}
+                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-muted transition-colors hover:text-fg"
+                  >
+                    <Download className="size-3" />
+                    Download .html
+                  </button>
+                  {published ? (
+                    <a
+                      href={published.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/15"
+                    >
+                      <ExternalLink className="size-3" />
+                      Open published page
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void publish()}
+                      disabled={publishing}
+                      title="Give this page a link and put it on your shelf"
+                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-muted transition-colors hover:text-fg disabled:opacity-60"
+                    >
+                      <Globe2 className="size-3" />
+                      {publishing ? 'Publishing…' : 'Publish'}
+                    </button>
+                  )}
+                  {publishError ? <span className="text-[11px] text-danger">{publishError}</span> : null}
+                </>
               )}
               <button
                 type="button"

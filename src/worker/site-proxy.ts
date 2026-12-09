@@ -11,6 +11,10 @@ const MAX_PAGE_BYTES = 12_000_000
 const MAX_ASSET_BYTES = 40_000_000
 const MAX_REDIRECTS = 5
 const FETCH_TIMEOUT = 20_000
+// A document is one request per page load, and a site that builds its HTML per
+// visitor can take longer than an asset ever does. The asset timeout still
+// applies to the forty requests that follow.
+const PAGE_TIMEOUT = 30_000
 const PROXY_TOKEN = /^[a-f0-9]{48}$/
 const HTML_TYPE = /text\/html|application\/xhtml\+xml/i
 const PRIVATE_HOST = /^(?:localhost|.*\.localhost|.*\.local|.*\.internal|.*\.home\.arpa|.*\.lan|.*\.intranet)$/i
@@ -871,7 +875,89 @@ html,body{height:100%}body{margin:0;background:#fff;color:#202124;font:16px/1.5 
 </style></head><body data-ink-landing><main><div class="logo" aria-label="Google"><span>G</span><span>o</span><span>o</span><span>g</span><span>l</span><span>e</span></div><form action="${escapeHtml(search)}" method="get" role="search"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><input name="q" type="search" placeholder="Search Google" aria-label="Search Google" autocomplete="off" autofocus></label><div class="buttons"><button type="submit">Google Search</button></div></form></main></body></html>`
 }
 
-export async function fetchSitePage(target: string, abort?: AbortSignal): Promise<SitePage> {
+/**
+ * Reads a page's body, and stops at the end of the document.
+ *
+ * A site can keep a page response open after the closing `</html>`: a long-poll
+ * beacon, a streaming ad slot, a socket that never says goodbye. Reading until
+ * the stream closes waited for that, and the whole page timed out with the
+ * document already in hand - washingtonpost.com answered in 400ms and still
+ * came back blank. The read therefore ends on the document end or the byte cap.
+ */
+async function readDocument(response: Response): Promise<ArrayBuffer> {
+  if (!response.body) return new ArrayBuffer(0)
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done || !value) break
+      chunks.push(value)
+      total += value.byteLength
+      if (total >= MAX_PAGE_BYTES) break
+      // Only the tail of a chunk can carry the end tag, and a byte scan is far
+      // cheaper than decoding megabytes again.
+      if (endsDocument(value)) break
+    }
+  } finally {
+    reader.cancel().catch(() => undefined)
+  }
+  const out = new Uint8Array(Math.min(total, MAX_PAGE_BYTES))
+  let at = 0
+  for (const chunk of chunks) {
+    const take = Math.min(chunk.byteLength, out.byteLength - at)
+    if (take <= 0) break
+    out.set(chunk.subarray(0, take), at)
+    at += take
+  }
+  return out.buffer as ArrayBuffer
+}
+
+/** True when this chunk contains a closing html tag near its end. */
+function endsDocument(chunk: Uint8Array): boolean {
+  const tail = chunk.subarray(Math.max(0, chunk.byteLength - 512))
+  let text = ''
+  for (const byte of tail) text += String.fromCharCode(byte)
+  return /<\/html\s*>/i.test(text)
+}
+
+/**
+ * The request a Chrome tab sends when a reader opens a page.
+ *
+ * A site's front door often classifies the request before it serves anything:
+ * no client hints or fetch metadata can mean a bot, so the page is refused with
+ * a 403 even though the request is a real page load. These are the headers the
+ * browser itself would have sent, so the site answers with the page it gives a
+ * reader.
+ */
+function pageRequestHeaders(current: string): Headers {
+  return new Headers({
+    accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
+    'accept-language': 'en-US,en;q=0.9',
+    referer: new URL(current).origin + '/',
+    'user-agent': SITE_USER_AGENT,
+    'sec-ch-ua': '"Chromium";v="130", "Google Chrome";v="130", "Not?A_Brand";v="99"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'document',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-site': 'none',
+    'sec-fetch-user': '?1',
+    'upgrade-insecure-requests': '1',
+  })
+}
+
+/**
+ * Fetches the page a preview opens.
+ *
+ * `token` is the preview's capability, and passing it gives the document the
+ * same cookie jar its assets and frames already use. A site that sets a consent
+ * or session cookie on the first answer and refuses to serve content without it
+ * on the next one - most news sites and game portals - answered the second page
+ * as a stranger before this.
+ */
+export async function fetchSitePage(target: string, abort?: AbortSignal, token?: string): Promise<SitePage> {
   let current = normalizeSiteUrl(target)
   if (!current) throw new SiteError(400, 'That address is not a public website.')
   // Google's home page is a script app. The preview strips its scripts (they
@@ -880,20 +966,16 @@ export async function fetchSitePage(target: string, abort?: AbortSignal): Promis
   // it opens the preview's result list.
   const googleHome = googleLandingFallback(current)
   if (googleHome) return { html: googleHome, finalUrl: 'https://www.google.com/', title: 'Google' }
-  const signal = abort ? AbortSignal.any([abort, AbortSignal.timeout(FETCH_TIMEOUT)]) : AbortSignal.timeout(FETCH_TIMEOUT)
+  const signal = abort ? AbortSignal.any([abort, AbortSignal.timeout(PAGE_TIMEOUT)]) : AbortSignal.timeout(PAGE_TIMEOUT)
+  let stage = 'connect'
   try {
     for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
-      const response = await fetch(current, {
-        redirect: 'manual',
-        signal,
-        headers: {
-          accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
-          'accept-language': 'en-US,en;q=0.9',
-          referer: new URL(current).origin + '/',
-          'user-agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-        },
-      })
+      stage = 'connect'
+      const headers = pageRequestHeaders(current)
+      if (token) attachSessionCookies(token, new URL(current), headers)
+      const response = await fetch(current, { redirect: 'manual', signal, headers })
+      stage = 'body'
+      if (token) captureSessionCookies(token, new URL(current), response)
       if (TRANSIENT_REDIRECTS.has(response.status)) {
         const location = response.headers.get('location')
         await response.body?.cancel()
@@ -937,7 +1019,7 @@ export async function fetchSitePage(target: string, abort?: AbortSignal): Promis
       }
       const length = Number(response.headers.get('content-length') ?? '0')
       if (length > MAX_PAGE_BYTES) throw new SiteError(413, 'That page is too large to preview.')
-      const buffer = await response.arrayBuffer()
+      const buffer = await readDocument(response)
       if (buffer.byteLength > MAX_PAGE_BYTES) throw new SiteError(413, 'That page is too large to preview.')
       const html = new TextDecoder().decode(buffer)
       if (!html.trim()) throw new SiteError(502, 'The site returned an empty page.')
@@ -951,7 +1033,7 @@ export async function fetchSitePage(target: string, abort?: AbortSignal): Promis
     throw new SiteError(502, 'The site redirected too many times.')
   } catch (error) {
     if (error instanceof SiteError) throw error
-    if (signal.aborted) throw new SiteError(504, 'The site took too long to respond.')
+    if (signal.aborted) throw new SiteError(504, `The site took too long to respond (${stage}).`)
     throw new SiteError(502, 'The site could not be reached.')
   }
 }
@@ -1325,7 +1407,7 @@ var workerOptions=options&&options.type==='module'&&!looksModule?undefined:optio
 // which looks like the site's path on this origin and would be answered with
 // the app's HTML. Send every such request back through the document's <base>
 // (the proxy's own asset path) so the worker reads the real files.
-var prologue='(function(){try{var nativeFetch=self.fetch&&self.fetch.bind(self);if(!nativeFetch)return;var origin='+JSON.stringify(location.origin)+',fake='+JSON.stringify(new URL(${JSON.stringify(historyUrl)},location.href).pathname)+',base='+JSON.stringify(document.baseURI)+';self.fetch=function(input,init){try{var raw=typeof input==="string"?input:(input&&input.url)||String(input);var url=new URL(raw,base);if(url.origin===origin&&url.pathname.indexOf("/api/web-proxy/")!==0&&url.pathname.indexOf(fake)===0){var mapped=new URL(url.pathname.slice(fake.length)+url.search+url.hash,base).href;return nativeFetch(mapped,init)}}catch(error){}return nativeFetch(input,init)}}catch(error){}})();\n';
+var prologue='(function(){try{var nativeFetch=self.fetch&&self.fetch.bind(self);if(!nativeFetch)return;var origin='+JSON.stringify(location.origin)+',fake='+JSON.stringify(new URL(${JSON.stringify(historyUrl)},location.href).pathname)+',base='+JSON.stringify(document.baseURI)+';self.fetch=function(input,init){try{var raw=typeof input==="string"?input:(input&&input.url)||String(input);var url=new URL(raw,base);if(url.origin===origin&&url.pathname.indexOf("/api/web-proxy/")!==0&&url.pathname.indexOf(fake)===0){var mapped=new URL(url.pathname.slice(fake.length)+url.search+url.hash,base).href;return nativeFetch(mapped,init)}}catch(error){}return nativeFetch(input,init)}}catch(error){}})();\\n';
 real=new NativeWorker(URL.createObjectURL(new Blob([prologue+code],{type:'text/javascript'})),workerOptions);
 if(stub.onmessage)real.onmessage=stub.onmessage;
 if(stub.onerror)real.onerror=stub.onerror;

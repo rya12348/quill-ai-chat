@@ -598,6 +598,26 @@ const SCHEMA = [
   // read each time a preview was opened. age is in the index too, so the prune
   // is one range seek instead of a scan plus a filter.
   `CREATE INDEX IF NOT EXISTS build_embeds_message_age ON build_embeds(message_id, created_at)`,
+  // How many people opened each game today. The traffic tables cannot answer
+  // this: they drop the query string on purpose, and a game's handle lives
+  // there. One row per (day, handle) is bounded by the catalogue and the day,
+  // so the shelf's live counts cost the same on day 400 as on day 1.
+  `CREATE TABLE IF NOT EXISTS game_plays (
+    day TEXT NOT NULL,
+    code TEXT NOT NULL,
+    plays INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, code)
+  )`,
+  // A page built in Build, published by its author. The id is the public
+  // address (`/p/<id>`), so it carries no owner, title or date.
+  `CREATE TABLE IF NOT EXISTS published_pages (
+    id TEXT PRIMARY KEY,
+    owner_sub TEXT NOT NULL,
+    title TEXT NOT NULL,
+    html TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS published_pages_owner ON published_pages(owner_sub, created_at DESC)`,
 ]
 
 let ready: Promise<void> | undefined

@@ -42,6 +42,8 @@ import { humanizer } from './routes/humanizer'
 import { localAuth } from './routes/local-auth'
 import { conversations } from './routes/conversations'
 import { messages } from './routes/messages'
+import { pages, pageView } from './routes/pages'
+import { plays } from './routes/plays'
 import { proof } from './routes/proof'
 import { projects } from './routes/projects'
 import { proxy as proxyTool } from './routes/proxy'
@@ -780,7 +782,13 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   const assetPath = hostEnd === -1 ? '/' : rest.slice(hostEnd)
   if ((scheme !== 'http' && scheme !== 'https') || !host) return c.body('That asset address is invalid.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   const assetQuery = requestUrl.searchParams.get('q')
-  const target = normalizeSiteUrl(`${scheme}://${host}${assetPath}${assetQuery ? `?${assetQuery}` : ''}`)
+  // The path was percent-decoded above, so an address that held an encoded
+  // space ("Run%20Games.png") arrives with a real space in it and was refused
+  // as "not on a public website" - the image 404'd, and Chrome then blocked the
+  // plain-text answer as an opaque response. Put back the characters a URL
+  // cannot hold before the address is checked.
+  const encodablePath = assetPath.replace(/[\s"'<>\\^`{|}]/g, (char) => encodeURIComponent(char))
+  const target = normalizeSiteUrl(`${scheme}://${host}${encodablePath}${assetQuery ? `?${assetQuery}` : ''}`)
   if (!target) return c.body('That asset is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   const proxyOrigin = proxyOriginFor(c.env, c.req.raw)
   const proxyUrl = new URL(webProxyPath(token), proxyOrigin).href
@@ -964,7 +972,7 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
       }
       return c.body(renderProxyPage(renderSearchResults(query, target, results), target, proxyUrl, parentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)), 200, proxyPageHeaders(c.req.raw))
     }
-    const page = await fetchSitePage(target, c.req.raw.signal)
+    const page = await fetchSitePage(target, c.req.raw.signal, token)
     // A Poki game page builds its game frame from its own ad-gated loader, and
     // behind the proxy that loader never answers: the page rendered its shell
     // and no game ever appeared, so a tile clicked in the Apps browser looked
@@ -1026,7 +1034,16 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
     // with the app already cached had that masked by its service worker; a
     // first visit on a new device did not. The frame is left blank instead,
     // which is what a blocked site gets anyway: nothing is drawn in its place.
-    return c.body(BLANK_DOCUMENT, 200, proxyPageHeaders(c.req.raw))
+    //
+    // The reason rides in a header, the same way a failed asset names its own
+    // cause: the frame shows nothing, but a check of the capability URL can tell
+    // a site that refused the proxy (403) from a slow one (504) instead of
+    // guessing at a blank page.
+    const failure = error instanceof SiteError ? error : new SiteError(502, 'That request could not be completed.')
+    return c.body(BLANK_DOCUMENT, 200, {
+      ...proxyPageHeaders(c.req.raw),
+      'x-ink-proxy-error': `${failureTag(target, failure)} :: ${failure.message}`,
+    })
   }
 })
 
@@ -1182,6 +1199,8 @@ api.route('/conversations', conversations)
 api.route('/chat', chat)
 api.route('/humanize', humanizer)
 api.route('/messages', messages)
+// A page built in Build, published under its author's account.
+api.route('/pages', pages)
 api.route('/proof', proof)
 api.route('/projects', projects)
 api.route('/proxy', proxyTool)
@@ -1282,6 +1301,10 @@ app.all('/api/krillion/*', async (c) => {
 })
 
 app.route('/api/traffic', traffic)
+// Public, because the shelf counts a game before anybody has signed in.
+app.route('/api/plays', plays)
+// The published page itself: a short random address, no auth, its own policy.
+app.route('/p', pageView)
 // Mounted before the party router: the dive is public and needs no database,
 // and `/api/butter` would otherwise claim the whole path.
 app.route('/api/butter-dive', butterDive)

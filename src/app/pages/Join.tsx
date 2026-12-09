@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { dayKey, dayNumber } from '../../shared/daily'
 import { joinFor, shareText } from '../../shared/join'
+import { ChallengeBar, ChallengeNotice } from '../components/ChallengeBar'
 import { DailyTabs } from '../components/DailyTabs'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
@@ -139,6 +140,7 @@ export function Join() {
       <div className="mt-2">
         <DailyTabs active="join" />
       </div>
+      <ChallengeNotice done={done} />
       <p className="mt-2 text-[13px] text-muted">Sixteen words, four groups of four. Tap four, then submit.</p>
 
       <div className="mt-3 flex items-center gap-1.5">
@@ -216,11 +218,12 @@ export function Join() {
             )}
           </div>
 
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={share}>
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? 'Copied' : 'Copy score'}
             </Button>
+            <ChallengeBar score={progress.lost ? 0 : total - progress.misses} total={total} done={done} />
           </div>
         </div>
       ) : (

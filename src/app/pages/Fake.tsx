@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { dayKey, dayNumber } from '../../shared/daily'
 import { fakeFor, shareText, type FakeRound } from '../../shared/fake'
+import { ChallengeBar, ChallengeNotice } from '../components/ChallengeBar'
 import { DailyTabs } from '../components/DailyTabs'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
@@ -73,6 +74,7 @@ export function RealOrFake() {
       <div className="mt-2">
         <DailyTabs active="fake" />
       </div>
+      <ChallengeNotice done={complete} />
       <p className="mt-2 text-[13px] text-muted">Four words that all look made up. One of them is real.</p>
 
       <div className="mt-3 flex items-center gap-1.5">
@@ -128,6 +130,7 @@ export function RealOrFake() {
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? 'Copied' : 'Copy score'}
             </Button>
+            <ChallengeBar score={score} total={total} done={complete} />
           </div>
         </div>
       ) : picks.length < total ? (

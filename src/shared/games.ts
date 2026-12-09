@@ -226,9 +226,14 @@ export function gameThumbUrl(game: CatalogGame): string {
   return game.cover ?? `/game-covers/${game.slug}.jpg`
 }
 
+/** The opaque handle a tile carries in its URL, and the key a play is counted under. */
+export function gameCode(game: CatalogGame): string {
+  return siteCode(gameSourceUrl(game))
+}
+
 const BY_CODE: Record<string, CatalogGame> = {}
 for (const game of CATALOG) {
-  BY_CODE[siteCode(gameSourceUrl(game))] = game
+  BY_CODE[gameCode(game)] = game
 }
 
 /** The game a tile handle points at, if the shelf still carries it. */
