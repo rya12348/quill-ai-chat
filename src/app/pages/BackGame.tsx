@@ -138,7 +138,7 @@ export function BackGame() {
     if (!intro || !state || state.chapter === 0) return
     const id = window.setTimeout(() => setIntro(null), 2600)
     return () => window.clearTimeout(id)
-  }, [intro, state])
+  }, [intro, state?.chapter])
 
   /* Left arrow or Backspace is Back. Escape closes the chapter list. */
   useEffect(() => {
@@ -377,7 +377,7 @@ export function BackGame() {
       )}
 
       {intro && state.chapter > 0 && (
-        <div className="bk-caption" aria-hidden>
+        <div className="bk-caption" role="status">
           <span>{intro.title}</span>
           {intro.lines.map((line) => (
             <p key={line}>{line}</p>
