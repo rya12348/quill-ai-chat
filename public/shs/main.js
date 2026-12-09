@@ -634,11 +634,11 @@ function frame(now) {
   const bob = P.moving ? Math.sin(P.bob) * 0.028 : 0
   camera.position.set(P.x, P.y + EYE + bob, P.z)
   camera.rotation.set(P.pitch, P.yaw + Math.PI, 0)
-  ambient.intensity = inside ? 0.2 : 0.14
+  ambient.intensity = inside ? 0.16 : 0.14
   sun.intensity = inside ? 0.2 : 1.25
   scene.fog.near = inside ? 30 : 120
   scene.fog.far = inside ? 190 : 700
-  hallLight.intensity = inside ? 1.15 : 0
+  hallLight.intensity = inside ? 1.0 : 0
   hallLight.position.set(P.x, P.y + 3.1, P.z)
   // the shadow box travels with the player, so it stays sharp
   sun.position.set(P.x - 55, 120, P.z + 45)
@@ -804,6 +804,7 @@ window.__shs = {
     floors: FLOOR_H,
     stairs,
     zones: worldData.zones || [],
+    rooms: (worldData.rooms || []).map((r) => ({ x: +r.x.toFixed(1), z: +r.z.toFixed(1), f: r.f, type: r.type })),
     world: worldData.world,
     entry: worldData.entry
       ? { x: worldData.entry.mx, z: worldData.entry.mz, dx: worldData.entry.dx, dz: worldData.entry.dz, nx: worldData.entry.nx, nz: worldData.entry.nz }

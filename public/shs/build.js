@@ -269,6 +269,116 @@ function terrazzoTex() {
   return tex(c, 0.45, 0.45)
 }
 
+/** Ceiling: soft acoustic tiles, a grid, and a couple that have seen a leak. */
+function ceilingTex() {
+  const [c, x] = canvas(256, 256)
+  x.fillStyle = '#ece8dd'
+  x.fillRect(0, 0, 256, 256)
+  for (let i = 0; i < 1600; i++) {
+    x.fillStyle = 'rgba(112,108,98,.13)'
+    x.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+  }
+  x.strokeStyle = 'rgba(116,113,103,.6)'
+  x.lineWidth = 3
+  for (const p of [0, 128, 256]) {
+    x.beginPath(); x.moveTo(p, 0); x.lineTo(p, 256); x.stroke()
+    x.beginPath(); x.moveTo(0, p); x.lineTo(256, p); x.stroke()
+  }
+  for (let i = 0; i < 3; i++) {
+    const cx = Math.random() * 256
+    const cy = Math.random() * 256
+    const r = 20 + Math.random() * 26
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r)
+    g.addColorStop(0, 'rgba(150,138,110,.22)')
+    g.addColorStop(1, 'rgba(150,138,110,0)')
+    x.fillStyle = g
+    x.beginPath()
+    x.arc(cx, cy, r, 0, TAU)
+    x.fill()
+  }
+  // two tiles across the picture: one every 1.2 m, as a hall really is
+  return tex(c, 1 / 1.2, 1 / 1.2)
+}
+
+/** One locker door: vents, a handle, a number plate, a shadow at the frame. */
+function lockerTex() {
+  const [c, x] = canvas(128, 256)
+  const g = x.createLinearGradient(0, 0, 0, 256)
+  g.addColorStop(0, '#3d807d')
+  g.addColorStop(0.5, '#306d6b')
+  g.addColorStop(1, '#275a59')
+  x.fillStyle = g
+  x.fillRect(0, 0, 128, 256)
+  x.strokeStyle = 'rgba(14,34,34,.55)'
+  x.lineWidth = 5
+  x.strokeRect(2, 2, 124, 252)
+  x.fillStyle = 'rgba(12,30,30,.5)'
+  for (let i = 0; i < 5; i++) x.fillRect(22, 20 + i * 8, 84, 4)
+  x.fillStyle = '#cfd8d5'
+  x.fillRect(98, 116, 7, 36)
+  x.fillStyle = '#e8e4d4'
+  x.fillRect(42, 196, 44, 22)
+  x.fillStyle = '#2b2b26'
+  x.font = 'bold 15px Arial'
+  x.textAlign = 'center'
+  x.fillText('312', 64, 212)
+  for (let i = 0; i < 500; i++) {
+    x.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`
+    x.fillRect(Math.random() * 128, Math.random() * 256, 1, 2)
+  }
+  return tex(c)
+}
+
+/** Painted cinder block: the inside face of an outside wall. */
+function blockTex() {
+  const [c, x] = canvas(256, 256)
+  x.fillStyle = '#e4dfd0'
+  x.fillRect(0, 0, 256, 256)
+  x.strokeStyle = 'rgba(148,143,130,.5)'
+  x.lineWidth = 2
+  for (let r = 0; r < 6; r++) {
+    const y = r * 42
+    x.beginPath(); x.moveTo(0, y); x.lineTo(256, y); x.stroke()
+    const off = r % 2 ? 42 : 0
+    for (let i = 0; i < 4; i++) {
+      const bx = off + i * 84
+      x.beginPath(); x.moveTo(bx, y); x.lineTo(bx, y + 42); x.stroke()
+    }
+  }
+  for (let i = 0; i < 1100; i++) {
+    x.fillStyle = 'rgba(120,115,100,.07)'
+    x.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+  }
+  return tex(c)
+}
+
+/** A poster for a classroom wall: a shape, a heading, a few lines of text. */
+function posterTex() {
+  const [c, x] = canvas(192, 256)
+  x.fillStyle = '#f7f4e8'
+  x.fillRect(0, 0, 192, 256)
+  x.fillStyle = '#2f6b5a'
+  x.fillRect(0, 0, 192, 46)
+  x.fillStyle = '#f7f4e8'
+  x.font = 'bold 22px Arial'
+  x.textAlign = 'center'
+  x.fillText('TROJANS', 96, 31)
+  x.fillStyle = '#c9a13a'
+  x.beginPath()
+  x.arc(96, 118, 44, 0, TAU)
+  x.fill()
+  x.fillStyle = '#7a2f33'
+  x.beginPath()
+  x.moveTo(96, 84)
+  x.lineTo(126, 148)
+  x.lineTo(66, 148)
+  x.closePath()
+  x.fill()
+  x.fillStyle = '#5b5b52'
+  for (let i = 0; i < 6; i++) x.fillRect(28, 182 + i * 12, 136 - (i % 3) * 22, 4)
+  return tex(c)
+}
+
 /* ------------------------------------------------------------------ */
 /* small shape helpers                                                 */
 /* ------------------------------------------------------------------ */
@@ -540,11 +650,11 @@ export function buildWorld(scene, opts = {}) {
       return tex(c)
     })() }),
     terrazzo: new THREE.MeshLambertMaterial({ map: terrazzoTex() }),
-    ceiling: new THREE.MeshLambertMaterial({ color: '#e9e6dd', side: THREE.DoubleSide }),
+    ceiling: new THREE.MeshLambertMaterial({ map: ceilingTex(), side: THREE.DoubleSide }),
     light: new THREE.MeshBasicMaterial({ color: '#fdfbf3' }),
     wood: new THREE.MeshLambertMaterial({ color: '#a8794a' }),
     greens: new THREE.MeshLambertMaterial({ color: '#1f6b4f' }),
-    locker: new THREE.MeshLambertMaterial({ color: '#2f6b6a' }),
+    locker: new THREE.MeshLambertMaterial({ map: lockerTex() }),
     trunk: new THREE.MeshLambertMaterial({ color: '#574434' }),
     water: new THREE.MeshLambertMaterial({ color: '#3b5f66' }),
     stone: new THREE.MeshLambertMaterial({ color: '#9a988f' }),
@@ -1230,7 +1340,13 @@ export function buildWorld(scene, opts = {}) {
         const isHall = i % corridors.x === 0 || j % corridors.z === 0
         if (isHall) {
           lightSpots.push([cx, cz, y + FLOOR - 0.35, true])
-          if (i % corridors.x === 0 && j % 2 === 0) lockerSpots.push([x1 + 0.55, cz, y, 0])
+          // lockers down both sides of a corridor, either side of the doors
+          if (i % corridors.x === 0) {
+            for (const s of [-1, 1]) {
+              lockerSpots.push([x1 + 0.55, cz + s * 2.1, y, 0])
+              lockerSpots.push([x2 - 0.55, cz + s * 2.1, y, 0])
+            }
+          }
           continue
         }
         const zone = zoneAt(i, j, f)
@@ -1312,6 +1428,23 @@ export function buildWorld(scene, opts = {}) {
     desks.instanceMatrix.needsUpdate = true
     world.add(desks)
 
+    // a bag on every third desk: a room of empty tables reads as a showroom
+    const bagSpots = deskSpots.filter((_, i) => i % 3 === 0)
+    const bags = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.34, 0.42, 0.22),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }),
+      bagSpots.length,
+    )
+    const bagCols = ['#3a4a5c', '#7a2f33', '#2f5d3a', '#4a4038', '#8a4c8f', '#c9a13a']
+    bagSpots.forEach(([x, z, , df], i) => {
+      tf.compose(new THREE.Vector3(x + 0.42, 0.82 + (df ? FLOOR : 0) + 0.21, z), new THREE.Quaternion(), one)
+      bags.setMatrixAt(i, tf)
+      bags.setColorAt(i, new THREE.Color(bagCols[i % bagCols.length]))
+    })
+    bags.instanceMatrix.needsUpdate = true
+    if (bags.instanceColor) bags.instanceColor.needsUpdate = true
+    world.add(bags)
+
     const lg = new THREE.BoxGeometry(0.64, 1.9, 0.44)
     const lockers = new THREE.InstancedMesh(lg, M.locker, lockerSpots.length * 2)
     n = 0
@@ -1325,14 +1458,22 @@ export function buildWorld(scene, opts = {}) {
 
     const pg = new THREE.PlaneGeometry(1.5, 0.5)
     const panels = new THREE.InstancedMesh(pg, M.light, lightSpots.length)
+    // a fixture around every glowing panel: a bare white rectangle floating on
+    // the ceiling reads as a hole, a framed one reads as a light
+    const frames = new THREE.InstancedMesh(new THREE.BoxGeometry(1.66, 0.08, 0.66), enamel, lightSpots.length)
     n = 0
     for (const [x, z, y] of lightSpots) {
       tf.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), one)
-      panels.setMatrixAt(n++, tf)
+      panels.setMatrixAt(n, tf)
+      tf.compose(new THREE.Vector3(x, y + 0.04, z), new THREE.Quaternion(), one)
+      frames.setMatrixAt(n, tf)
+      n += 1
     }
     panels.count = n
+    frames.count = n
     panels.instanceMatrix.needsUpdate = true
-    world.add(panels)
+    frames.instanceMatrix.needsUpdate = true
+    world.add(panels, frames)
   }
 
   // doors: a frame in every opening, and a leaf standing open against the wall
@@ -1419,12 +1560,16 @@ export function buildWorld(scene, opts = {}) {
     const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.1, 1.25), board, rooms.length)
     const trays = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.07, 0.14), M.metal, rooms.length)
     const seats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.44, 0.42), chair, rooms.length * 4)
+    const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.5, 0.07), chair, rooms.length * 4)
+    const teacherDesks = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, 0.76, 0.72), M.wood, rooms.length)
     const darkMat = new THREE.MeshStandardMaterial({ color: '#24282c', roughness: 0.4 })
     const monitors = new THREE.InstancedMesh(new THREE.BoxGeometry(0.48, 0.32, 0.06), darkMat, rooms.length * 4)
     const easels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.98, 0.06), white, rooms.length * 3)
     const stands = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.5, 0.05), darkMat, rooms.length * 4)
     const benches = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.07, 0.85), darkMat, rooms.length * 2)
     const stools = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.16, 0.48, 8), M.metal, rooms.length * 4)
+    const posterSpots = []
+    const clockSpots = []
     let bn = 0
     let sn = 0
     let mn = 0
@@ -1452,10 +1597,23 @@ export function buildWorld(scene, opts = {}) {
         tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 0.09, y + 1.05, bz + Math.cos(yaw) * 0.09), qy, one)
         trays.setMatrixAt(bn, tf)
         bn += 1
+        // the wall the board is on is the one wall this pass knows, so the
+        // poster and the clock go there too, either side of the board
+        const ax = Math.cos(yaw)
+        const az = -Math.sin(yaw)
+        posterSpots.push({ x: bx + ax * 2.45, z: bz + az * 2.45, y: y + 1.82, yaw })
+        posterSpots.push({ x: bx - ax * 2.45, z: bz - az * 2.45, y: y + 1.82, yaw })
+        clockSpots.push({ x: bx, z: bz, y: y + 2.62, yaw })
         for (const [ox, oz] of [[-1.6, 0.9], [1.6, 0.9], [-1.6, -0.9], [1.6, -0.9]]) {
           tf.compose(new THREE.Vector3(r.x + ox, y + 0.23, r.z + oz), new THREE.Quaternion(), one)
-          seats.setMatrixAt(sn++, tf)
+          seats.setMatrixAt(sn, tf)
+          tf.compose(new THREE.Vector3(r.x + ox, y + 0.62, r.z + oz + 0.2), new THREE.Quaternion(), one)
+          backs.setMatrixAt(sn, tf)
+          sn += 1
         }
+        // the teacher's desk, in front of the board
+        tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 1.6, y + 0.38, bz + Math.cos(yaw) * 1.6), qy, one)
+        teacherDesks.setMatrixAt(bn - 1, tf)
         // the fittings that tell one room from another
         if (r.type === 'science') {
           box(2.6, 0.07, 1.2, M.wood, r.x, r.z, y + 0.76)
@@ -1497,15 +1655,61 @@ export function buildWorld(scene, opts = {}) {
         }
       }
     }
+    // posters and a clock, on the same wall as the board
+    const posterMat = new THREE.MeshStandardMaterial({ map: posterTex(), roughness: 0.9 })
+    const posters = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.92, 1.22), posterMat, posterSpots.length)
+    posterSpots.forEach((p, i) => {
+      tf.compose(
+        new THREE.Vector3(p.x, p.y, p.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.yaw, 0)),
+        one,
+      )
+      posters.setMatrixAt(i, tf)
+    })
+    posters.instanceMatrix.needsUpdate = true
+    posters.frustumCulled = false
+    world.add(posters)
+
+    const clockFace = (() => {
+      const [c, x] = canvas(64, 64)
+      x.fillStyle = '#f7f5ec'
+      x.beginPath(); x.arc(32, 32, 30, 0, TAU); x.fill()
+      x.strokeStyle = '#2b2b26'
+      x.lineWidth = 3
+      x.beginPath(); x.arc(32, 32, 30, 0, TAU); x.stroke()
+      x.lineWidth = 2.5
+      x.beginPath(); x.moveTo(32, 32); x.lineTo(32, 14); x.stroke()
+      x.beginPath(); x.moveTo(32, 32); x.lineTo(45, 38); x.stroke()
+      return tex(c)
+    })()
+    const clocks = new THREE.InstancedMesh(
+      new THREE.CircleGeometry(0.24, 18),
+      new THREE.MeshStandardMaterial({ map: clockFace, roughness: 0.6 }),
+      clockSpots.length,
+    )
+    clockSpots.forEach((p, i) => {
+      tf.compose(
+        new THREE.Vector3(p.x, p.y, p.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.yaw, 0)),
+        one,
+      )
+      clocks.setMatrixAt(i, tf)
+    })
+    clocks.instanceMatrix.needsUpdate = true
+    clocks.frustumCulled = false
+    world.add(clocks)
+
     boards.count = bn
     trays.count = bn
     seats.count = sn
+    backs.count = sn
+    teacherDesks.count = bn
     monitors.count = mn
     easels.count = ec
     stands.count = mc
     benches.count = bnc
     stools.count = stc
-    for (const m of [boards, trays, seats, monitors, easels, stands, benches, stools]) {
+    for (const m of [boards, trays, seats, backs, teacherDesks, monitors, easels, stands, benches, stools]) {
       m.instanceMatrix.needsUpdate = true
       m.frustumCulled = false
       world.add(m)
@@ -1537,6 +1741,19 @@ export function buildWorld(scene, opts = {}) {
 
       if (z.id === 'gym') {
         flat(w - 0.6, dd - 0.6, gymMat, z.cx, z.cz, y + 0.02)
+        // two team banners, hung high on the wall you walk in from
+        for (const s of [-1, 1]) {
+          const banner = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.15, 3.1),
+            new THREE.MeshStandardMaterial({
+              map: signTex('TROJANS', { w: 256, h: 640, size: 40, bg: '#123f2c', fg: '#d8c07a' }),
+              roughness: 0.9,
+              side: THREE.DoubleSide,
+            }),
+          )
+          banner.position.set(z.cx + s * w * 0.3, y + 3.4, z.z1 + 0.16)
+          world.add(banner)
+        }
         for (const s of [-1, 1]) {
           const hx = z.cx + s * (w / 2 - 1.1)
           box(0.26, 3.5, 0.26, steelMat, hx, z.cz, y)
@@ -1628,6 +1845,16 @@ export function buildWorld(scene, opts = {}) {
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.1, 0.5, 12), M.gold)
       cup.position.set(ix - entry.dx * 0.7, 1.15, iz - entry.dz * 0.7)
       world.add(cup)
+      // two plants flanking the lobby, so the hall has something alive in it
+      const shrubMat = new THREE.MeshStandardMaterial({ color: '#3f6b3a', roughness: 0.95, flatShading: true })
+      for (const s of [-1, 1]) {
+        const px = entry.mx - entry.nx * 3.4 + entry.dx * s * 4.8
+        const pz = entry.mz - entry.nz * 3.4 + entry.dz * s * 4.8
+        box(0.62, 0.56, 0.62, M.concrete, px, pz, 0.1)
+        const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 1), shrubMat)
+        shrub.position.set(px, 1.02, pz)
+        world.add(shrub)
+      }
       const banner = new THREE.Mesh(
         new THREE.PlaneGeometry(3.8, 1.15),
         new THREE.MeshStandardMaterial({ map: signTex('SHS TROJANS', { w: 640, h: 192, size: 62 }), roughness: 0.8 }),
@@ -1646,6 +1873,101 @@ export function buildWorld(scene, opts = {}) {
     })
     fount.instanceMatrix.needsUpdate = true
     world.add(fount)
+  }
+
+  /* ---------------- the inside face of the outside walls ---------------- */
+  // A wall box carries brick on both faces, so a hall looked like the outside
+  // of the building. One merged sheet of painted block, a hand's width inside
+  // the brick, gives every corridor a real inner wall for a single draw call.
+  {
+    const pos = []
+    const uv = []
+    const idx = []
+    let base = 0
+    const quad = (ax, az, bx, bz, y0, y1, flip) => {
+      let len = Math.hypot(bx - ax, bz - az)
+      if (len < 0.3) return
+      if (flip) {
+        const tx = ax
+        const tz = az
+        ax = bx
+        az = bz
+        bx = tx
+        bz = tz
+      }
+      // run each sheet a hand's width past the corner, or the wall ends show
+      // as red brick posts inside the hall
+      const ex = ((bx - ax) / len) * 0.3
+      const ez = ((bz - az) / len) * 0.3
+      ax -= ex
+      az -= ez
+      bx += ex
+      bz += ez
+      len += 0.6
+      const u = len / 2.4
+      const v = (y1 - y0) / 2.4
+      // wound so the face looks into the building, not out of it
+      pos.push(ax, y0, az, ax, y1, az, bx, y1, bz, bx, y0, bz)
+      uv.push(0, 0, 0, v, u, v, u, 0)
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+      base += 4
+    }
+    for (const e of edges) {
+      const dx = (e.b[0] - e.a[0]) / e.len
+      const dz = (e.b[1] - e.a[1]) / e.len
+      const nx = -dz
+      const nz = dx
+      const inset = 0.27
+      const ax = e.a[0] - nx * inset
+      const az = e.a[1] - nz * inset
+      const bx = e.b[0] - nx * inset
+      const bz = e.b[1] - nz * inset
+      if (entry && entry.e === e) {
+        // the doorway is a hole in the wall, so the lining is three pieces
+        const half = 4.5
+        const mx = (ax + bx) / 2
+        const mz = (az + bz) / 2
+        quad(ax, az, mx - dx * half, mz - dz * half, 0, WALL_H)
+        quad(mx + dx * half, mz + dz * half, bx, bz, 0, WALL_H)
+        quad(mx - dx * half, mz - dz * half, mx + dx * half, mz + dz * half, 3.35, WALL_H)
+      } else {
+        quad(ax, az, bx, bz, 0, WALL_H)
+      }
+    }
+    // the courtyard walls face the other way: the building is outside the hole,
+    // so their lining looks away from the courtyard
+    for (const hole of DATA.building.holes) {
+      for (let i = 0; i < hole.length; i++) {
+        const a = hole[i]
+        const b = hole[(i + 1) % hole.length]
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+        if (len < 0.4) continue
+        const dx = (b[0] - a[0]) / len
+        const dz = (b[1] - a[1]) / len
+        let nx = -dz
+        let nz = dx
+        const mx = (a[0] + b[0]) / 2
+        const mz = (a[1] + b[1]) / 2
+        if (inPoly(hole, mx + nx * 0.6, mz + nz * 0.6)) {
+          nx = -nx
+          nz = -nz
+        }
+        quad(a[0] + nx * 0.34, a[1] + nz * 0.34, b[0] + nx * 0.34, b[1] + nz * 0.34, 0, WALL_H, true)
+      }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    geo.setIndex(idx)
+    geo.computeVertexNormals()
+    // two-sided on purpose: the courtyard walls run the other way round, and a
+    // sheet that faces the wrong way would leave a red brick wall in a library
+    const lining = new THREE.Mesh(
+      geo,
+      new THREE.MeshStandardMaterial({ map: blockTex(), roughness: 0.92, side: THREE.DoubleSide }),
+    )
+    lining.receiveShadow = !lite
+    world.add(lining)
   }
 
   /* ---------------- done with the inside ---------------- */

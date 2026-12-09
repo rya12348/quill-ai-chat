@@ -53,7 +53,9 @@
   body.clean #mapWrap, body.clean #hint{display:none}
   @media (max-width:640px){
     #mapWrap{transform:scale(.8);transform-origin:bottom left}
-    #hint{font-size:10px}
+    /* the key list sat on top of the map on a phone: the title card already
+       lists the keys, so the corner note goes */
+    #hint{display:none}
     .keys{grid-template-columns:1fr}
   }
 </style>
