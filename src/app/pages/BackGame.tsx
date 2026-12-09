@@ -34,11 +34,10 @@ import {
   type Save,
   type State,
 } from '../../shared/back/engine'
-import { CHAPTERS, chapterAt, type Block, type Choice, type Intro } from '../../shared/back/script'
+import { closingFor } from '../../shared/back/ending'
+import { CHAPTERS, chapterAt, type Block, type Choice, type Intro, type Trace } from '../../shared/back/script'
 import { useAdCardHidden } from '../lib/use-ad-card-hidden'
 import '../../back.css'
-
-type Light = 'on' | 'off' | 'never'
 
 function readStoredSave(): Save {
   try {
@@ -55,7 +54,6 @@ export function BackGame() {
   const [menu, setMenu] = useState(false)
   const [copied, setCopied] = useState(false)
   const pageRef = useRef<HTMLDivElement | null>(null)
-  const hintsSeen = useRef(new Set<string>())
 
   useAdCardHidden()
 
@@ -135,16 +133,18 @@ export function BackGame() {
     pageRef.current?.scrollTo({ top: 0 })
   }, [state?.page, state?.chapter])
 
-  /* One line of help, once per page, and never again. */
+  /* A chapter card that is not the first one is a caption, not a door. */
   useEffect(() => {
-    if (state) hintsSeen.current.add(state.page)
-  }, [state])
+    if (!intro || !state || state.chapter === 0) return
+    const id = window.setTimeout(() => setIntro(null), 2600)
+    return () => window.clearTimeout(id)
+  }, [intro, state])
 
   /* Left arrow or Backspace is Back. Escape closes the chapter list. */
   useEffect(() => {
     if (!state || state.ending) return
     const onKey = (event: KeyboardEvent) => {
-      if (intro) {
+      if (intro && state.chapter === 0) {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           setIntro(null)
@@ -155,6 +155,7 @@ export function BackGame() {
         if (event.key === 'Escape') setMenu(false)
         return
       }
+      if (intro) setIntro(null)
       if (event.key === 'ArrowLeft' || event.key === 'Backspace') {
         event.preventDefault()
         pressBack()
@@ -166,7 +167,7 @@ export function BackGame() {
 
   const copyResult = useCallback(() => {
     if (!state?.ending) return
-    const line = `BACK — ${CHAPTERS.length} chapters, ${state.backs} presses of one button.`
+    const line = `BACK — ${state.ending === 'unread' ? 'unread' : 'the draft kept'} — ${CHAPTERS.length} chapters, ${state.backs} presses of one button.`
     void (async () => {
       try {
         await navigator.clipboard.writeText(line)
@@ -185,8 +186,9 @@ export function BackGame() {
       <div className="bk-room">
         <div className="bk-stage">
           <div className="bk-title">
+            <p className="bk-when">00.58 · 14 Alder Row · the laptop is still open</p>
             <h1 className="bk-wordmark">BACK</h1>
-            <p className="bk-tagline">One tab. One button. It does not do what you think.</p>
+            <p className="bk-tagline">The van comes at seven.</p>
             <div style={{ marginTop: 34 }}>
               {save.furthest > 0 ? (
                 <>
@@ -204,9 +206,17 @@ export function BackGame() {
               )}
             </div>
             <p className="bk-fine">
-              About forty minutes · saves as you go · no sound
+              About half an hour · saves as you go · no sound
               {save.endings.length > 0 ? ' · you have closed this tab before' : ''}
             </p>
+            {save.endings.length > 0 && save.world.length > 0 && (
+              <div className="bk-strip bk-title-strip" aria-label="What the house kept">
+                <span>Kept</span>
+                {save.world.map((trace) => (
+                  <b key={trace.id}>{trace.text}</b>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -214,11 +224,6 @@ export function BackGame() {
   }
 
   if (state.ending) {
-    const light: Light = state.world.some((trace) => trace.id === 'porch-off')
-      ? 'off'
-      : state.world.some((trace) => trace.id === 'porch')
-        ? 'on'
-        : 'never'
     return (
       <div className="bk-room">
         <div className="bk-stage">
@@ -230,7 +235,7 @@ export function BackGame() {
           <Ending
             ending={state.ending}
             backs={state.backs}
-            light={light}
+            traces={state.world}
             copied={copied}
             onCopy={copyResult}
             onChapters={() => setMenu(true)}
@@ -248,7 +253,6 @@ export function BackGame() {
   const blocks = blocksOf(state, page)
   const choices = choicesOf(state, page)
   const closable = canCloseTab(state)
-  const hint = page.hint && !hintsSeen.current.has(page.id) ? page.hint : null
 
   return (
     <div className="bk-room">
@@ -256,9 +260,8 @@ export function BackGame() {
         <div className="bk-topline">
           <b>BACK</b>
           <span className="bk-dot" />
-          <span>
-            {state.chapter + 1} of {CHAPTERS.length} · {chapter.name}
-          </span>
+          <time className="bk-clock">{chapter.clock}</time>
+          <span className="bk-here">{chapter.name}</span>
           <button type="button" className="bk-menu-btn" onClick={() => setMenu(true)}>
             Chapters
           </button>
@@ -317,12 +320,11 @@ export function BackGame() {
             {missing ? (
               <div className="bk-404">
                 <h2>No page here</h2>
-                <p>This page was taken down, or it never existed.</p>
-                <p>This browser kept a copy of something.</p>
+                <p>The address is right. The page is not.</p>
                 <p style={{ opacity: 0.55 }}>404</p>
               </div>
             ) : (
-              <div className="bk-paper">
+              <div className="bk-paper" key={`${state.chapter}:${state.page}`}>
                 {blocks.map((block, index) => (
                   <BlockView key={index} block={block} onFollow={follow} />
                 ))}
@@ -342,13 +344,13 @@ export function BackGame() {
                     ))}
                   </div>
                 )}
-                {hint && <p className="bk-hint">{hint}</p>}
               </div>
             )}
           </div>
         </div>
 
         <div className="bk-foot">
+          {state.world.length > 0 && <span className="bk-foot-label">kept</span>}
           <ol className="bk-traces" aria-label="What the house has recorded">
             {state.world.map((trace) => (
               <li key={trace.id}>{trace.text}</li>
@@ -358,8 +360,8 @@ export function BackGame() {
         </div>
       </div>
 
-      {intro && (
-        <div className="bk-veil">
+      {intro && state.chapter === 0 && (
+        <div className="bk-veil" onClick={() => setIntro(null)}>
           <div className="bk-card">
             <p className="bk-card-title">{intro.title}</p>
             <div className="bk-card-lines">
@@ -371,6 +373,15 @@ export function BackGame() {
               Continue
             </button>
           </div>
+        </div>
+      )}
+
+      {intro && state.chapter > 0 && (
+        <div className="bk-caption" aria-hidden>
+          <span>{intro.title}</span>
+          {intro.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
         </div>
       )}
 
@@ -427,49 +438,10 @@ function BlockView({ block, onFollow }: { block: Block; onFollow: (to: string) =
 
 /* -------------------------------------------------------------- the endings */
 
-const CLOSING: Record<Light, { kept: string[]; unread: string[] }> = {
-  on: {
-    kept: [
-      'You closed the tab with the draft still in it.',
-      'The van comes at seven. The porch light is on, and it will stay on, because nobody is going to turn it off.',
-      'You leave it on.',
-    ],
-    unread: [
-      'You went back to before you read it.',
-      'The page is empty. You are not. You will carry the whole of it now, and the page will carry nothing.',
-      'The van comes at seven. The porch light is on. You leave it on.',
-    ],
-  },
-  off: {
-    kept: [
-      'You closed the tab with the draft still in it.',
-      'The van comes at seven. You turned the porch light off on the way past, and the step is the same colour as the yard.',
-      'You leave it off.',
-    ],
-    unread: [
-      'You went back to before you read it.',
-      'The page is empty. You are not. You will carry the whole of it now, and the page will carry nothing.',
-      'The van comes at seven. The porch light is off. You leave it off.',
-    ],
-  },
-  never: {
-    kept: [
-      'You closed the tab with the draft still in it.',
-      'The van comes at seven. The porch light is off. You never reached for it.',
-      'You leave the house as it was.',
-    ],
-    unread: [
-      'You went back to before you read it.',
-      'The page is empty. You are not. You will carry the whole of it now, and the page will carry nothing.',
-      'The van comes at seven. You leave the house as it was.',
-    ],
-  },
-}
-
 function Ending({
   ending,
   backs,
-  light,
+  traces,
   copied,
   onCopy,
   onChapters,
@@ -477,13 +449,13 @@ function Ending({
 }: {
   ending: EndingKind
   backs: number
-  light: Light
+  traces: Trace[]
   copied: boolean
   onCopy: () => void
   onChapters: () => void
   onAgain: () => void
 }) {
-  const lines = CLOSING[light][ending === 'kept' ? 'kept' : 'unread']
+  const lines = closingFor(ending, traces)
   return (
     <div className="bk-end">
       {lines.map((line) => (
@@ -493,6 +465,14 @@ function Ending({
         {backs} {backs === 1 ? 'press' : 'presses'} of Back · she went back on the draft eleven times · the hall light had
         been on since six
       </p>
+      {traces.length > 0 && (
+        <div className="bk-strip" aria-label="What the house kept">
+          <span>Kept</span>
+          {traces.map((trace) => (
+            <b key={trace.id}>{trace.text}</b>
+          ))}
+        </div>
+      )}
       <div>
         <button type="button" className="bk-btn" onClick={onCopy}>
           {copied ? 'Copied' : 'Copy the result'}

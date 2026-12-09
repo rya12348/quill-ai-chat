@@ -20,16 +20,17 @@ import {
   type Block,
   type Chapter,
   type Choice,
+  type Ending,
   type Page,
   type Trace,
 } from './script'
+
+export type { Ending }
 
 export type Flags = Record<string, true>
 
 /** One rung of the history stack: a page, and what it remembered at the time. */
 export type Entry = { page: string; flags: Flags }
-
-export type Ending = 'kept' | 'unread'
 
 export type State = {
   chapter: number
@@ -115,22 +116,34 @@ export function overrideFor(state: State): string | undefined {
  */
 export function freshState(chapter = 0, seed?: { known?: string[]; world?: Trace[] }): State {
   const safe = Math.max(0, Math.min(chapter, CHAPTERS.length - 1))
-  const page = chapterAt(safe).start
+  const current = chapterAt(safe)
+  const page = current.start
+  const known = new Set([...(seed?.known ?? []), ...(current.assume?.know ?? [])])
+  const world = [...(seed?.world ?? [])]
+  for (const trace of current.assume?.world ?? []) {
+    if (!world.some((item) => item.id === trace.id)) world.push(trace)
+  }
   const base: State = {
     chapter: safe,
     page,
     flags: {},
-    known: [...(seed?.known ?? [])],
-    world: [...(seed?.world ?? [])],
+    known: [...known],
+    world,
     history: [],
     backs: 0,
     ending: null,
     gone: false,
   }
-  return withEnter(base, pageIn(chapterAt(safe), page))
+  return withEnter(base, pageIn(current, page))
 }
 
 type OpenOptions = { set?: string[]; know?: string[]; trace?: Trace }
+
+/** A receipt is written once. Pressing the same button again does not add one. */
+function addTrace(world: Trace[], trace: Trace | undefined): Trace[] {
+  if (!trace || world.some((item) => item.id === trace.id)) return world
+  return [...world, trace]
+}
 
 /** Follow a link. The page we leave keeps its memory on the stack. */
 export function open(state: State, pageId: string, options: OpenOptions = {}): State {
@@ -138,7 +151,7 @@ export function open(state: State, pageId: string, options: OpenOptions = {}): S
   const flags: Flags = { ...state.flags, ...toFlags(options.set) }
   const known = new Set(state.known)
   for (const token of options.know ?? []) known.add(token)
-  const world = options.trace ? [...state.world, options.trace] : state.world
+  const world = addTrace(state.world, options.trace)
   const target = pageIn(chapterOf(state), pageId)
   // Fixed before the visit teaches anything: the copy you have just seen missing
   // is the copy that comes back next time.
@@ -188,7 +201,7 @@ export function choose(state: State, choice: Choice): State {
   const flags: Flags = { ...state.flags, ...toFlags(choice.set) }
   const known = new Set(state.known)
   for (const token of choice.know ?? []) known.add(token)
-  const world = choice.trace ? [...state.world, choice.trace] : state.world
+  const world = addTrace(state.world, choice.trace)
   const moved: State = { ...state, flags, known: [...known], world }
   if (choice.to) return open(moved, choice.to)
   // A choice can finish the page's own lesson without leaving it (sending the

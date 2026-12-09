@@ -8,6 +8,9 @@
  *
  * Nothing here names a real site. The paper each page is printed on is in
  * src/back.css; no page ships an image, a font or a sound of its own.
+ *
+ * House rule for this file: never explain the button. If a line tells the
+ * player what Back just did, the page is wrong, not the player.
  */
 
 /** `when` is a space-separated all-must-hold list; `not` is one token to lack. */
@@ -26,6 +29,9 @@ export type Block =
   | ({ k: 'link'; label: string; to: string; note?: string } & Cond)
 
 export type Trace = { id: string; text: string }
+
+/** The two ways to end, and the only ones. */
+export type Ending = 'kept' | 'unread'
 
 export type Choice = {
   label: string
@@ -54,8 +60,6 @@ export type Page = {
   restoredBy?: string
   /** What looking at this page teaches, if `when` holds. Never rewound. */
   onEnter?: { know: string[]; when?: string }
-  /** Small line under the toolbar, shown while the player has never gone back. */
-  hint?: string
 }
 
 export type Intro = { title: string; lines: string[] }
@@ -64,9 +68,16 @@ export type Chapter = {
   id: string
   /** Shown in the chapter list only once reached. */
   name: string
+  /** The clock on the wall. The night runs from 01.02 to 03.20. */
+  clock: string
   start: string
   pages: Page[]
   intro: Intro
+  /**
+   * What the chapter's story assumes happened before it. A chapter picked from
+   * the list must not open on a house that says it was never closed.
+   */
+  assume?: { know?: string[]; world?: Trace[] }
   /** Back lands somewhere the history never went, when `when` holds. */
   backOverride?: Record<string, { to: string; when?: string }>
   /** Only the last chapter has a living tab. */
@@ -76,48 +87,43 @@ export type Chapter = {
 const ch1: Chapter = {
   id: 'house',
   name: 'The house',
+  clock: '01.02',
   start: 'hub',
   intro: {
     title: 'One · The house',
-    lines: [
-      'The laptop was still open on the kitchen table.',
-      'The van comes at seven.',
-    ],
+    lines: ['The laptop was still open on the kitchen table.', 'The van comes at seven.'],
   },
   pages: [
     {
       id: 'hub',
       title: 'Hale — home',
       url: 'hale.home',
-      hint: 'Back is the only way out of a page that has no links.',
       blocks: [
         { k: 'small', text: 'HALE · home · outside 4°' },
         { k: 'h', text: '14 Alder Row' },
         { k: 'p', text: 'The heating is on. The hall is 21°. It has been on since yesterday.' },
         { k: 'p', text: 'This page was last opened yesterday at 21.42.', not: 'porch-on' },
+        { k: 'p', text: 'You have a key in your pocket and a van coming at seven.', not: 'porch-on' },
         { k: 'link', label: 'Front door', to: 'door' },
         { k: 'link', label: 'Porch light', to: 'porch' },
-        { k: 'link', label: 'Heating', to: 'heating' },
+        { k: 'link', label: 'Hot water', to: 'heating' },
         { k: 'link', label: 'Household', to: 'household' },
         { k: 'gap' },
-        { k: 'p', text: 'Porch light on. Heating off. Everything else is done.', when: 'porch-on heat-off' },
+        { k: 'p', text: 'Porch light on. Water off. Everything else is done.', when: 'porch-on water-off' },
       ],
       // The house asks for two things and will not let go until it has them.
-      // A player who leaves without doing both has not met the house, and the
-      // last chapter is about what you did to it.
-      choices: [{ label: 'Step away from the screen', next: true, when: 'porch-on heat-off' }],
+      // A player who leaves without doing both has not met the house.
+      choices: [{ label: 'Step away from the screen', next: true, when: 'porch-on water-off' }],
     },
     {
       id: 'door',
       title: 'Front door',
       url: 'hale.home/door',
-      hint: 'There is no link back. Press Back.',
       blocks: [
         { k: 'small', text: 'HALE · front door' },
         { k: 'h', text: 'Locked' },
-        { k: 'p', text: 'Unlocked yesterday at 21.38. Locked yesterday at 21.38.' },
-        { k: 'p', text: 'Nobody has opened it since.' },
-        { k: 'note', text: 'A lock on a page is a lock on a page. There is no button here.' },
+        { k: 'p', text: 'Unlocked yesterday at 21.38. Locked yesterday at 21.38. Nobody has opened it since.' },
+        { k: 'p', text: 'The key is in your pocket. You have not used it. You came in through the back.' },
       ],
     },
     {
@@ -145,23 +151,23 @@ const ch1: Chapter = {
     },
     {
       id: 'heating',
-      title: 'Heating',
+      title: 'Hot water',
       url: 'hale.home/heating',
       blocks: [
-        { k: 'small', text: 'HALE · heating' },
-        { k: 'h', text: 'On · 21°' },
-        { k: 'record', lines: ['Schedule', '06.00 – 10.00, every day', 'Set by R. Ader, 2019'] },
-        { k: 'p', text: 'The house will be 12° by morning if this stays on.', not: 'heat-off' },
-        { k: 'h', text: 'Off', when: 'heat-off' },
-        { k: 'p', text: 'It will be 12° by morning. The boiler will not come on again by itself.', when: 'heat-off' },
+        { k: 'small', text: 'HALE · hot water' },
+        { k: 'h', text: 'On · 60°' },
+        { k: 'record', lines: ['Immersion', 'Timer: 05.00 – 07.00, every day', 'Set by R. Ader, 2019'] },
+        { k: 'p', text: 'A tank of hot water for a house with nobody in it.', not: 'water-off' },
+        { k: 'h', text: 'Off', when: 'water-off' },
+        { k: 'p', text: 'It will be cold by morning. There is nobody to want it.', when: 'water-off' },
       ],
       choices: [
         {
-          label: 'Turn the heating off',
-          set: ['heat-off'],
-          know: ['heat-off'],
-          trace: { id: 'heat', text: '01.09  heating off' },
-          not: 'heat-off',
+          label: 'Turn the hot water off',
+          set: ['water-off'],
+          know: ['water-off'],
+          trace: { id: 'water', text: '01.09  hot water off' },
+          not: 'water-off',
         },
       ],
     },
@@ -182,6 +188,7 @@ const ch1: Chapter = {
 const ch2: Chapter = {
   id: 'order',
   name: 'The order',
+  clock: '01.14',
   start: 'shop',
   intro: {
     title: 'Two · The order',
@@ -199,7 +206,6 @@ const ch2: Chapter = {
         { k: 'link', label: 'Your order', to: 'order' },
         { k: 'link', label: 'Account', to: 'account' },
         { k: 'gap' },
-        { k: 'p', text: 'The page and the shop do not agree.', when: 'cancelled-once saw-truth' },
         { k: 'link', label: 'Leave the laptop alone', to: 'leave', when: 'cancelled-once saw-truth' },
         { k: 'link', label: 'Leave it as it is', to: 'leave', when: 'kept-once' },
       ],
@@ -214,7 +220,9 @@ const ch2: Chapter = {
         { k: 'record', lines: ['2 × sourdough', '1 × butter', '1 × damson jam', '1 × milk', 'To: 14 Alder Row'] },
         { k: 'p', text: 'Packed last night. Out for delivery on Saturday.' },
         { k: 'note', text: 'There are two of everything that spoils.' },
-        { k: 'p', text: 'This order has been cancelled. Nothing will be delivered.', when: 'cancelled' },
+        { k: 'p', text: 'This order was cancelled at 01.19. Nothing will be delivered.', when: 'cancelled' },
+        { k: 'p', text: 'You confirmed this order at 01.21. It will come on Saturday.', when: 'left-order' },
+        { k: 'link', label: 'Back to the shop', to: 'shop', when: 'cancelled left-order' },
       ],
       choices: [
         {
@@ -234,7 +242,7 @@ const ch2: Chapter = {
           set: ['left-order'],
           know: ['kept-once'],
           trace: { id: 'keep', text: '01.21  order 8814 confirmed' },
-          not: 'cancelled',
+          not: 'cancelled left-order',
         },
       ],
     },
@@ -246,15 +254,9 @@ const ch2: Chapter = {
         { k: 'small', text: 'NORTHGATE · account' },
         { k: 'record', lines: ['Signed in: Ruth Ader', 'Orders since 2011: 214'] },
         { k: 'p', text: '8814 · Saturday 8.00 · cancelled 01.19', when: 'cancelled-once' },
-        { k: 'p', text: '8814 · Saturday 8.00 · confirmed', when: 'kept-once' },
+        { k: 'p', text: '8814 · Saturday 8.00 · confirmed 01.21', when: 'kept-once' },
         { k: 'p', text: '8814 · Saturday 8.00 · packed', not: 'cancelled-once kept-once' },
-        { k: 'note', text: 'Every change of mind is written down here, in order, with a time.' },
-        {
-          k: 'link',
-          label: 'Back to the shop',
-          to: 'shop',
-          note: 'The order page will not remember what you did.',
-        },
+        { k: 'link', label: 'Back to the shop', to: 'shop' },
       ],
       onEnter: { know: ['saw-truth'], when: 'cancelled-once' },
     },
@@ -265,7 +267,6 @@ const ch2: Chapter = {
       blocks: [
         { k: 'small', text: 'NORTHGATE' },
         { k: 'p', text: 'You close the laptop lid a little. The screen stays on, because the lid is broken.' },
-        { k: 'note', text: 'Saturday will arrive whether or not this page knows about it.' },
       ],
       choices: [{ label: 'Go on', next: true }],
     },
@@ -275,10 +276,11 @@ const ch2: Chapter = {
 const ch3: Chapter = {
   id: 'cinema',
   name: 'The cinema',
+  clock: '01.38',
   start: 'listings',
   intro: {
     title: 'Three · The seats',
-    lines: ['A cinema she went to on her own.', 'The page about it is not there any more.'],
+    lines: ['A cinema she went to on her own.', 'You never asked what she saw.'],
   },
   pages: [
     {
@@ -308,7 +310,7 @@ const ch3: Chapter = {
         { k: 'quote', text: 'Went alone in the end. Still good.', by: 'Ruth A., 23.05' },
         { k: 'gap' },
         { k: 'p', text: 'This copy of the page was saved on 3 March.', when: 'restored' },
-        { k: 'p', text: 'The film left the site last month. Somebody took this page down.' },
+        { k: 'p', text: 'The film left the site last month.' },
       ],
       choices: [{ label: 'Step away from the screen', next: true, when: 'restored' }],
     },
@@ -340,6 +342,7 @@ const DEVI_THREAD: Block[] = [
 const ch4: Chapter = {
   id: 'messages',
   name: 'The messages',
+  clock: '02.01',
   start: 'chat',
   intro: {
     title: 'Four · The messages',
@@ -355,8 +358,8 @@ const ch4: Chapter = {
         ...DEVI_THREAD,
         { k: 'gap' },
         { k: 'msg', text: 'read the drafts, love.', when: 'devi-again' },
-        { k: 'note', text: 'The chat box at the bottom is greyed out. The message never sends.', not: 'devi-again' },
-        { k: 'note', text: 'You have a bad feeling about pressing Back.', when: 'devi-again' },
+        { k: 'note', text: 'The box at the bottom says: sign in to reply. You are not going to sign in.', not: 'devi-again' },
+        { k: 'note', text: 'Devi is still online. The green dot has been there all night.', when: 'devi-again' },
       ],
       choices: [
         { label: 'Wait a minute', to: 'chat', set: ['devi-again'], know: ['devi-said'], not: 'devi-again' },
@@ -382,7 +385,7 @@ const ch4: Chapter = {
       title: 'Talkbox — Devi',
       url: 'talkbox.chat/devi',
       blocks: [
-        { k: 'p', text: 'You close the tab. It opens again by itself, on the same page, because this browser has one tab.' },
+        { k: 'p', text: 'You close the tab. It opens again by itself, on the same page.' },
         { k: 'note', text: 'Devi does not write again.' },
       ],
       choices: [{ label: 'Go on', next: true }],
@@ -393,6 +396,7 @@ const ch4: Chapter = {
 const ch5: Chapter = {
   id: 'form',
   name: 'The form',
+  clock: '02.11',
   start: 'civic',
   intro: {
     title: 'Five · The form',
@@ -424,9 +428,8 @@ const ch5: Chapter = {
         { k: 'record', lines: ['Reason select: moved into care'], when: 'reason-care' },
         { k: 'record', lines: ['Reason select: deceased'], when: 'reason-deceased' },
         { k: 'gap' },
-        { k: 'p', text: 'Thank you. The household at 14 Alder Row has been closed.' , when: 'sent' },
+        { k: 'p', text: 'Thank you. The household at 14 Alder Row has been closed.', when: 'sent' },
         { k: 'p', text: 'Allow five working days. Bins and collections have been cancelled.', when: 'sent' },
-        { k: 'note', text: 'This form does not know that it has already been sent once.', when: 'sent-once' },
         { k: 'note', text: 'One name, one address, one reason. That is a whole life in a form.', not: 'sent' },
       ],
       onEnter: { know: ['sent-once'], when: 'sent' },
@@ -447,7 +450,7 @@ const ch5: Chapter = {
           label: 'Send this form',
           set: ['sent'],
           trace: { id: 'closed2', text: '02.31  household 4471 closed again' },
-          note: 'The second time does nothing. It still happens.',
+          note: 'It will say thank you again.',
           danger: true,
           when: 'sent-once',
           not: 'sent',
@@ -485,10 +488,11 @@ const ch5: Chapter = {
 const ch6: Chapter = {
   id: 'blog',
   name: 'The page she made',
+  clock: '02.24',
   start: 'gone',
   intro: {
     title: 'Six · The page she made',
-    lines: ['She kept a page of her own.', 'It is not there any more.'],
+    lines: ['She kept a page of her own.', 'Eleven photographs of the same light.'],
   },
   backOverride: { gone: { to: 'blog' } },
   pages: [
@@ -496,13 +500,12 @@ const ch6: Chapter = {
       id: 'gone',
       title: 'lamp.page',
       url: 'lamp.page',
-      hint: 'There is nothing to click. Back has one place left to go.',
       blocks: [
         { k: 'small', text: 'lamp.page' },
         { k: 'h', text: 'This domain is for sale' },
         { k: 'p', text: '£2,400 or nearest offer. Serious enquiries only.' },
         { k: 'link', label: 'Make an offer', to: 'offer' },
-        { k: 'note', text: 'The page you were on a minute ago is not this page.' },
+        { k: 'p', text: 'Registered 2009. Renewal lapsed 12 November.' },
       ],
     },
     {
@@ -513,7 +516,7 @@ const ch6: Chapter = {
         { k: 'small', text: 'lamp.page' },
         { k: 'h', text: 'Enquiries' },
         { k: 'p', text: 'Name, email, budget. Somebody will reply within two days.' },
-        { k: 'note', text: 'You are not going to make an offer.' },
+        { k: 'p', text: 'You have £31 in your account and a van coming at seven.' },
       ],
     },
     {
@@ -529,7 +532,7 @@ const ch6: Chapter = {
         { k: 'p', text: 'I have taken this picture eleven times. This is the one where it looks right.' },
         { k: 'gap' },
         { k: 'link', label: 'Older posts (11)', to: 'older' },
-        { k: 'note', text: 'This copy came from the browser. It was saved on 3 March.' },
+        { k: 'p', text: 'Comments are closed. The last one is from 2019.' },
       ],
     },
     {
@@ -562,16 +565,23 @@ const DRAFT_BODY: Block[] = [
  *
  * Every trace before this one was a receipt. Here the receipt is the room: the
  * household is closed, the heating has been running for six hours, and the only
- * thing the player can still do is put the house out. Nothing here needs Back,
- * and that is the point — the one page that will not come back is the household.
+ * thing the player can still do is put the house out.
  */
 const chAfter: Chapter = {
   id: 'after',
   name: 'The house again',
+  clock: '03.04',
   start: 'again',
+  assume: {
+    know: ['sent-once', 'porch-on'],
+    world: [
+      { id: 'porch', text: '01.06  porch light on' },
+      { id: 'closed', text: '02.14  household 4471 closed' },
+    ],
+  },
   intro: {
     title: 'Seven · The house again',
-    lines: ['The council writes to a house with nobody in it.', 'You go back to the panel to see what it says.'],
+    lines: ['The council writes to a house with nobody in it.', 'You go back to see what it says.'],
   },
   pages: [
     {
@@ -601,7 +611,7 @@ const chAfter: Chapter = {
       blocks: [
         { k: 'small', text: 'HALE · heating' },
         { k: 'h', text: 'On · 21°', not: 'boiler-off' },
-        { k: 'p', text: 'The schedule was deleted with the household. Nothing will turn this off at ten.' , when: 'sent-once' },
+        { k: 'p', text: 'The schedule was deleted with the household. Nothing will turn this off at ten.', when: 'sent-once' },
         { k: 'p', text: 'The schedule is still set: six until ten, every day.', not: 'sent-once' },
         { k: 'h', text: 'Off', when: 'boiler-off' },
         { k: 'p', text: 'Off. Nobody will come to turn it back on.', when: 'boiler-off' },
@@ -645,7 +655,7 @@ const chAfter: Chapter = {
         { k: 'h', text: 'Locked' },
         { k: 'p', text: 'Unlocked yesterday at 21.38. Locked yesterday at 21.38.' },
         { k: 'p', text: 'The council has a key now. So does the estate agent.', when: 'sent-once' },
-        { k: 'note', text: 'The page still says locked, because a page only knows what it was told.' },
+        { k: 'p', text: 'You still have yours.', not: 'sent-once' },
       ],
     },
   ],
@@ -654,6 +664,7 @@ const chAfter: Chapter = {
 const ch7: Chapter = {
   id: 'drafts',
   name: 'The drafts',
+  clock: '03.12',
   start: 'inbox',
   intro: {
     title: 'Eight · The drafts',
@@ -702,7 +713,7 @@ const ch7: Chapter = {
         { k: 'small', text: 'POST · drafts · 21.08' },
         { k: 'h', text: 'Drafts (0)' },
         { k: 'p', text: 'Nothing here yet.' },
-        { k: 'note', text: 'This is the mailbox before she wrote it. You have never seen this page.' },
+        { k: 'p', text: 'Her chair is still where she left it.' },
         { k: 'link', label: 'Inbox', to: 'inbox' },
       ],
     },
@@ -714,7 +725,8 @@ const ch7: Chapter = {
         { k: 'small', text: 'POST · Northgate' },
         { k: 'h', text: 'Your order is packed' },
         { k: 'p', text: 'Order 8814 leaves the depot on Saturday at 6.00.' },
-        { k: 'p', text: 'This order was cancelled. Nothing will be delivered.', when: 'cancelled-once' },
+        { k: 'p', text: 'This order was cancelled at 01.19. Nothing will be delivered.', when: 'cancelled-once' },
+        { k: 'p', text: 'You confirmed this order at 01.21. It will be delivered on Saturday.', when: 'kept-once' },
       ],
     },
     {
@@ -735,7 +747,9 @@ const ch7: Chapter = {
         { k: 'small', text: 'POST · Civic' },
         { k: 'h', text: 'Household 4471 closed', when: 'sent-once' },
         { k: 'h', text: 'Household 4471 registered', not: 'sent-once' },
-                { k: 'p', text: 'We have closed this household. If this was a mistake, telephone us. Do not reply to this message.',
+        {
+          k: 'p',
+          text: 'We have closed this household. If this was a mistake, telephone us. Do not reply to this message.',
           when: 'sent-once',
         },
         { k: 'record', lines: ['Reason given: moved away'], when: 'sent-once why-moved' },
@@ -750,12 +764,13 @@ const ch7: Chapter = {
 const ch8: Chapter = {
   id: 'last',
   name: 'The last back',
+  clock: '03.18',
   start: 'draft',
   closing: true,
   backOverride: { draft: { to: 'blank' } },
   intro: {
     title: 'Nine · The last back',
-    lines: ['One page left.', 'One button left, and one more you have not used.'],
+    lines: ['One page left.', 'The tab has been open for eleven hours.'],
   },
   pages: [
     {
@@ -769,9 +784,7 @@ const ch8: Chapter = {
         ...DRAFT_BODY,
         { k: 'p', text: '— Mum' },
         { k: 'gap' },
-        { k: 'note', text: 'She wrote this and went back on it eleven times. The page still has the last one.' },
-        { k: 'note', text: 'The tab will close now. It has been open for eleven hours.' },
-        { k: 'note', text: 'You do not have to close it.' },
+        { k: 'note', text: 'The tab will close now, on its own. You do not have to help it.' },
       ],
     },
     {
@@ -783,8 +796,7 @@ const ch8: Chapter = {
         { k: 'small', text: 'POST · drafts · 21.08' },
         { k: 'h', text: 'Drafts (0)' },
         { k: 'p', text: 'Nothing here yet.' },
-        { k: 'note', text: 'You have seen it. The page has not.' },
-        { k: 'note', text: 'Close the tab. It is the only thing left that works.' },
+        { k: 'p', text: 'The tab is still open. There is one thing left that works.' },
       ],
     },
   ],

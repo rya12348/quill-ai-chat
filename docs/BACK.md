@@ -57,8 +57,14 @@ disagree. Chapter 7 is the one where the record is the room.
   did, cut the note and fix the page.
 - The trace strip is the truth. Anything the player does that leaves the
   browser must appear there, with a time.
-- The recurring object is the hall light. It starts on and the ending reports
+- The recurring object is the hall light. It starts on, and the ending reports
   what the player did to it.
+- The ending is assembled, not written once: `src/shared/back/ending.ts` reads
+  the strip and returns the night in order (the draft, the order, the form, the
+  light). Add a trace and the last screen changes.
+- Never explain the button. If a note tells the player what Back just did, cut
+  the note and fix the page.
+- The header is a clock, not a progress bar. The night runs 01.02 to 03.20.
 
 ## Known limits
 

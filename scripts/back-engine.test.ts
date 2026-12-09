@@ -18,6 +18,7 @@ import {
   open,
   type State,
 } from '../src/shared/back/engine'
+import { closingFor } from '../src/shared/back/ending'
 import { CHAPTERS, chapterAt, pageIn } from '../src/shared/back/script'
 
 function page(state: State) {
@@ -54,6 +55,35 @@ test('chapter 2: Back restores the page, never the order', () => {
     state.world.map((trace) => trace.id),
     ['cancel'],
     'the shop did not forget it',
+  )
+})
+
+test('chapter 2: the page answers the click it just took', () => {
+  let state = freshState(1)
+  state = open(state, 'order')
+  state = choose(state, choicesOf(state, page(state)).find((c) => c.label === 'Cancel this order')!)
+  const text = blocksOf(state, page(state))
+    .filter((block) => block.k === 'p')
+    .map((block) => block.text)
+    .join(' ')
+  assert.ok(text.includes('cancelled at 01.19'), 'the order page says it was cancelled')
+  assert.ok(
+    !choicesOf(state, page(state)).some((c) => c.label === 'Cancel this order'),
+    'the button is gone, so the page cannot be clicked into silence',
+  )
+})
+
+test('a receipt is printed once, even if you do it twice', () => {
+  let state = freshState(1)
+  state = open(state, 'order')
+  state = choose(state, choicesOf(state, page(state)).find((c) => c.label === 'Cancel this order')!)
+  state = goBack(state)
+  state = open(state, 'order')
+  state = choose(state, choicesOf(state, page(state)).find((c) => c.label === 'Cancel this order')!)
+  assert.deepEqual(
+    state.world.map((trace) => trace.id),
+    ['cancel'],
+    'one cancellation, one line in the strip',
   )
 })
 
@@ -153,8 +183,8 @@ test('a resumed chapter keeps what the player already did', () => {
   assert.ok(after.known.includes('sent-once'), 'the save carries what was learned')
   assert.deepEqual(
     after.world.map((trace) => trace.id),
-    ['closed'],
-    'and what left the browser',
+    ['closed', 'porch'],
+    'and what left the browser, on top of the chapter premise',
   )
   // The house reads as closed on the first page, because it is.
   const blocks = blocksOf(after, pageIn(chapterAt(after.chapter), after.page)!)
@@ -171,8 +201,8 @@ test('the house chapter cannot be left until the boiler is off', () => {
   state = choose(state, choicesOf(state, pageIn(chapterAt(state.chapter), state.page)!).find((c) => c.label === 'Turn the heating off')!)
   assert.deepEqual(
     state.world.map((trace) => trace.id),
-    ['heat-off'],
-    'turning the boiler off is a receipt, not a page state',
+    ['porch', 'closed', 'heat-off'],
+    'the chapter opens on its premise, and the boiler is a receipt, not a page state',
   )
   state = goBack(state)
   assert.ok(exit(), 'the house lets go once it is out')
@@ -232,6 +262,32 @@ test('every chapter can be finished, and every page in it can be opened', () => 
     assert.deepEqual(unreachable, [], `chapter ${index + 1} has pages nobody can open`)
     assert.ok(budget > 0, `chapter ${index + 1} ran out of search budget`)
   }
+})
+
+test('the ending is the record, not a moral', () => {
+  const world = [
+    { id: 'porch', text: '01.06  porch light on' },
+    { id: 'heat', text: '01.09  heating off' },
+    { id: 'cancel', text: '01.19  order 8814 cancelled' },
+    { id: 'closed', text: '02.14  household 4471 closed' },
+  ]
+  const lines = closingFor('kept', world)
+  assert.equal(lines[0], 'You closed the tab with the draft still in it.')
+  assert.ok(lines.some((line) => line.includes('nothing comes')), 'the cancelled order reaches the last page')
+  assert.ok(lines.some((line) => line.includes('porch light is on')), 'the light reaches the last page')
+})
+
+test('an untouched order and a dark porch read differently', () => {
+  const world = [
+    { id: 'porch-off', text: '03.07  porch light off' },
+    { id: 'closed', text: '02.14  household 4471 closed' },
+    { id: 'closed2', text: '02.31  household 4471 closed again' },
+  ]
+  const lines = closingFor('unread', world)
+  assert.ok(lines[0].includes('You are not.'), 'unreading the draft is always the first thing said')
+  assert.ok(lines.some((line) => line.includes('Nobody cancelled it')))
+  assert.ok(lines.some((line) => line.includes('told the council again')))
+  assert.ok(lines.some((line) => line.includes('the same colour as the yard')))
 })
 
 test('the tab does not close before the last chapter', () => {

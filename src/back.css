@@ -36,6 +36,18 @@
   font-family: var(--font-sans);
 }
 
+.bk-room::before {
+  /* The desk: the room has a surface, and the screen is the only light on it. */
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 24%;
+  pointer-events: none;
+  background:
+    linear-gradient(to top, rgb(26 18 12 / 0.9) 0%, rgb(26 18 12 / 0.35) 55%, transparent 100%),
+    radial-gradient(60% 100% at 50% 100%, rgb(255 178 102 / 0.1), transparent 70%);
+}
+
 .bk-room::after {
   /* A faint grain, drawn twice so it does not tile visibly. */
   content: '';
@@ -100,6 +112,12 @@
 }
 .bk-menu-btn:hover { color: #d8cdbd; background: rgb(255 255 255 / 0.05); }
 
+.bk-clock {
+  font-variant-numeric: tabular-nums;
+  color: #b3a696;
+}
+.bk-here { color: #7d7468; }
+
 /* --------------------------------------------------------------- the window */
 
 .bk-window {
@@ -110,12 +128,14 @@
   width: 100%;
   max-width: 880px;
   margin: 0 auto;
-  border-radius: 12px;
+  border: 8px solid #070606;
+  border-radius: 16px;
   background: var(--bk-chrome);
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.05),
-    0 30px 70px -30px rgb(0 0 0 / 0.9),
-    0 0 120px -40px rgb(255 186 120 / 0.14);
+    0 0 0 1px rgb(255 255 255 / 0.06),
+    inset 0 0 0 1px rgb(0 0 0 / 0.6),
+    0 40px 80px -34px rgb(0 0 0 / 0.95),
+    0 0 140px -30px rgb(255 186 120 / 0.16);
   overflow: hidden;
 }
 
@@ -234,6 +254,12 @@
   max-width: 620px;
   margin: 0 auto;
   padding: clamp(28px, 5vw, 54px) clamp(20px, 5vw, 46px) clamp(56px, 8vw, 78px);
+  animation: bk-settle 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes bk-settle {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
 
 .bk-page[data-missing='true'] {
@@ -449,14 +475,6 @@
 }
 .bk-choice[data-danger='true']:hover { border-color: #a84914; }
 
-.bk-hint {
-  margin: 26px 0 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: #8f8271;
-}
-
 /* ------------------------------------------------------------------ the foot */
 
 .bk-foot {
@@ -468,9 +486,18 @@
   margin: 0 auto;
   padding: 0 2px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  color: #6a6156;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #a79b8b;
+}
+
+.bk-foot-label {
+  flex: none;
+  padding-bottom: 2px;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #6b6153;
 }
 
 .bk-traces {
@@ -481,6 +508,8 @@
   padding: 0;
   list-style: none;
   min-height: 14px;
+  flex: 1;
+  min-width: 0;
 }
 .bk-traces li { animation: bk-fade 400ms ease both; }
 
@@ -512,6 +541,15 @@
   animation: bk-veil 220ms ease both;
 }
 @keyframes bk-veil { from { opacity: 0; } to { opacity: 1; } }
+
+.bk-title-strip {
+  justify-content: center;
+  max-width: 660px;
+  margin: 34px auto 0;
+  border-top-color: rgb(255 255 255 / 0.06);
+  color: #6a6155;
+}
+.bk-title-strip b { color: #8f8271; }
 
 .bk-card {
   width: min(560px, 100%);
@@ -576,6 +614,15 @@
   text-align: center;
 }
 
+.bk-when {
+  margin: 0 0 clamp(22px, 5vh, 40px);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #6f665a;
+}
+
 .bk-wordmark {
   margin: 0;
   font-family: var(--font-display);
@@ -591,9 +638,10 @@
   margin: 26px 0 0;
   max-width: 30ch;
   font-family: var(--font-display);
-  font-size: 18px;
-  line-height: 1.6;
-  color: #a89c8c;
+  font-size: clamp(19px, 2.4vw, 22px);
+  font-style: italic;
+  line-height: 1.55;
+  color: #b9ad9b;
 }
 
 .bk-fine {
@@ -660,25 +708,90 @@
   flex: 1;
   flex-direction: column;
   justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
   width: min(620px, 100%);
   margin: 0 auto;
-  padding: 0 clamp(14px, 3vw, 22px);
+  padding: clamp(18px, 4vh, 40px) clamp(14px, 3vw, 22px);
 }
 .bk-end p {
-  margin: 0 0 16px;
+  margin: 0 0 14px;
   font-family: var(--font-display);
-  font-size: clamp(20px, 2.6vw, 25px);
+  font-size: clamp(18px, 2.3vw, 22px);
   line-height: 1.5;
   color: #ede3d3;
 }
 .bk-end .bk-count {
-  margin: 32px 0 0;
+  margin: 26px 0 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
   line-height: 1.9;
   color: #8d8275;
   text-transform: uppercase;
+}
+
+.bk-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 18px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: #a79b8b;
+}
+.bk-strip span {
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #5f574c;
+}
+.bk-strip b {
+  font-weight: 500;
+  color: #c2b5a3;
+}
+
+/* A chapter card after the first one is a caption on the screen, not a door. */
+.bk-caption {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  left: 50%;
+  width: min(560px, calc(100% - 32px));
+  padding: 14px 18px;
+  border: 1px solid rgb(255 255 255 / 0.06);
+  border-radius: 12px;
+  background: rgb(12 10 9 / 0.86);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  text-align: center;
+  transform: translateX(-50%);
+  animation: bk-caption 2600ms ease both;
+}
+.bk-caption span {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8d8274;
+}
+.bk-caption p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.45;
+  color: #d8cdbd;
+}
+.bk-caption p + p { margin-top: 2px; }
+
+@keyframes bk-caption {
+  0% { opacity: 0; transform: translate(-50%, -4px); }
+  12%, 78% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -3px); }
 }
 .bk-end .bk-btn { align-self: flex-start; }
 .bk-end > div {
@@ -693,9 +806,17 @@
 /* The last page's two exits are the arrow and the tab's ×; nothing else works. */
 .bk-page[data-final='true'] .bk-choices { border-top-color: #dcc9ad; }
 
+@media (min-width: 1000px) {
+  .bk-p { font-size: 20px; line-height: 1.72; }
+  .bk-paper { padding-top: clamp(44px, 6vh, 64px); }
+  .bk-h { font-size: 36px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bk-veil,
   .bk-card,
+  .bk-paper,
+  .bk-caption,
   .bk-traces li,
   .bk-tab-close[data-live='true'] { animation: none; }
   .bk-choice { transition: none; }
@@ -703,7 +824,7 @@
 
 @media (max-width: 640px) {
   .bk-stage { padding: 8px 6px 6px; gap: 6px; }
-  .bk-window { border-radius: 10px; }
+  .bk-window { border-width: 5px; border-radius: 12px; }
   .bk-tabs { height: 32px; }
   .bk-foot-note { display: none; }
   .bk-paper { padding: 24px 18px 44px; }
