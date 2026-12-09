@@ -21,6 +21,7 @@ import { refreshAdTags } from './lib/ad-tags'
 import { usePageTraffic } from './lib/traffic'
 import { Analytics } from './pages/Analytics'
 import { Arcade } from './pages/Arcade'
+import { BackGame } from './pages/BackGame'
 import { Browser } from './pages/Browser'
 import { BrowserAgent } from './pages/BrowserAgent'
 import { BrowserView } from './pages/BrowserView'
@@ -117,6 +118,9 @@ function PageTraffic() {
 function PageViewAds() {
   const { pathname } = useLocation()
   useEffect(() => {
+    // BACK is one story read in the dark. An in-page card over chapter one is
+    // the one thing that would break it, so the game asks for none.
+    if (pathname === '/back') return
     refreshAdTags()
   }, [pathname])
   return null
@@ -244,6 +248,10 @@ function Gate() {
           {/* The front door: every app and every game in one place. */}
           <Route index element={<Arcade />} />
           <Route path="chat" element={<Chat />} />
+          {/* One tab, one button, eight chapters. Its own surface: the room
+              needs the whole window, and the game is about the browser, so no
+              sidebar sits beside it. */}
+          <Route path="back" element={<BackGame />} />
           <Route path="daily" element={<Daily />} />
           <Route path="daily/fake" element={<RealOrFake />} />
           <Route path="daily/join" element={<Join />} />
