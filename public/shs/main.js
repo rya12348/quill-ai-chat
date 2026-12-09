@@ -95,6 +95,11 @@ const liteWhy = !lite ? '' : pick === 'lite' ? 'the light path was asked for' : 
 const liteSource = pick === 'auto' ? (gpu.weak ? 'machine' : '') : pick
 let dead = false
 let drawAcc = 0
+// the picture shrinks by itself when the machine cannot hold it: 1 is the
+// full size for this machine, and it only ever goes down
+let quality = 1
+let drawN = 0
+let drawT = 0
 
 function showGpuNotice() {
   const box = document.createElement('div')
@@ -207,7 +212,7 @@ scene.add(hallLight)
 const worldData = buildWorld(scene, { lite })
 let shadowX = 1e9
 let shadowZ = 1e9
-const { colliders, stairs, campus, campusBox, school } = worldData
+const { colliders, stairs, campus, campusBox, school, indoor, lobby } = worldData
 const EYE = 1.64
 const FLOOR_H = worldData.box.floor
 
@@ -597,6 +602,11 @@ function frame(now) {
     P.yaw += dt * 0.03
   }
   const inside = inPoly(school, P.x, P.z) && !DATA.building.holes.some((h) => inPoly(h, P.x, P.z))
+  // out in the lot there is a wall between the player and every desk, chair
+  // and ceiling light in the school: they are not drawn until he walks in.
+  // The panel behind the front doors keeps the doorway from showing sky.
+  indoor.visible = inside
+  if (lobby) lobby.visible = !inside
   const bob = P.moving ? Math.sin(P.bob) * 0.028 : 0
   camera.position.set(P.x, P.y + EYE + bob, P.z)
   camera.rotation.set(P.pitch, P.yaw + Math.PI, 0)
@@ -628,6 +638,29 @@ function frame(now) {
     }
   }
   renderer.render(scene, camera)
+  // Watch the real frame rate. A laptop on battery, a hot GPU or a driver
+  // that switched to software drawing can turn a smooth page into a frozen
+  // one; when that happens the buffer gets smaller before the tab gives up.
+  if (running) {
+    drawN += 1
+    const span = now - drawT
+    if (span > 2500) {
+      const fps = (drawN * 1000) / span
+      drawN = 0
+      drawT = now
+      if (fps < 18 && quality > 0.32) {
+        quality = Math.max(0.32, quality * 0.55)
+        fitRenderer()
+        // only a machine that is still slow at the smallest picture keeps the
+        // light path for the next visit; a single slow patch changes nothing
+        if (quality <= 0.32) remember('lite')
+      } else if (fps > 50 && quality < 1) {
+        // a slow patch is not a slow machine: one step back up when it clears
+        quality = Math.min(1, quality / 0.55)
+        fitRenderer()
+      }
+    }
+  }
   if (!first) {
     first = true
     $('loading').classList.remove('on')
@@ -641,6 +674,10 @@ function frame(now) {
 
 $('start').addEventListener('click', () => {
   running = true
+  // the frame watch starts at the first played frame, not at the load: the
+  // build blocks the page for seconds and that is not a slow graphics card
+  drawN = 0
+  drawT = performance.now()
   $('title').classList.remove('on')
   $('hud').classList.add('on')
   grab()
@@ -652,8 +689,8 @@ $('start').addEventListener('click', () => {
 function fitRenderer() {
   const w = Math.max(1, window.innerWidth)
   const h = Math.max(1, window.innerHeight)
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
-  const budget = lite ? 1.4e6 : 2.2e6
+  const dpr = Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.5)
+  const budget = (lite ? 9e5 : 2.2e6) * quality
   const scale = Math.min(1, Math.sqrt(budget / (w * h * dpr * dpr)))
   renderer.setPixelRatio(dpr * scale)
   renderer.setSize(w, h, true)
@@ -674,6 +711,7 @@ P.z = -128
 P.yaw = Math.PI / 2
 buildMap()
 onResize()
+drawT = performance.now()
 $('where').textContent = locationName(P.x, P.z, P.floor)
 
 // the title card says which picture is on, and offers the other one
@@ -769,6 +807,7 @@ body.clean #dot,body.clean #act,body.clean #toast{display:none}`
   toastEl.id = 'toast'
   document.body.append(dot, act, toastEl)
   let toastT = 0
+  let actText = ''
   const say = (m) => {
     toastEl.textContent = m
     toastEl.style.opacity = '1'
@@ -996,8 +1035,14 @@ body.clean #dot,body.clean #act,body.clean #toast{display:none}`
       if (ball.v.lengthSq() > 0.04 || tennis.v.lengthSq() > 0.04) sun.shadow.needsUpdate = true
       step(ball, ballMesh, dt, 0.975)
       step(tennis, tennisMesh, dt, 0.985)
-      act.innerHTML = prompt()
-      act.style.opacity = act.innerHTML ? '1' : '0'
+      // the prompt is the same string on most frames: only a change costs a
+      // parse of the HTML
+      const said = prompt()
+      if (said !== actText) {
+        actText = said
+        act.innerHTML = said
+        act.style.opacity = said ? '1' : '0'
+      }
     }
     if (toastT > 0) {
       toastT -= dt

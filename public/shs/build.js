@@ -1145,6 +1145,12 @@ export function buildWorld(scene, opts = {}) {
   }
 
   /* ---------------- interior ---------------- */
+  // The inside of the school goes in one group: a player out in the lot is
+  // behind a wall he cannot see through, so a thousand desks, two thousand
+  // door panels and the ceiling lights are not drawn for him at all. In the
+  // software path this was half of every frame.
+  const indoor = new THREE.Group()
+  const indoorFrom = world.children.length
   const CELL_W = 7.6
   const CELL_D = 6.6
   const corridors = { x: 5, z: 4 }
@@ -1658,7 +1664,12 @@ export function buildWorld(scene, opts = {}) {
     world.add(fount)
   }
 
+  /* ---------------- done with the inside ---------------- */
+  for (const o of world.children.slice(indoorFrom)) indoor.add(o)
+  world.add(indoor)
+
   /* ---------------- entrance ---------------- */
+  let lobby = null
   {
     // the west side faces the parking lot: put the front doors there
     // the doors go on the wall nearest the middle of the parking lot
@@ -1686,6 +1697,14 @@ export function buildWorld(scene, opts = {}) {
       sign.position.set(mx + nx * 0.8, 4.7, mz + nz * 0.8)
       sign.rotation.y = Math.atan2(nx, nz)
       world.add(sign)
+      // With the player out in the lot the inside of the school is not drawn,
+      // so this opening would look through the building to the sky. One dark
+      // panel behind the doors stands in for the lobby, and it goes away as
+      // soon as the player walks in and the real hall is there.
+      lobby = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 4.3), new THREE.MeshLambertMaterial({ color: '#4b4941' }))
+      lobby.position.set(mx - nx * 1.8, 2.15, mz - nz * 1.8)
+      lobby.rotation.y = Math.atan2(nx, nz)
+      world.add(lobby)
     }
   }
 
@@ -1740,6 +1759,8 @@ export function buildWorld(scene, opts = {}) {
 
   return {
     world,
+    indoor,
+    lobby,
     entry,
     colliders,
     box: { ...SB, floor: FLOOR, wallH: WALL_H },
