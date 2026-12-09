@@ -241,13 +241,13 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
   const showIcon = Boolean(icon) && iconTry < 2
   const to = sitePath(site)
 
-  const className = 'group flex flex-col items-center gap-1.5 focus-visible:outline-none'
+  const className = 'group flex flex-col items-center gap-2 focus-visible:outline-none'
 
   const label = (
     <>
       <span
         ref={tileRef}
-        className="grid aspect-square w-full place-items-center overflow-hidden rounded-[16px] border border-line bg-surface shadow-card transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:shadow-dialog group-focus-visible:ring-2 group-focus-visible:ring-accent/40"
+        className="grid aspect-square w-full place-items-center overflow-hidden rounded-[20px] border border-line bg-surface shadow-card transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:shadow-dialog group-focus-visible:ring-2 group-focus-visible:ring-accent/40"
         style={showIcon ? undefined : { backgroundColor: site.color }}
       >
         {showIcon && near ? (
@@ -258,13 +258,13 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setIconTry((n) => n + 1)}
-            className="size-[62%] object-contain"
+            className="size-[58%] object-contain"
           />
         ) : (
-          <span className="text-[22px] font-semibold text-white/95">{site.name.slice(0, 1).toUpperCase()}</span>
+          <span className="text-[28px] font-semibold text-white/95">{site.name.slice(0, 1).toUpperCase()}</span>
         )}
       </span>
-      <span className="line-clamp-1 w-full text-center text-[12px] font-medium text-muted transition-colors group-hover:text-fg">
+      <span className="line-clamp-1 w-full text-center text-[13px] font-medium text-muted transition-colors group-hover:text-fg">
         {site.name}
       </span>
     </>
@@ -375,6 +375,52 @@ function Tile({
 }
 
 /**
+ * An app in the big top row, the same size as a top game.
+ *
+ * Omegle is the app people open first, and the row at the top of the page is
+ * where they look for it. The tile opens the gate, like the small app tiles do.
+ */
+function AppBanner({ site, onOpen }: { site: InkSite; onOpen: () => void }) {
+  const icon = site.icon ?? siteIconPath(site.url ?? '')
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title={site.name}
+      aria-label={site.name}
+      className="group relative block h-[190px] overflow-hidden rounded-lg shadow-card transition-transform duration-150 hover:z-10 hover:-translate-y-0.5 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:h-[clamp(150px,17vw,230px)]"
+      style={{ backgroundColor: site.color }}
+    >
+      <span className="absolute inset-0 grid place-items-center pb-8">
+        {icon ? (
+          <img
+            src={icon}
+            alt=""
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="size-[40%] rounded-[22%] object-contain"
+          />
+        ) : (
+          <span className="text-[46px] font-semibold text-white/95">{site.name.slice(0, 1).toUpperCase()}</span>
+        )}
+      </span>
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3 pt-14 sm:p-4 sm:pt-20">
+        <span className="block truncate text-[17px] font-semibold leading-tight text-white sm:text-[19px]">
+          {site.name}
+        </span>
+        <span
+          aria-hidden="true"
+          className="mt-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-white/65"
+        >
+          App
+        </span>
+      </span>
+    </button>
+  )
+}
+
+/**
  * Ink's home: everything it opens, in one place.
  *
  * Apps go through Ink's proxy (`/proxy?s=<handle>`); games go through Ink's own
@@ -421,6 +467,9 @@ export function Arcade() {
   }, [playing])
 
   const apps = useMemo(() => INK_SITES.filter((site) => site.url || site.app), [])
+
+  // The top row leads with Omegle: it is the app people ask for by name.
+  const topApp = useMemo(() => apps.find((site) => site.id === 'omegle'), [apps])
 
   // Only categories the catalogue actually carries, in the shelf's own order.
   const categories = useMemo(() => {
@@ -632,9 +681,27 @@ export function Arcade() {
             <h2 id="arcade-top" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
               Top games
             </h2>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {TOP_GAMES.map((game, index) => (
-                <Tile key={game.slug} game={game} top wide={index === 0} plays={counts.get(gameCode(game))} />
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {topApp && (
+                <AppBanner site={topApp} onOpen={() => setGate({ site: topApp, path: sitePath(topApp) })} />
+              )}
+              {TOP_GAMES.map((game) => (
+                <Tile key={game.slug} game={game} top plays={counts.get(gameCode(game))} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Apps sit right under the top row: they were one small line below the
+            promos, and most people never scrolled that far. */}
+        {shownApps.length > 0 && (
+          <section className="mt-4 px-1" aria-labelledby="arcade-apps">
+            <h2 id="arcade-apps" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
+              Apps
+            </h2>
+            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(78px,1fr))] gap-x-2.5 gap-y-3 sm:grid-cols-[repeat(auto-fit,minmax(92px,1fr))] sm:gap-x-3 sm:gap-y-4">
+              {shownApps.map((site) => (
+                <AppTile key={site.id} site={site} onOpen={(next, path) => setGate({ site: next, path })} />
               ))}
             </div>
           </section>
@@ -649,80 +716,77 @@ export function Arcade() {
             so a second copy would only fill the first. */}
         <NativeAdCard />
 
-        {/* Butter is the one game Ink makes itself, and it sat three clicks
-            deep behind a shelf of borrowed ones. It goes above the Apps row so
-            the first thing on the page is the thing worth coming back for. */}
-        <section className="mt-4 px-1" aria-labelledby="arcade-butter">
-          <div className="relative overflow-hidden rounded-tile border border-line bg-surface p-4 shadow-card sm:p-5">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full opacity-70 blur-2xl"
-              style={{ background: 'radial-gradient(circle, rgba(30,93,76,0.30), transparent 70%)' }}
-            />
-            <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-accent">Today on Ink</p>
-                <h2
-                  id="arcade-butter"
-                  className="mt-1 font-display text-[26px] font-semibold tracking-[-0.02em] text-fg"
-                >
-                  Butter
-                </h2>
-                <p className="mt-1 max-w-[52ch] text-[13px] leading-relaxed text-muted">
-                  krillion
-                </p>
+        {/* Ink's own two games. They used to be two full-width cards stacked,
+            which pushed the Apps row off the screen, so they are now one compact
+            bar each, side by side. */}
+        <div className="mt-3 grid gap-2 px-1 md:grid-cols-2">
+          <section aria-labelledby="arcade-butter">
+            <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-tile border border-line bg-surface px-3.5 py-3 shadow-card">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -right-12 -top-16 size-40 rounded-full opacity-70 blur-2xl"
+                style={{ background: 'radial-gradient(circle, rgba(30,93,76,0.30), transparent 70%)' }}
+              />
+              <div className="relative min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">Today on Ink</p>
+                <div className="flex items-baseline gap-2">
+                  <h2
+                    id="arcade-butter"
+                    className="font-display text-[19px] font-semibold tracking-[-0.02em] text-fg"
+                  >
+                    Butter
+                  </h2>
+                  <p className="truncate text-[12px] text-muted">krillion</p>
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="relative flex shrink-0 items-center gap-1.5">
                 <Link
                   to="/butter"
-                  className="inline-flex h-10 items-center rounded-control bg-fg px-4 text-[13.5px] font-semibold text-bg transition-opacity hover:opacity-90"
+                  className="inline-flex h-8 items-center rounded-control bg-fg px-3 text-[12.5px] font-semibold text-bg transition-opacity hover:opacity-90"
                 >
-                  Play today's
+                  Play
                 </Link>
                 <Link
                   to="/butter/party"
-                  className="inline-flex h-10 items-center rounded-control border border-line px-4 text-[13.5px] font-medium text-fg transition-colors hover:bg-surface-2"
+                  className="inline-flex h-8 items-center rounded-control border border-line px-3 text-[12.5px] font-medium text-fg transition-colors hover:bg-surface-2"
                 >
                   Party
                 </Link>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* Ink's second own game: a real site through the proxy, one question.
-            A card rather than a tile, because the game is not a Poki embed. */}
-        <section className="mt-4 px-1" aria-labelledby="arcade-geoweb">
-          <div className="relative overflow-hidden rounded-tile border border-line bg-surface p-4 shadow-card sm:p-5">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -right-24 -top-24 size-64 rounded-full opacity-70 blur-2xl"
-              style={{ background: 'radial-gradient(circle, rgba(66,133,244,0.22), transparent 70%)' }}
-            />
-            <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-accent">New game on Ink</p>
-                <h2
-                  id="arcade-geoweb"
-                  className="mt-1 font-display text-[26px] font-semibold tracking-[-0.02em] text-fg"
-                >
-                  GeoWeb
-                </h2>
-                <p className="mt-1 max-w-[52ch] text-[13px] leading-relaxed text-muted">
-                  A real site with the address hidden. Poke around it, then drop a pin on the city where it is made.
-                </p>
+          {/* Ink's second own game: a real site through the proxy, one question. */}
+          <section aria-labelledby="arcade-geoweb">
+            <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-tile border border-line bg-surface px-3.5 py-3 shadow-card">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -right-12 -top-16 size-40 rounded-full opacity-70 blur-2xl"
+                style={{ background: 'radial-gradient(circle, rgba(66,133,244,0.22), transparent 70%)' }}
+              />
+              <div className="relative min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">New game on Ink</p>
+                <div className="flex items-baseline gap-2">
+                  <h2
+                    id="arcade-geoweb"
+                    className="font-display text-[19px] font-semibold tracking-[-0.02em] text-fg"
+                  >
+                    GeoWeb
+                  </h2>
+                  <p className="truncate text-[12px] text-muted">Pin the city behind a real site.</p>
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="relative flex shrink-0 items-center gap-1.5">
                 <Link
                   to="/geo"
-                  className="inline-flex h-10 items-center rounded-control bg-fg px-4 text-[13.5px] font-semibold text-bg transition-opacity hover:opacity-90"
+                  className="inline-flex h-8 items-center rounded-control bg-fg px-3 text-[12.5px] font-semibold text-bg transition-opacity hover:opacity-90"
                 >
-                  Play GeoWeb
+                  Play
                 </Link>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
 
         {/* Pages somebody built in Build and published. They are documents on
             this origin, so they open in their own tab rather than in the app. */}
@@ -759,19 +823,6 @@ export function Arcade() {
                     <Trash2 className="size-3.5" />
                   </button>
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {shownApps.length > 0 && (
-          <section className="mt-4 px-1" aria-labelledby="arcade-apps">
-            <h2 id="arcade-apps" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
-              Apps
-            </h2>
-            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(62px,1fr))] gap-x-2.5 gap-y-3">
-              {shownApps.map((site) => (
-                <AppTile key={site.id} site={site} onOpen={(next, path) => setGate({ site: next, path })} />
               ))}
             </div>
           </section>
