@@ -1,0 +1,970 @@
+/**
+ * Simsbury High School, built from the real campus data.
+ *
+ * Every footprint in here comes from OpenStreetMap: the building outline
+ * (64 corners, one courtyard hole), the parking lot, the tennis courts,
+ * the track, the baseball and softball fields, the turf, the pond, the
+ * bleachers and the footpaths. Nothing is guessed except the inside of the
+ * building, which no public map carries: the rooms are laid out on a grid
+ * inside the real outline, with two floors and stairs.
+ */
+import * as THREE from 'three'
+import { REAL } from './real.js'
+
+const TAU = Math.PI * 2
+const rand = (a, b) => a + Math.random() * (b - a)
+export const DATA = REAL
+
+/* ------------------------------------------------------------------ */
+/* textures                                                            */
+/* ------------------------------------------------------------------ */
+
+function canvas(w, h) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  return [c, c.getContext('2d')]
+}
+
+function tex(c, rx = 1, ry = 1) {
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(rx, ry)
+  t.anisotropy = 4
+  t.encoding = THREE.sRGBEncoding
+  return t
+}
+
+function brickTex() {
+  const [c, x] = canvas(512, 512)
+  x.fillStyle = '#8e4c3b'
+  x.fillRect(0, 0, 512, 512)
+  const bw = 64
+  const bh = 26
+  for (let r = 0; r < 20; r++) {
+    const off = r % 2 ? bw / 2 : 0
+    for (let i = -1; i < 9; i++) {
+      const v = Math.random() * 0.14 - 0.07
+      x.fillStyle = `rgb(${150 + v * 110}, ${80 + v * 60}, ${62 + v * 45})`
+      x.fillRect(i * bw + off + 2, r * bh + 2, bw - 4, bh - 4)
+    }
+  }
+  for (let i = 0; i < 2400; i++) {
+    x.fillStyle = `rgba(0,0,0,${Math.random() * 0.07})`
+    x.fillRect(Math.random() * 512, Math.random() * 512, 2, 2)
+  }
+  return tex(c)
+}
+
+function grassTex(base = '#436b38', light = '#4f7a3f') {
+  const [c, x] = canvas(512, 512)
+  x.fillStyle = base
+  x.fillRect(0, 0, 512, 512)
+  for (let i = 0; i < 8; i++) {
+    x.fillStyle = i % 2 ? light : base
+    x.fillRect(0, i * 64, 512, 64)
+  }
+  for (let i = 0; i < 9000; i++) {
+    x.fillStyle = Math.random() > 0.5 ? 'rgba(20,40,15,.10)' : 'rgba(190,210,150,.07)'
+    x.fillRect(Math.random() * 512, Math.random() * 512, 2, 3)
+  }
+  return tex(c)
+}
+
+function turfTex() {
+  const [c, x] = canvas(512, 512)
+  x.fillStyle = '#3d7a44'
+  x.fillRect(0, 0, 512, 512)
+  for (let i = 0; i < 8; i++) {
+    x.fillStyle = i % 2 ? '#427f49' : '#39723f'
+    x.fillRect(0, i * 64, 512, 64)
+  }
+  for (let i = 0; i < 5000; i++) {
+    x.fillStyle = 'rgba(255,255,255,.05)'
+    x.fillRect(Math.random() * 512, Math.random() * 512, 1, 2)
+  }
+  return tex(c)
+}
+
+function courtTex() {
+  const [c, x] = canvas(512, 1024)
+  x.fillStyle = '#2f6f52'
+  x.fillRect(0, 0, 512, 1024)
+  x.fillStyle = '#3d7ea6'
+  x.fillRect(28, 28, 456, 968)
+  x.strokeStyle = '#f2f5f2'
+  x.lineWidth = 6
+  x.strokeRect(76, 76, 360, 872)
+  x.strokeRect(44, 44, 424, 936)
+  x.beginPath(); x.moveTo(44, 512); x.lineTo(468, 512); x.stroke()
+  x.beginPath(); x.moveTo(256, 76); x.lineTo(256, 512 - 120); x.stroke()
+  x.beginPath(); x.moveTo(256, 512 + 120); x.lineTo(256, 948); x.stroke()
+  x.beginPath(); x.moveTo(76, 512 - 120); x.lineTo(436, 512 - 120); x.stroke()
+  x.beginPath(); x.moveTo(76, 512 + 120); x.lineTo(436, 512 + 120); x.stroke()
+  x.beginPath(); x.moveTo(256, 76); x.lineTo(256, 948); x.stroke()
+  x.strokeStyle = 'rgba(255,255,255,.5)'
+  x.lineWidth = 4
+  x.beginPath(); x.moveTo(44, 512 - 180); x.lineTo(468, 512 - 180); x.stroke()
+  x.beginPath(); x.moveTo(44, 512 + 180); x.lineTo(468, 512 + 180); x.stroke()
+  return tex(c)
+}
+
+function trackTex() {
+  const [c, x] = canvas(1024, 1024)
+  x.fillStyle = '#b4503a'
+  x.fillRect(0, 0, 1024, 1024)
+  for (let i = 0; i < 9000; i++) {
+    x.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`
+    x.fillRect(Math.random() * 1024, Math.random() * 1024, 3, 3)
+  }
+  x.strokeStyle = 'rgba(255,255,255,.7)'
+  x.lineWidth = 2
+  for (let i = 1; i < 9; i++) {
+    x.beginPath()
+    x.ellipse(512, 512, 140 + i * 22, 300 + i * 22, 0, 0, TAU)
+    x.stroke()
+  }
+  return tex(c)
+}
+
+function diamondTex() {
+  const [c, x] = canvas(512, 512)
+  x.fillStyle = '#4c7039'
+  x.fillRect(0, 0, 512, 512)
+  for (let i = 0; i < 6000; i++) {
+    x.fillStyle = 'rgba(30,50,20,.12)'
+    x.fillRect(Math.random() * 512, Math.random() * 512, 2, 2)
+  }
+  x.save()
+  x.translate(120, 400)
+  x.rotate(-Math.PI / 4)
+  x.fillStyle = '#a9835b'
+  x.fillRect(-30, -30, 330, 330)
+  x.restore()
+  x.strokeStyle = 'rgba(255,255,255,.75)'
+  x.lineWidth = 3
+  x.beginPath(); x.moveTo(120, 400); x.lineTo(290, 230); x.beginPath(); x.moveTo(120, 400); x.lineTo(290, 230); x.stroke()
+  x.beginPath(); x.moveTo(290, 230); x.lineTo(460, 400); x.stroke()
+  x.fillStyle = '#fff'
+  for (const [bx, by] of [[120, 400], [290, 230], [460, 400]]) x.fillRect(bx - 5, by - 5, 10, 10)
+  return tex(c)
+}
+
+function windowTex() {
+  const [c, x] = canvas(128, 192)
+  const g = x.createLinearGradient(0, 0, 0, 192)
+  g.addColorStop(0, '#65869b')
+  g.addColorStop(0.45, '#37566a')
+  g.addColorStop(1, '#243b47')
+  x.fillStyle = g
+  x.fillRect(0, 0, 128, 192)
+  x.fillStyle = 'rgba(235,245,255,.16)'
+  x.beginPath(); x.moveTo(0, 0); x.lineTo(128, 0); x.lineTo(0, 130); x.fill()
+  x.strokeStyle = '#d8d4c8'
+  x.lineWidth = 10
+  x.strokeRect(0, 0, 128, 192)
+  x.lineWidth = 6
+  x.beginPath(); x.moveTo(0, 96); x.lineTo(128, 96); x.stroke()
+  return tex(c)
+}
+
+function chainTex() {
+  const [c, x] = canvas(128, 128)
+  x.strokeStyle = 'rgba(165,172,176,.55)'
+  x.lineWidth = 1.5
+  for (let i = -16; i < 32; i++) {
+    x.beginPath(); x.moveTo(i * 8, 0); x.lineTo(i * 8 + 128, 128); x.stroke()
+    x.beginPath(); x.moveTo(i * 8 + 128, 0); x.lineTo(i * 8, 128); x.stroke()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(4, 1)
+  t.encoding = THREE.sRGBEncoding
+  return t
+}
+
+function signTex(lines, opts = {}) {
+  const w = opts.w || 512
+  const h = opts.h || 128
+  const [c, x] = canvas(w, h)
+  x.fillStyle = opts.bg || '#0f2b25'
+  x.fillRect(0, 0, w, h)
+  x.strokeStyle = opts.fg || '#d8c07a'
+  x.lineWidth = 6
+  x.strokeRect(8, 8, w - 16, h - 16)
+  x.fillStyle = opts.fg || '#d8c07a'
+  x.textAlign = 'center'
+  x.textBaseline = 'middle'
+  const list = Array.isArray(lines) ? lines : [lines]
+  list.forEach((line, i) => {
+    x.font = `bold ${opts.size || 54}px Arial`
+    x.fillText(line, w / 2, h / 2 + (i - (list.length - 1) / 2) * (opts.size || 54) * 1.15)
+  })
+  return tex(c)
+}
+
+function terrazzoTex() {
+  const [c, x] = canvas(512, 512)
+  x.fillStyle = '#d3cec2'
+  x.fillRect(0, 0, 512, 512)
+  for (let i = 0; i < 1800; i++) {
+    x.fillStyle = ['#8f8a7d', '#e8e3d5', '#a99f8c'][i % 3]
+    x.globalAlpha = 0.3
+    x.beginPath()
+    x.arc(Math.random() * 512, Math.random() * 512, Math.random() * 1.6, 0, TAU)
+    x.fill()
+  }
+  x.globalAlpha = 1
+  return tex(c, 30, 8)
+}
+
+/* ------------------------------------------------------------------ */
+/* small shape helpers                                                 */
+/* ------------------------------------------------------------------ */
+
+function shapeOf(pts, holes = []) {
+  const s = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)))
+  for (const h of holes) s.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))))
+  return s
+}
+
+function polysOf(shape) {
+  const geo = new THREE.ShapeGeometry(shape, 4)
+  geo.rotateX(-Math.PI / 2)
+  return geo
+}
+
+export function inPoly(pts, x, z) {
+  let inside = false
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i]
+    const [xj, zj] = pts[j]
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
+  }
+  return inside
+}
+
+function bboxOf(pts) {
+  let x1 = Infinity, z1 = Infinity, x2 = -Infinity, z2 = -Infinity
+  for (const [x, z] of pts) {
+    x1 = Math.min(x1, x); x2 = Math.max(x2, x)
+    z1 = Math.min(z1, z); z2 = Math.max(z2, z)
+  }
+  return { x1, z1, x2, z2, w: x2 - x1, d: z2 - z1, cx: (x1 + x2) / 2, cz: (z1 + z2) / 2 }
+}
+
+/* ------------------------------------------------------------------ */
+/* world                                                               */
+/* ------------------------------------------------------------------ */
+
+export function buildWorld(scene) {
+  const world = new THREE.Group()
+  scene.add(world)
+
+  const colliders = [] // {x1,z1,x2,z2,floor} or {seg:[ax,az,bx,bz],floor}
+  const colliderAt = (x1, z1, x2, z2, floor = 0) => {
+    colliders.push({ x1: Math.min(x1, x2), z1: Math.min(z1, z2), x2: Math.max(x1, x2), z2: Math.max(z1, z2), floor })
+  }
+  // a wall that is not on an axis needs a segment, not a box round it
+  const wallSegCollider = (ax, az, bx, bz, floor = 0) => {
+    colliders.push({ seg: [ax, az, bx, bz], floor, r: 0.3 })
+  }
+
+  const M = {
+    brick: new THREE.MeshLambertMaterial({ map: brickTex() }),
+    glass: new THREE.MeshLambertMaterial({ color: '#a9c4ce', transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+    window: new THREE.MeshLambertMaterial({ map: windowTex(), emissive: '#1d2c35', emissiveIntensity: 0.3 }),
+    trim: new THREE.MeshLambertMaterial({ color: '#cfc8b8' }),
+    roof: new THREE.MeshLambertMaterial({ color: '#5b5d5f' }),
+    concrete: new THREE.MeshLambertMaterial({ color: '#b9b6ad' }),
+    asphalt: new THREE.MeshLambertMaterial({ color: '#4b4d50' }),
+    metal: new THREE.MeshLambertMaterial({ color: '#8d949a' }),
+    darkMetal: new THREE.MeshLambertMaterial({ color: '#3a4045' }),
+    chain: new THREE.MeshLambertMaterial({ map: chainTex(), transparent: true, alphaTest: 0.15, side: THREE.DoubleSide }),
+    white: new THREE.MeshLambertMaterial({ color: '#eeeadd' }),
+    red: new THREE.MeshLambertMaterial({ color: '#9d2f33' }),
+    gold: new THREE.MeshLambertMaterial({ color: '#d8c07a' }),
+    drywall: new THREE.MeshLambertMaterial({ map: (() => {
+      const [c, x] = canvas(32, 256)
+      const g = x.createLinearGradient(0, 0, 0, 256)
+      g.addColorStop(0, '#ded8ca')
+      g.addColorStop(0.63, '#e6e0d2')
+      g.addColorStop(0.64, '#8a9187')
+      g.addColorStop(0.66, '#7d857c')
+      g.addColorStop(0.9, '#7d857c')
+      g.addColorStop(0.91, '#c9c2b2')
+      g.addColorStop(1, '#b9b2a3')
+      x.fillStyle = g
+      x.fillRect(0, 0, 32, 256)
+      return tex(c)
+    })() }),
+    terrazzo: new THREE.MeshLambertMaterial({ map: terrazzoTex() }),
+    ceiling: new THREE.MeshLambertMaterial({ color: '#e9e6dd' }),
+    light: new THREE.MeshBasicMaterial({ color: '#fdfbf3' }),
+    wood: new THREE.MeshLambertMaterial({ color: '#a8794a' }),
+    greens: new THREE.MeshLambertMaterial({ color: '#1f6b4f' }),
+    locker: new THREE.MeshLambertMaterial({ color: '#2f6b6a' }),
+    trunk: new THREE.MeshLambertMaterial({ color: '#574434' }),
+    water: new THREE.MeshLambertMaterial({ color: '#3b5f66' }),
+    stone: new THREE.MeshLambertMaterial({ color: '#9a988f' }),
+    tire: new THREE.MeshLambertMaterial({ color: '#24262a' }),
+    car: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
+    seat: new THREE.MeshLambertMaterial({ color: '#5a1520' }),
+    grass: new THREE.MeshLambertMaterial({ map: grassTex() }),
+    turf: new THREE.MeshLambertMaterial({ map: turfTex() }),
+    track: new THREE.MeshLambertMaterial({ map: trackTex() }),
+    court: new THREE.MeshLambertMaterial({ map: courtTex() }),
+    diamond: new THREE.MeshLambertMaterial({ map: diamondTex() }),
+  }
+
+  const planeGeo = new THREE.PlaneGeometry(1, 1)
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1)
+  const tf = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const one = new THREE.Vector3(1, 1, 1)
+  const pos = new THREE.Vector3()
+
+  function flatPoly(pts, mat, y = 0.03, holes = []) {
+    const geo = polysOf(shapeOf(pts, holes))
+    const m = new THREE.Mesh(geo, mat)
+    m.position.y = y
+    world.add(m)
+    return m
+  }
+
+  function flat(w, d, mat, x, z, y = 0.03) {
+    const m = new THREE.Mesh(planeGeo, mat)
+    m.rotation.x = -Math.PI / 2
+    m.scale.set(w, d, 1)
+    m.position.set(x, y, z)
+    world.add(m)
+    return m
+  }
+
+  function box(w, h, d, mat, x, z, y = 0) {
+    const m = new THREE.Mesh(boxGeo, mat)
+    m.scale.set(w, h, d)
+    m.position.set(x, y + h / 2, z)
+    world.add(m)
+    return m
+  }
+
+  /* ---------------- ground and the property ---------------- */
+  const CB = bboxOf(DATA.campus)
+  flat(1400, 1400, new THREE.MeshLambertMaterial({ color: '#4a6a3d' }), CB.cx, CB.cz, -0.06)
+  const campusGrass = M.grass.clone()
+  campusGrass.map = M.grass.map.clone()
+  campusGrass.map.needsUpdate = true
+  campusGrass.map.repeat.set(CB.w / 22, CB.d / 22)
+  flatPoly(DATA.campus, campusGrass, 0)
+
+  // tree line and a low fence at the property line
+  const school = DATA.building.outer
+  const SB = bboxOf(school)
+
+  /* ---------------- paths and roads ---------------- */
+  const byKind = { footway: [], path: [], service: [], cycleway: [], residential: [], secondary: [], tertiary: [], unclassified: [] }
+  for (const line of DATA.lines) {
+    if (byKind[line.k]) byKind[line.k].push(line)
+  }
+  function ribbons(lines, width, y, mat) {
+    const posArr = []
+    const idx = []
+    const uvArr = []
+    let base = 0
+    let run = 0
+    for (const line of lines) {
+      let prev = null
+      for (const [x, z] of line.pts) {
+        if (prev) {
+          const dx = x - prev[0]
+          const dz = z - prev[1]
+          const len = Math.hypot(dx, dz)
+          if (len > 0.2) {
+            const nx = (-dz / len) * (width / 2)
+            const nz = (dx / len) * (width / 2)
+            posArr.push(
+              prev[0] - nx, y, prev[1] - nz, prev[0] + nx, y, prev[1] + nz,
+              x - nx, y, z - nz, x + nx, y, z + nz,
+            )
+            uvArr.push(0, run, 0, run + 1, 1, run, 1, run + 1)
+            idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2)
+            base += 4
+            run += 1
+          }
+        }
+        prev = [x, z]
+      }
+    }
+    if (!posArr.length) return
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2))
+    geo.setIndex(idx)
+    geo.computeVertexNormals()
+    const m = new THREE.Mesh(geo, mat)
+    world.add(m)
+  }
+  ribbons([...byKind.footway, ...byKind.path, ...byKind.cycleway], 1.9, 0.08, new THREE.MeshLambertMaterial({ color: '#b5b2a8' }))
+  ribbons([...byKind.service, ...byKind.unclassified], 6.4, 0.06, M.asphalt)
+  ribbons([...byKind.residential, ...byKind.secondary, ...byKind.tertiary], 8, 0.045, M.asphalt)
+
+  /* ---------------- parking ---------------- */
+  const parkingPolys = DATA.polys.filter((p) => p.k === 'parking')
+  for (const p of parkingPolys) {
+    flatPoly(p.pts, M.asphalt, 0.07)
+    const b = bboxOf(p.pts)
+    // stall lines, two banks of rows
+    const linePos = []
+    const lineGeo = []
+    let n = 0
+    for (let z = b.z1 + 6; z < b.z2 - 4; z += 17) {
+      for (let x = b.x1 + 4; x < b.x2 - 2; x += 2.9) {
+        if (!inPoly(p.pts, x, z)) continue
+        linePos.push([x, z])
+        n++
+      }
+    }
+    const lines = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.12, 5.4), M.white, n)
+    let i = 0
+    for (const [x, z] of linePos) {
+      tf.compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), one)
+      lines.setMatrixAt(i++, tf)
+    }
+    lines.instanceMatrix.needsUpdate = true
+    world.add(lines)
+    // cars
+    const carSpots = linePos.filter((_, k) => k % 3 === 0).slice(0, 40)
+    const carGeo = new THREE.BoxGeometry(4.4, 1.0, 1.9)
+    const cars = new THREE.InstancedMesh(carGeo, M.car, carSpots.length)
+    const tops = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.7, 1.75), M.window, carSpots.length)
+    const colors = ['#3f5f8a', '#8a3a3a', '#9aa0a4', '#e9e6dd', '#2b2e33', '#4d6b57']
+    const carQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0))
+    carSpots.forEach(([x, z], k) => {
+      tf.compose(new THREE.Vector3(x, 0.55, z), carQ, one)
+      cars.setMatrixAt(k, tf)
+      cars.setColorAt(k, new THREE.Color(colors[k % colors.length]))
+      tf.compose(new THREE.Vector3(x, 1.4, z), carQ, one)
+      tops.setMatrixAt(k, tf)
+      colliderAt(x - 1, z - 2.2, x + 1, z + 2.2, 0)
+    })
+    cars.instanceColor.needsUpdate = true
+    cars.instanceMatrix.needsUpdate = true
+    tops.instanceMatrix.needsUpdate = true
+    world.add(cars, tops)
+  }
+
+  /* ---------------- fields and courts ---------------- */
+  const pitchMats = {
+    american_football: M.turf,
+    lacrosse: M.turf,
+    field_hockey: M.turf,
+    baseball: M.diamond,
+    softball: M.diamond,
+  }
+  for (const p of DATA.polys) {
+    if (p.k === 'parking' || p.k === 'building' || p.k === 'water' || p.k === 'tennis' || p.k === 'track' || p.k === 'bleachers') continue
+    if (p.k === 'athletics') {
+      flatPoly(p.pts, M.track, 0.05)
+      continue
+    }
+    const m = pitchMats[p.sport]
+    if (!m) continue
+    const b = bboxOf(p.pts)
+    const mat = m.clone()
+    if (mat.map) {
+      mat.map = mat.map.clone()
+      mat.map.needsUpdate = true
+      // the shape gives UVs in metres, so a repeat of 1/18 tiles every 18 m
+      mat.map.repeat.set(1 / 18, 1 / 18)
+    }
+    flatPoly(p.pts, mat, 0.045)
+  }
+
+  // baseball and softball get a diamond painted over the outfield
+  for (const p of DATA.polys) {
+    if (p.sport !== 'baseball' && p.sport !== 'softball') continue
+    const b = bboxOf(p.pts)
+    const infield = new THREE.Mesh(polysOf(shapeOf(p.pts)), M.diamond)
+    infield.position.y = 0.06
+    world.add(infield)
+  }
+
+  // the track: the ring itself, with its lanes
+  for (const p of DATA.polys.filter((f) => f.k === 'track')) {
+    const b = bboxOf(p.pts)
+    const mat = M.track.clone()
+    mat.map = mat.map.clone()
+    mat.map.needsUpdate = true
+    const tb = bboxOf(p.pts)
+    // one texture across the whole oval, so the lanes follow the ring
+    mat.map.repeat.set(1 / tb.w, 1 / tb.d)
+    flatPoly(p.pts, mat, 0.035)
+  }
+
+  // tennis courts, one by one, with nets and a fence
+  const tennis = DATA.polys.filter((p) => p.k === 'tennis')
+  for (const t of tennis) {
+    const b = bboxOf(t.pts)
+    const courtMat = M.court.clone()
+    courtMat.map = M.court.map.clone()
+    courtMat.map.needsUpdate = true
+    courtMat.map.repeat.set(1 / b.w, 1 / b.d)
+    const m = new THREE.Mesh(polysOf(shapeOf(t.pts)), courtMat)
+    m.position.y = 0.08
+    world.add(m)
+    // net across the short middle of the court
+    const alongZ = b.d > b.w
+    const netW = alongZ ? b.w - 1 : b.d - 1
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(netW, 0.9), new THREE.MeshLambertMaterial({ color: '#1b1d1f', transparent: true, opacity: 0.65, side: THREE.DoubleSide }))
+    net.position.set(b.cx, 0.7, b.cz)
+    net.rotation.y = alongZ ? 0 : Math.PI / 2
+    world.add(net)
+    for (const s of [-1, 1]) {
+      box(0.09, 1.1, 0.09, M.darkMetal, b.cx + (alongZ ? (s * netW) / 2 : 0), b.cz + (alongZ ? 0 : (s * netW) / 2), 0.08)
+    }
+  }
+  if (tennis.length) {
+    const all = tennis.flatMap((t) => t.pts)
+    const b = bboxOf(all)
+    const fence = (x1, z1, x2, z2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1)
+      const m = new THREE.Mesh(planeGeo, M.chain)
+      m.scale.set(len, 3.2, 1)
+      m.position.set((x1 + x2) / 2, 1.6, (z1 + z2) / 2)
+      m.rotation.y = Math.atan2(-(z2 - z1), x2 - x1)
+      world.add(m)
+      colliderAt(Math.min(x1, x2) - 0.2, Math.min(z1, z2) - 0.2, Math.max(x1, x2) + 0.2, Math.max(z1, z2) + 0.2, 0)
+    }
+    const pad = 6
+    fence(b.x1 - pad, b.z1 - pad, b.x2 + pad, b.z1 - pad)
+    fence(b.x1 - pad, b.z2 + pad, b.x2 + pad, b.z2 + pad)
+    fence(b.x1 - pad, b.z1 - pad, b.x1 - pad, b.z1 + 4)
+    fence(b.x1 - pad, b.z2 - 4, b.x1 - pad, b.z2 + pad)
+    fence(b.x2 + pad, b.z1 - pad, b.x2 + pad, b.z1 + 4)
+    fence(b.x2 + pad, b.z2 - 4, b.x2 + pad, b.z2 + pad)
+  }
+
+  /* ---------------- pond ---------------- */
+  for (const p of DATA.polys.filter((f) => f.k === 'water')) {
+    flatPoly(p.pts, M.water, 0.055)
+  }
+
+  /* ---------------- bleachers ---------------- */
+  for (const p of DATA.polys.filter((f) => f.k === 'bleachers')) {
+    const b = bboxOf(p.pts)
+    for (let i = 0; i < 8; i++) box(b.w, 0.42, 0.9, M.metal, b.cx, b.z1 + 1.2 + i * 1.1, 0.18 + i * 0.42)
+    colliderAt(b.x1, b.z1, b.x2, b.z2, 0)
+    box(b.w, 0.25, b.d, M.concrete, b.cx, b.cz, 0)
+  }
+
+  /* ---------------- trees ---------------- */
+  {
+    const spots = []
+    const campus = DATA.campus
+    for (let i = 0; i < campus.length; i++) {
+      const [x1, z1] = campus[i]
+      const [x2, z2] = campus[(i + 1) % campus.length]
+      const len = Math.hypot(x2 - x1, z2 - z1)
+      const n = Math.floor(len / 14)
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n
+        spots.push([x1 + (x2 - x1) * t + rand(-4, 4), z1 + (z2 - z1) * t + rand(-4, 4)])
+      }
+    }
+    // scan a few hundred random points across the property for open lawn
+    for (let i = 0; i < 400; i++) {
+      const x = CB.x1 + Math.random() * CB.w
+      const z = CB.z1 + Math.random() * CB.d
+      if (!inPoly(campus, x, z)) continue
+      if (inPoly(school, x, z)) continue
+      if (DATA.polys.some((p) => inPoly(p.pts, x, z))) continue
+      if (Math.random() < 0.6) continue
+      spots.push([x, z])
+    }
+    const geoTrunk = new THREE.CylinderGeometry(0.22, 0.34, 4.6, 6)
+    const geoLeaf = new THREE.IcosahedronGeometry(2.7, 1)
+    const trunks = new THREE.InstancedMesh(geoTrunk, M.trunk, spots.length)
+    const leaves = new THREE.InstancedMesh(geoLeaf, new THREE.MeshLambertMaterial({ color: '#ffffff' }), spots.length)
+    const cols = ['#a8542a', '#8f7a34', '#6e6a2c', '#b2703a', '#5c6b34']
+    spots.forEach(([x, z], i) => {
+      const s = 0.85 + Math.random() * 0.5
+      tf.compose(new THREE.Vector3(x, 2.3 * s, z), new THREE.Quaternion(), new THREE.Vector3(s, s, s))
+      trunks.setMatrixAt(i, tf)
+      tf.compose(
+        new THREE.Vector3(x, 5.3 * s, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random(), Math.random(), 0)),
+        new THREE.Vector3(s * 1.1, s * 0.95, s * 1.1),
+      )
+      leaves.setMatrixAt(i, tf)
+      leaves.setColorAt(i, new THREE.Color(cols[i % cols.length]))
+    })
+    trunks.instanceMatrix.needsUpdate = true
+    leaves.instanceMatrix.needsUpdate = true
+    leaves.instanceColor.needsUpdate = true
+    world.add(trunks, leaves)
+  }
+
+  /* ---------------- the school ---------------- */
+  const FLOOR = 4.45
+  const WALL_H = 8.9
+  const brickMat = M.brick
+  brickMat.map.repeat.set(1, 1)
+
+  // wall segments along the real outline, each with windows
+  const edges = []
+  for (let i = 0; i < school.length; i++) {
+    const a = school[i]
+    const b = school[(i + 1) % school.length]
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (len < 0.4) continue
+    edges.push({ a, b, len })
+  }
+  const brickAt = (len) => {
+    const mat = M.brick.clone()
+    mat.map = M.brick.map.clone()
+    mat.map.needsUpdate = true
+    mat.map.repeat.set(Math.max(1, len / 4.4), Math.max(1, WALL_H / 4.4))
+    return mat
+  }
+  // the front doors: the west wall nearest the middle of the parking lot
+  const lot = DATA.polys.find((p) => p.k === 'parking')
+  const lb = lot ? bboxOf(lot.pts) : { cx: -90, cz: -120 }
+  let entry = null
+  for (const e of edges) {
+    const mx = (e.a[0] + e.b[0]) / 2
+    const mz = (e.a[1] + e.b[1]) / 2
+    const dx = (e.b[0] - e.a[0]) / e.len
+    const dz = (e.b[1] - e.a[1]) / e.len
+    // a wall that faces the lot: its normal points west, so the wall itself
+    // runs north-south
+    if (Math.abs(dx) > 0.5 || -dz > -0.5) continue
+    const score = Math.hypot(mx - lb.cx, mz - lb.cz)
+    if (!entry || score < entry.score) entry = { e, score, mx, mz, dx, dz, nx: -dz, nz: dx }
+  }
+  const winPts = []
+  for (const e of edges) {
+    const dx = (e.b[0] - e.a[0]) / e.len
+    const dz = (e.b[1] - e.a[1]) / e.len
+    const nx = -dz
+    const nz = dx
+    // a box is long on its X axis, so this turns that axis onto the edge
+    const angle = Math.atan2(-dz, dx)
+    const cx = (e.a[0] + e.b[0]) / 2
+    const cz = (e.a[1] + e.b[1]) / 2
+    if (entry && entry.e === e) {
+      // a real 9 m opening in the facade, with a lintel over it
+      const opening = 9
+      const piece = e.len / 2 - opening / 2
+      for (const s of [-1, 1]) {
+        if (piece <= 0.5) continue
+        const px = cx + dx * s * (opening / 2 + piece / 2)
+        const pz = cz + dz * s * (opening / 2 + piece / 2)
+        const m = box(piece, WALL_H, 0.5, brickAt(piece), px, pz, 0)
+        m.rotation.y = angle
+        wallSegCollider(px - (dx * piece) / 2, pz - (dz * piece) / 2, px + (dx * piece) / 2, pz + (dz * piece) / 2)
+      }
+      const lint = box(opening, WALL_H - 4, 0.55, brickAt(opening), cx, cz, 4)
+      lint.rotation.y = angle
+    } else {
+      const m = box(e.len, WALL_H, 0.5, brickAt(e.len), cx, cz, 0)
+      m.rotation.y = angle
+      wallSegCollider(e.a[0], e.a[1], e.b[0], e.b[1])
+    }
+    // windows every 4.2 m, both floors, on the outside face
+    const n = Math.floor(e.len / 4.2)
+    for (let i = 1; i < n; i++) {
+      const t = i / n
+      const wx = e.a[0] + (e.b[0] - e.a[0]) * t + nx * 0.32
+      const wz = e.a[1] + (e.b[1] - e.a[1]) * t + nz * 0.32
+      winPts.push({ x: wx, z: wz, angle: Math.atan2(nx, nz), y: 2.3 })
+      winPts.push({ x: wx, z: wz, angle: Math.atan2(nx, nz), y: 6.1 })
+    }
+  }
+  {
+    const wg = new THREE.PlaneGeometry(2.1, 2.5)
+    const wins = new THREE.InstancedMesh(wg, M.window, winPts.length)
+    winPts.forEach((w, i) => {
+      tf.compose(new THREE.Vector3(w.x, w.y, w.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, w.angle, 0)), one)
+      wins.setMatrixAt(i, tf)
+    })
+    wins.instanceMatrix.needsUpdate = true
+    wins.frustumCulled = false
+    world.add(wins)
+  }
+  // courtyard walls: the holes in the outline
+  for (const hole of DATA.building.holes) {
+    for (let i = 0; i < hole.length; i++) {
+      const a = hole[i]
+      const b = hole[(i + 1) % hole.length]
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+      if (len < 0.5) continue
+      const m = box(len, WALL_H, 0.4, brickAt(len), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0)
+      m.rotation.y = Math.atan2(-(b[1] - a[1]), b[0] - a[0])
+      const dx = (b[0] - a[0]) / len
+      const dz = (b[1] - a[1]) / len
+      const cx = (a[0] + b[0]) / 2
+      const cz = (a[1] + b[1]) / 2
+      wallSegCollider(a[0], a[1], b[0], b[1])
+    }
+  }
+
+  // roof and floors, with the courtyard and the stairwells as holes
+  const holes = DATA.building.holes.slice()
+  const stairs = []
+  {
+    // three stairwells on corridor intersections, spread across the building
+    const cand = [
+      [SB.x1 + SB.w * 0.22, SB.z1 + SB.d * 0.35],
+      [SB.x1 + SB.w * 0.55, SB.z1 + SB.d * 0.62],
+      [SB.x1 + SB.w * 0.8, SB.z1 + SB.d * 0.3],
+    ]
+    for (const [sx, sz] of cand) {
+      if (!inPoly(school, sx, sz)) continue
+      stairs.push({ x: sx, z: sz, w: 4.2, d: 9.5, dir: 'z' })
+    }
+  }
+
+  const roofShape = shapeOf(school, DATA.building.holes)
+  for (const s of stairs) {
+    roofShape.holes.push(new THREE.Path(rectPts(s.x - s.w / 2, s.z - s.d / 2, s.w, s.d).map(([x, z]) => new THREE.Vector2(x, -z))))
+  }
+  const roof = new THREE.Mesh(polysOf(roofShape), M.roof)
+  roof.position.y = WALL_H
+  world.add(roof)
+  const slab = new THREE.Mesh(polysOf(roofShape), M.terrazzo)
+  slab.position.y = FLOOR
+  world.add(slab)
+  const groundFloor = new THREE.Mesh(polysOf(shapeOf(school, DATA.building.holes)), M.terrazzo)
+  groundFloor.position.y = 0.1
+  world.add(groundFloor)
+  const ceil = new THREE.Mesh(polysOf(shapeOf(school, DATA.building.holes)), M.ceiling)
+  ceil.position.y = FLOOR - 0.12
+  ceil.rotation.x = Math.PI / 2 // face down, into the room
+  world.add(ceil)
+  const ceil2 = new THREE.Mesh(polysOf(roofShape), M.ceiling)
+  ceil2.position.y = WALL_H - 0.12
+  ceil2.rotation.x = Math.PI / 2
+  world.add(ceil2)
+
+  function rectPts(x, z, w, d) {
+    return [[x, z], [x + w, z], [x + w, z + d], [x, z + d]]
+  }
+
+  // stairs: a ramp in each stairwell, with rails
+  for (const s of stairs) {
+    const run = s.d - 2.4
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(s.w - 0.6, 0.25, Math.hypot(run, FLOOR)), M.concrete)
+    ramp.position.set(s.x, FLOOR / 2, s.z)
+    ramp.rotation.x = -Math.atan2(FLOOR, run)
+    world.add(ramp)
+    for (const dx of [-1, 1]) {
+      box(0.18, 1.05, s.d, M.trim, s.x + (dx * (s.w - 0.3)) / 2, s.z, 0.9)
+      box(0.18, 1.05, s.d, M.trim, s.x + (dx * (s.w - 0.3)) / 2, s.z, FLOOR + 0.9)
+    }
+    colliderAt(s.x - s.w / 2, s.z - s.d / 2, s.x - s.w / 2 + 0.2, s.z + s.d / 2, 0)
+    colliderAt(s.x + s.w / 2 - 0.2, s.z - s.d / 2, s.x + s.w / 2, s.z + s.d / 2, 0)
+  }
+
+  /* ---------------- interior ---------------- */
+  const CELL_W = 7.6
+  const CELL_D = 6.6
+  const corridors = { x: 5, z: 4 }
+  const wallSegs = [] // per floor
+  const rooms = []
+  const deskSpots = []
+  const lockerSpots = []
+  const lightSpots = []
+  const cols = Math.ceil(SB.w / CELL_W)
+  const rows = Math.ceil(SB.d / CELL_D)
+
+  function cellInside(i, j) {
+    const cx = SB.x1 + (i + 0.5) * CELL_W
+    const cz = SB.z1 + (j + 0.5) * CELL_D
+    if (!inPoly(school, cx, cz)) return false
+    for (const h of DATA.building.holes) if (inPoly(h, cx, cz)) return false
+    return true
+  }
+
+  for (let f = 0; f < 2; f++) {
+    const y = f === 0 ? 0 : FLOOR
+    const segs = []
+    const addWall = (x1, z1, x2, z2) => segs.push({ x1, z1, x2, z2 })
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        if (!cellInside(i, j)) continue
+        const x1 = SB.x1 + i * CELL_W
+        const z1 = SB.z1 + j * CELL_D
+        const x2 = x1 + CELL_W
+        const z2 = z1 + CELL_D
+        const cx = (x1 + x2) / 2
+        const cz = (z1 + z2) / 2
+        const isHall = i % corridors.x === 0 || j % corridors.z === 0
+        if (isHall) {
+          lightSpots.push([cx, cz, y + FLOOR - 0.35, true])
+          if (i % corridors.x === 0 && j % 2 === 0) lockerSpots.push([x1 + 0.55, cz, y, 0])
+          continue
+        }
+        rooms.push({ f, x: cx, z: cz })
+        deskSpots.push([cx - 1.6, cz], [cx + 1.6, cz], [cx, cz - 1.6], [cx, cz + 1.6])
+        lightSpots.push([cx, cz, y + FLOOR - 0.35, false])
+        // one doorway in the middle of every wall that leads somewhere
+        const gap = 1.15
+        if (cellInside(i + 1, j)) {
+          addWall(x2, z1, x2, cz - gap)
+          addWall(x2, cz + gap, x2, z2)
+        }
+        if (cellInside(i - 1, j)) {
+          addWall(x1, z1, x1, cz - gap)
+          addWall(x1, cz + gap, x1, z2)
+        }
+        if (cellInside(i, j + 1)) {
+          addWall(x1, z2, cx - gap, z2)
+          addWall(cx + gap, z2, x2, z2)
+        }
+        if (cellInside(i, j - 1)) {
+          addWall(x1, z1, cx - gap, z1)
+          addWall(cx + gap, z1, x2, z1)
+        }
+      }
+    }
+    wallSegs.push({ f, segs })
+  }
+
+  // instanced interior walls
+  for (const { f, segs } of wallSegs) {
+    const g = new THREE.BoxGeometry(1, FLOOR - 0.2, 0.16)
+    // keep the lobby clear: no room walls within 8 m of the front doors
+    const kept = entry
+      ? segs.filter((s) => Math.hypot((s.x1 + s.x2) / 2 - entry.mx, (s.z1 + s.z2) / 2 - entry.mz) >= 8)
+      : segs
+    const inst = new THREE.InstancedMesh(g, M.drywall, kept.length)
+    let i = 0
+    for (const s of kept) {
+      const len = Math.hypot(s.x2 - s.x1, s.z2 - s.z1)
+      if (len < 0.1) continue
+              const ang = Math.atan2(-(s.z2 - s.z1), s.x2 - s.x1)
+        tf.compose(
+          new THREE.Vector3((s.x1 + s.x2) / 2, (f === 0 ? 0.1 : FLOOR + 0.1) + (FLOOR - 0.2) / 2, (s.z1 + s.z2) / 2),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ang, 0)),
+        new THREE.Vector3(len, 1, 1),
+      )
+      inst.setMatrixAt(i++, tf)
+      if (Math.abs(s.x1 - s.x2) < 0.01) colliderAt(s.x1 - 0.12, Math.min(s.z1, s.z2), s.x1 + 0.12, Math.max(s.z1, s.z2), f + 1)
+      else colliderAt(Math.min(s.x1, s.x2), s.z1 - 0.12, Math.max(s.x1, s.x2), s.z1 + 0.12, f + 1)
+    }
+    inst.count = i
+    inst.instanceMatrix.needsUpdate = true
+    inst.frustumCulled = false
+    world.add(inst)
+  }
+
+  // desks, lockers, ceiling lights
+  {
+    const dg = new THREE.BoxGeometry(1.35, 0.07, 0.72)
+    const desks = new THREE.InstancedMesh(dg, M.wood, deskSpots.length * 2)
+    let n = 0
+    for (const [x, z] of deskSpots) {
+      for (const dy of [0, FLOOR]) {
+        tf.compose(new THREE.Vector3(x, 0.82 + dy, z), new THREE.Quaternion(), one)
+        desks.setMatrixAt(n++, tf)
+      }
+    }
+    desks.count = n
+    desks.instanceMatrix.needsUpdate = true
+    world.add(desks)
+
+    const lg = new THREE.BoxGeometry(0.64, 1.9, 0.44)
+    const lockers = new THREE.InstancedMesh(lg, M.locker, lockerSpots.length * 2)
+    n = 0
+    for (const [x, z, y] of lockerSpots) {
+      tf.compose(new THREE.Vector3(x, y + 1.05, z), new THREE.Quaternion(), one)
+      lockers.setMatrixAt(n++, tf)
+    }
+    lockers.count = n
+    lockers.instanceMatrix.needsUpdate = true
+    world.add(lockers)
+
+    const pg = new THREE.PlaneGeometry(1.5, 0.5)
+    const panels = new THREE.InstancedMesh(pg, M.light, lightSpots.length)
+    n = 0
+    for (const [x, z, y] of lightSpots) {
+      tf.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), one)
+      panels.setMatrixAt(n++, tf)
+    }
+    panels.count = n
+    panels.instanceMatrix.needsUpdate = true
+    world.add(panels)
+  }
+
+  /* ---------------- entrance ---------------- */
+  {
+    // the west side faces the parking lot: put the front doors there
+    // the doors go on the wall nearest the middle of the parking lot
+    const lot = DATA.polys.find((p) => p.k === 'parking')
+    const lb = lot ? bboxOf(lot.pts) : { cx: -90, cz: -120 }
+    if (entry) {
+      const e = entry.e
+      const mx = (e.a[0] + e.b[0]) / 2
+      const mz = (e.a[1] + e.b[1]) / 2
+      const dx = (e.b[0] - e.a[0]) / e.len
+      const dz = (e.b[1] - e.a[1]) / e.len
+      const ang = Math.atan2(-dz, dx)
+      const nx = -dz
+      const nz = dx
+      // canopy and glass doors, pushed out from the wall
+      const canopy = box(10, 0.32, 5.2, M.trim, mx + nx * 2.4, mz + nz * 2.4, 3.9)
+      canopy.rotation.y = ang
+      // the doors stand open either side of a middle walkway
+      for (const s of [-1, 1]) {
+        const door = box(3, 3.4, 0.3, M.glass, mx + nx * 0.5 + dx * s * 3.1, mz + nz * 0.5 + dz * s * 3.1, 0.1)
+        door.rotation.y = ang
+      }
+      box(10, 0.16, 3.4, M.concrete, mx + nx * 2.2, mz + nz * 2.2, 0.08).rotation.y = ang
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.5), new THREE.MeshLambertMaterial({ map: signTex('SIMSBURY HIGH SCHOOL', { w: 768, h: 128, size: 50 }) }))
+      sign.position.set(mx + nx * 0.8, 4.7, mz + nz * 0.8)
+      sign.rotation.y = Math.atan2(nx, nz)
+      world.add(sign)
+    }
+  }
+
+  /* ---------------- fence at the property line ---------------- */
+  {
+    const postGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.4, 5)
+    const postSpots = []
+    const campus = DATA.campus
+    for (let i = 0; i < campus.length; i++) {
+      const [x1, z1] = campus[i]
+      const [x2, z2] = campus[(i + 1) % campus.length]
+      const len = Math.hypot(x2 - x1, z2 - z1)
+      const n = Math.round(len / 9)
+      for (let k = 0; k <= n; k++) postSpots.push([x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n])
+      const m = new THREE.Mesh(planeGeo, M.chain)
+      m.scale.set(len, 2.4, 1)
+      m.position.set((x1 + x2) / 2, 1.2, (z1 + z2) / 2)
+      m.rotation.y = Math.atan2(-(z2 - z1), x2 - x1)
+      world.add(m)
+    }
+    const posts = new THREE.InstancedMesh(postGeo, M.metal, postSpots.length)
+    postSpots.forEach(([x, z], i) => {
+      tf.compose(new THREE.Vector3(x, 1.2, z), new THREE.Quaternion(), one)
+      posts.setMatrixAt(i, tf)
+    })
+    posts.instanceMatrix.needsUpdate = true
+    world.add(posts)
+  }
+
+  return {
+    world,
+    entry,
+    colliders,
+    box: { ...SB, floor: FLOOR, wallH: WALL_H },
+    stairs,
+    campus: DATA.campus,
+    campusBox: CB,
+    school,
+    holes: DATA.building.holes,
+    inPoly,
+    bboxOf,
+  }
+}
