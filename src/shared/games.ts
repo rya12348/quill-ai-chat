@@ -80,9 +80,15 @@ export function gameCategoryColor(category: string): string {
  * The front row, in order: what a teenager actually opens first, mixing Poki's
  * hits with the classics. One game per franchise here — its sequels wait
  * further down.
+ *
+ * The first three are the big tiles at the top of the home page (see `isHero`
+ * in `Arcade.tsx`): Retro Bowl and the two GTAs. They are the games people
+ * come looking for by name, so they must not sit below the fold.
  */
 const FEATURED = [
   'retro-bowl',
+  'gta-san-andreas',
+  'gta-vice-city',
   'subway-surfers',
   'temple-run-2',
   'smash-karts',
@@ -96,7 +102,6 @@ const FEATURED = [
   'crossy-road',
   'five-nights-at-freddys',
   'monkey-mart',
-  'gta-san-andreas',
   'snow-rider-3d',
   'fruit-ninja',
   'cookie-clicker',
@@ -108,7 +113,6 @@ const FEATURED = [
   'level-devil',
   'fortride-open-world',
   'mr-bullet',
-  'gta-vice-city',
   'granny',
   'pokemon-emerald',
   'papas-freezeria',

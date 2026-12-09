@@ -37,12 +37,21 @@ function framedUrl(path: string, contentOrigin: string | undefined): string {
 /** Tiles rendered at a time. The whole catalogue at once would stall a Chromebook. */
 const PAGE = 96
 
+/** Every twelfth tile runs double size, so the grid reads as a mosaic. */
+const isHero = (index: number) => index % 12 === 0
+
 /**
- * The big tiles: the first three (Retro Bowl, GTA San Andreas, GTA Vice City —
- * see `FEATURED`) fill the top row, then every twelfth tile runs double size so
- * the rest of the grid reads as a mosaic.
+ * The three games that sit under the sky at full size.
+ *
+ * The Games grid starts below Butter, GeoWeb and the Apps row, which is more
+ * than a screen down on a Chromebook, so a game a person came looking for by
+ * name could not be seen without scrolling. These three are the ones people ask
+ * for, so they get their own row at the top of the page. While it is shown the
+ * grid leaves them out, so no game appears twice.
  */
-const isHero = (index: number) => index < 3 || index % 12 === 0
+const TOP_SLUGS = ['retro-bowl', 'gta-san-andreas', 'gta-vice-city']
+const BY_SLUG = new Map(CATALOG.map((game) => [game.slug, game]))
+const TOP_GAMES = TOP_SLUGS.map((slug) => BY_SLUG.get(slug)).filter((game): game is CatalogGame => Boolean(game))
 
 /**
  * One game, edge to edge.
@@ -280,6 +289,49 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
 }
 
 /**
+ * One of the three big tiles under the sky: the cover, the name, the category.
+ * On a phone the first one takes the full width so the two GTAs still fit in
+ * the same row beneath it, side by side.
+ */
+function TopTile({ game, plays, wide }: { game: CatalogGame; plays?: number; wide?: boolean }) {
+  return (
+    <Link
+      to={gamePath(game)}
+      onClick={openSponsored}
+      className={cx(
+        'group relative block h-[190px] overflow-hidden rounded-lg bg-surface shadow-card transition-transform duration-150 hover:z-10 hover:-translate-y-0.5 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:h-[clamp(150px,17vw,230px)]',
+        wide && 'col-span-2 sm:col-span-1',
+      )}
+    >
+      <span className="absolute inset-0 block" style={{ backgroundColor: gameCategoryColor(game.category) }}>
+        <img
+          src={gameThumbUrl(game)}
+          alt=""
+          loading="eager"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="size-full object-cover opacity-95 transition-opacity group-hover:opacity-100"
+        />
+      </span>
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3 pt-14 sm:p-4 sm:pt-20">
+        <span className="block truncate font-semibold leading-tight text-white text-[17px] sm:text-[19px]">
+          {game.title}
+        </span>
+        <span className="mt-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-white/65">
+          {game.category}
+        </span>
+      </span>
+      {plays ? (
+        <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+          <Flame className="size-2.5" />
+          {plays} today
+        </span>
+      ) : null}
+    </Link>
+  )
+}
+
+/**
  * The click that opens a game is the click that pays.
  *
  * The sponsored tab opens with the tile itself, so there is no sheet and no
@@ -407,13 +459,18 @@ export function Arcade() {
     [apps, needle],
   )
 
+  // The big row is the unfiltered front door; a search or a category takes over
+  // the grid alone, so its results and its count stay complete.
+  const showingTop = category === 'All' && !needle
+
   const games = useMemo(() => {
     return CATALOG.filter((game) => {
+      if (showingTop && TOP_SLUGS.includes(game.slug)) return false
       if (category !== 'All' && game.category !== category) return false
       if (needle && !game.title.toLowerCase().includes(needle)) return false
       return true
     })
-  }, [category, needle])
+  }, [category, needle, showingTop])
 
   /**
    * What is being played today, from the shelf's own counter.
@@ -587,6 +644,21 @@ export function Arcade() {
       </section>
 
       <div className="mx-auto w-full max-w-[1680px] px-2 pb-16 pt-5 md:px-4">
+        {/* The three games people ask for by name, at full size and above the
+            fold. The rest of the catalogue follows below. */}
+        {showingTop && TOP_GAMES.length > 0 && (
+          <section className="px-1" aria-labelledby="arcade-top">
+            <h2 id="arcade-top" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
+              Top games
+            </h2>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {TOP_GAMES.map((game, index) => (
+                <TopTile key={game.slug} game={game} plays={counts.get(gameCode(game))} wide={index === 0} />
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Above the fold, and now the native banner rather than the 300×250.
             Adsterra's statistics for this site: the native unit earned $18.58
             CPM on 24 impressions while the 300×250 earned $0.00 on 381 and the
