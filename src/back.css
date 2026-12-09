@@ -662,6 +662,7 @@
   justify-content: center;
   width: min(620px, 100%);
   margin: 0 auto;
+  padding: 0 clamp(14px, 3vw, 22px);
 }
 .bk-end p {
   margin: 0 0 16px;
