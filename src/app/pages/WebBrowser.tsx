@@ -4,7 +4,7 @@ import { useLocation } from 'react-router'
 
 import { useFrameOrigin } from '../lib/useFrameOrigin'
 import { siteUrlFromCode } from '../../shared/sites'
-import { PlayAdStrip } from '../components/AdUnit'
+import { NativeAdCard, PlayAdStrip } from '../components/AdUnit'
 import { refreshAdTagsForSection } from '../lib/ad-tags'
 
 /**
@@ -246,7 +246,10 @@ export function WebBrowser() {
       </div>
       {/* The app view is where a session spends its time, and it had no
           sponsorship of its own: a bar along the bottom of the frame is the one
-          placement that does not cover the site a person opened. */}
+          placement that does not cover the site a person opened. The native card
+          earns more per view than anything else Ink carries, so it sits above
+          that bar instead of only on the shelf. */}
+      <NativeAdCard className="shrink-0 border-t border-line bg-bg px-3 pb-1 pt-2" />
       <PlayAdStrip />
     </main>
   )

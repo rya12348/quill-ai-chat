@@ -29,7 +29,7 @@ const NATIVE_ATTR = 'data-ink-adsterra-native'
  * box for the rest of the session. The previous tag is removed first, so two
  * runs of the same script never sit in the page at once.
  */
-export function NativeAdCard() {
+export function NativeAdCard({ className = 'mt-5 px-1' }: { className?: string }) {
   useEffect(() => {
     if (typeof window === 'undefined' || window.top !== window.self) return
 
@@ -50,11 +50,14 @@ export function NativeAdCard() {
   }, [])
 
   return (
-    <div className="mt-5 px-1">
+    <div className={className}>
       <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">Sponsored</span>
       <div
         id={ADSTERRA_NATIVE_BANNER.containerId}
-        className="mt-1.5"
+        // The height is reserved before the script answers: an empty container
+        // collapsed to nothing and left the "Sponsored" label floating alone,
+        // and a filled one then pushed the page down as a person read it.
+        className="mt-1.5 min-h-[96px]"
         // Adsterra writes its cards with `href="//"` and only replaces that once
         // it has a real click URL. `//` resolves against the current page, so the
         // click lands on Ink's own home — the card looks broken and the click is

@@ -184,8 +184,11 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           />
         )}
       </div>
-      {/* The only placement on this page: the shelf's units are below the game
-          grid and a player never sees them again once a game is open. */}
+      {/* The shelf's one paying unit left with the shelf, so the play page
+          carries it too: a session that was all gameplay showed this strip and
+          nothing else. It sits above the strip, so the game keeps the full
+          width and the bar stays the last thing before the edge. */}
+      <NativeAdCard className="shrink-0 border-t border-line bg-bg px-3 pb-1 pt-2" />
       <PlayAdStrip />
     </main>
   )
