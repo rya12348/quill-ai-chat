@@ -1012,6 +1012,7 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
       ? page.html
       : installFrameBridge(page.html, {
           proxyUrl,
+          siteOrigin: new URL(page.finalUrl).origin,
           gameStartUrl: new URL(`/api/poki-game/start/${token}`, proxyOrigin).href,
           gameHosts: ['games.poki.com'],
           parentNavigation,

@@ -272,7 +272,11 @@ export function assetProxyPath(proxyUrl: string, raw: string): string | undefine
   if (!normalized) return undefined
   const url = new URL(normalized)
   const base = proxyUrl.replace(/\/$/, '')
-  return `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${url.search ? `?q=${encodeURIComponent(url.search.slice(1))}` : ''}`
+  // The query is read from the raw HTML, where "&" arrives as "&amp;". Encoding
+  // it unchanged sent `lang=en&amp;modules=…` to the site, which answered an
+  // empty stylesheet: a wiki article loaded without its CSS.
+  const search = url.search.replace(/&amp;/gi, '&')
+  return `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${search ? `?q=${encodeURIComponent(search.slice(1))}` : ''}`
 }
 
 export type SiteAsset = {
@@ -1432,6 +1436,12 @@ try{history.replaceState(history.state,'',${JSON.stringify(historyUrl)})}catch(e
 export type FrameBridgeOptions = {
   /** Absolute token-scoped URL that renders another public HTML page. */
   proxyUrl: string
+  /**
+   * Origin of the site being proxied. The page is shown with the site's own path
+   * on the proxy origin, so a relative frame address a script builds resolves
+   * there; this turns it back into the site's address before proxying it.
+   */
+  siteOrigin?: string
   /** Optional wrapper resolver for sites whose games need their own referrer. */
   gameStartUrl?: string
   /** Hosts that need the wrapper resolver instead of the ordinary page proxy. */
@@ -1449,6 +1459,7 @@ export type FrameBridgeOptions = {
 export function installFrameBridge(html: string, options: FrameBridgeOptions): string {
   const script = `<script>(function(){
 var proxy=${JSON.stringify(options.proxyUrl)};
+var siteOrigin=${JSON.stringify(options.siteOrigin ?? '')};
 var gameStart=${JSON.stringify(options.gameStartUrl ?? '')};
 var gameHosts=${JSON.stringify(options.gameHosts ?? [])};
 var parentNav=${options.parentNavigation ? 'true' : 'false'};
@@ -1601,6 +1612,11 @@ function fix(frame){
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return;
   if(isProxy(url))return;
+  // The page's own address looks like Ink's, because it was given the site's
+  // path on this origin for its router. A frame the site builds from a relative
+  // address therefore points at the app, and proxying that answered 400.
+  // Resolve it against the site instead.
+  if(siteOrigin&&url.origin===appOrigin)url=new URL(url.pathname+url.search+url.hash,siteOrigin);
   // FreezeNova's pre.html is an ad wrapper; its sibling index.html is the
   // actual game. Start the game without waiting for the ad callback, and load
   // that real address through the capability proxy, which rewrites the game's
@@ -1840,6 +1856,7 @@ window.open=function(url){
   open(next);
   return null;
 };
+
 window.addEventListener('click',function(event){
   var node=event.target;
   var link=node&&node.closest?node.closest('a[href]'):null;
@@ -1880,7 +1897,10 @@ function submit(form,submitter){
   if(method!=='get')return false;
   var action;try{action=new URL(form.getAttribute('action')||document.URL,document.baseURI)}catch(_){return false}
   var data;try{data=new FormData(form,submitter)}catch(_){data=new FormData(form)}
-  data.forEach(function(value,key){if(typeof value==='string')action.searchParams.append(key,value)});
+  // A search form's action often carries the same key with an empty value
+  // (/search/?q=), so appending produced ?q=&q=weather and the site answered
+  // nothing. Fill that slot instead of adding a second one.
+  data.forEach(function(value,key){if(typeof value!=='string')return;if(action.searchParams.has(key))action.searchParams.set(key,value);else action.searchParams.append(key,value)});
   open(action);
   return true;
 }
@@ -2345,6 +2365,16 @@ export function isChallengeWall(html: string): boolean {
   if (/\/cdn-cgi\/challenge-platform|__cf_chl|cf_chl_opt|cf_chl_jschl_tk/i.test(head)) return true
   if (/\bid=["']challenge-(form|stage|body|running)["']/i.test(head)) return true
   if (/Just a moment\.\.\./i.test(head) && /cloudflare|challenge|verify you are human/i.test(head)) return true
+  // The same wall with its script in front of it: "In order to continue, we
+  // need to verify that you're not a robot". It renders as a spinner, then an
+  // empty page, because the widget is bound to the site's own origin. Only a
+  // short page counts: a real article may discuss robots at length.
+  const words = head
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+  if (words.length < 2_000 && /verify that you(?:'|’|&#39;)?re not a robot|enable javascript and cookies to continue|checking your browser|press & hold|please turn javascript on|enable javascript to continue/i.test(words)) return true
   // Turnstile embedded in a normal page (api.js plus a widget div) is not a wall:
   // the page itself is fine and only the widget is origin-bound.
   return false
