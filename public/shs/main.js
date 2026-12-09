@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three'
 import { buildWorld, DATA, inPoly } from './build.js'
+import { dressWorld } from './detail.js'
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const $ = (id) => document.getElementById(id)
@@ -145,7 +146,7 @@ try {
 fitRenderer()
 renderer.outputEncoding = THREE.sRGBEncoding
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 1.05
+renderer.toneMappingExposure = 0.9
 renderer.shadowMap.enabled = !lite
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
@@ -169,6 +170,16 @@ camera.rotation.order = 'YXZ'
   grd.addColorStop(1, '#d8d3c2')
   ctx.fillStyle = grd
   ctx.fillRect(0, 0, 512, 512)
+  // a warm haze that fades into the horizon with no seam, and a few soft
+  // clouds kept well away from the top of the dome, where the sphere squeezes
+  // the picture into a smear
+  const haze = ctx.createLinearGradient(0, 255, 0, 430)
+  haze.addColorStop(0, 'rgba(255,246,228,0)')
+  haze.addColorStop(0.55, 'rgba(255,244,224,.28)')
+  haze.addColorStop(1, 'rgba(255,242,220,.62)')
+  ctx.fillStyle = haze
+  ctx.fillRect(0, 255, 512, 175)
+
   const g = new THREE.CanvasTexture(cv)
   g.encoding = THREE.sRGBEncoding
   const sky = new THREE.Mesh(
@@ -183,15 +194,15 @@ camera.rotation.order = 'YXZ'
   pm.dispose()
 }
 
-scene.add(new THREE.HemisphereLight('#dce9f7', '#6b6a58', 0.5))
-const sun = new THREE.DirectionalLight('#fff3de', 1.35)
+scene.add(new THREE.HemisphereLight('#dce9f7', '#6b6a58', 0.4))
+const sun = new THREE.DirectionalLight('#fff0cf', 1.25)
 sun.position.set(-90, 150, 70)
 sun.castShadow = !lite
-sun.shadow.mapSize.set(1024, 1024)
-sun.shadow.camera.left = -45
-sun.shadow.camera.right = 45
-sun.shadow.camera.top = 45
-sun.shadow.camera.bottom = -45
+sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048)
+sun.shadow.camera.left = -40
+sun.shadow.camera.right = 40
+sun.shadow.camera.top = 40
+sun.shadow.camera.bottom = -40
 sun.shadow.camera.near = 1
 sun.shadow.camera.far = 250
 sun.shadow.bias = -0.0006
@@ -202,7 +213,7 @@ sun.shadow.autoUpdate = false
 sun.shadow.needsUpdate = true
 scene.add(sun)
 scene.add(sun.target)
-const ambient = new THREE.AmbientLight('#ffffff', 0.18)
+const ambient = new THREE.AmbientLight('#ffffff', 0.14)
 scene.add(ambient)
 // indoors the sun cannot reach: a warm lamp travels with the player instead
 const hallLight = new THREE.PointLight('#ffe8c4', 0, 26, 1.2)
@@ -210,6 +221,19 @@ hallLight.position.set(0, 3, 0)
 scene.add(hallLight)
 
 const worldData = buildWorld(scene, { lite })
+// cars, people, poles, benches, boards: everything the property needs to look
+// lived in. It goes in before the collision grid is built, so the parked cars
+// are solid on the first frame.
+const detail = dressWorld(scene, worldData, { lite, keepClear: [-52, -128] })
+// The sky texture is also the light probe, and at full strength it washes every
+// colour out to paste: brick goes pink and brown wood goes cream. A third of it
+// still gives glass and car paint something to reflect.
+scene.traverse((o) => {
+  if (!o.isMesh) return
+  for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+    if (m && 'envMapIntensity' in m) m.envMapIntensity = 0.35
+  }
+})
 let shadowX = 1e9
 let shadowZ = 1e9
 const { colliders, stairs, campus, campusBox, school, indoor, lobby } = worldData
@@ -610,8 +634,8 @@ function frame(now) {
   const bob = P.moving ? Math.sin(P.bob) * 0.028 : 0
   camera.position.set(P.x, P.y + EYE + bob, P.z)
   camera.rotation.set(P.pitch, P.yaw + Math.PI, 0)
-  ambient.intensity = inside ? 0.26 : 0.18
-  sun.intensity = inside ? 0.2 : 1.35
+  ambient.intensity = inside ? 0.2 : 0.14
+  sun.intensity = inside ? 0.2 : 1.25
   scene.fog.near = inside ? 30 : 120
   scene.fog.far = inside ? 190 : 700
   hallLight.intensity = inside ? 1.15 : 0
@@ -625,6 +649,8 @@ function frame(now) {
   }
   sun.target.position.set(P.x, 0, P.z)
   sun.target.updateMatrixWorld()
+  // the people keep walking, and their legs are rewritten every frame
+  detail.animate(dt)
   scene.background.set(inside ? '#d9d7cd' : '#c9d6e2')
   scene.fog.color.set(inside ? '#d9d7cd' : '#c9d6e2')
   if (running) {
@@ -835,6 +861,10 @@ body.clean #dot,body.clean #act,body.clean #toast{display:none}`
     arms.push(g)
   }
   camera.add(hands)
+  // first person is not the show any more: two box forearms floated in the
+  // bottom of the picture and read as white bricks. The arms stay built, so a
+  // future camera can use them, but they are not drawn.
+  hands.visible = false
   scene.add(camera)
   hands.traverse((o) => {
     if (!o.isMesh) return
@@ -918,7 +948,9 @@ body.clean #dot,body.clean #act,body.clean #toast{display:none}`
   racket.rotation.set(-0.45, 0.2, -0.25)
   racket.scale.setScalar(0.8)
   racket.visible = false
-  hands.add(racket)
+  // the racket hangs off the camera, not the hidden arms, or picking it up
+  // would show nothing
+  camera.add(racket)
 
   // put the kit on the real pitches
   const pick = (pred) => DATA.polys.find(pred)

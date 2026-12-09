@@ -731,25 +731,9 @@ export function buildWorld(scene, opts = {}) {
     }
     lines.instanceMatrix.needsUpdate = true
     world.add(lines)
-    // cars
-    const carSpots = linePos.filter((_, k) => k % 3 === 0).slice(0, 40)
-    const carGeo = new THREE.BoxGeometry(4.4, 1.0, 1.9)
-    const cars = new THREE.InstancedMesh(carGeo, M.car, carSpots.length)
-    const tops = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.7, 1.75), M.window, carSpots.length)
-    const colors = ['#3f5f8a', '#8a3a3a', '#9aa0a4', '#e9e6dd', '#2b2e33', '#4d6b57']
-    const carQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0))
-    carSpots.forEach(([x, z], k) => {
-      tf.compose(new THREE.Vector3(x, 0.55, z), carQ, one)
-      cars.setMatrixAt(k, tf)
-      cars.setColorAt(k, new THREE.Color(colors[k % colors.length]))
-      tf.compose(new THREE.Vector3(x, 1.4, z), carQ, one)
-      tops.setMatrixAt(k, tf)
-      colliderAt(x - 1, z - 2.2, x + 1, z + 2.2, 0)
-    })
-    cars.instanceColor.needsUpdate = true
-    cars.instanceMatrix.needsUpdate = true
-    tops.instanceMatrix.needsUpdate = true
-    world.add(cars, tops)
+    // The cars are not built here: `detail.js` puts real bodies, wheels and
+    // lights in the stalls once the whole property exists, and adds their
+    // colliders. The lines are all this pass has to draw.
   }
 
   /* ---------------- fields and courts ---------------- */
@@ -1765,6 +1749,12 @@ export function buildWorld(scene, opts = {}) {
     colliders,
     box: { ...SB, floor: FLOOR, wallH: WALL_H },
     stairs,
+    // the grid the inside was laid out on, so the dressing pass can hang a
+    // notice board in a corridor and stand a student in a room
+    lightSpots,
+    lockerSpots,
+    rooms,
+    doorways,
     zones: zones.map((z) => ({ id: z.id, label: z.label, floor: z.floor, x1: z.x1, x2: z.x2, z1: z.z1, z2: z.z2 })),
     campus: DATA.campus,
     campusBox: CB,
