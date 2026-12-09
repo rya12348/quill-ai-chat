@@ -1,9 +1,10 @@
 import { ArrowLeft, ChevronRight, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { sponsoredOfferPair } from '../../shared/ads'
+import { ADSTERRA_VIDEO, sponsoredOfferPair } from '../../shared/ads'
 import { siteIconFallback, siteIconPath, type InkSite } from '../../shared/sites'
 import { openSponsoredWindow } from '../lib/sponsored-tab'
+import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
 
 /**
  * The sheet an app opens on.
@@ -38,6 +39,10 @@ export function AppGate({
   // Zero asks for the built file (static, so the CDN answers it), one asks the
   // Worker for a host the build did not bake, two gives up and shows a monogram.
   const [iconTry, setIconTry] = useState(0)
+  // The video is the second way in: it pays per view and opens the app when it
+  // ends, so a person can reach the app without two sponsored tabs.
+  const [watching, setWatching] = useState(false)
+  const video = rewardedVideoReady()
   const icon = site.icon ?? (iconTry === 0 ? siteIconPath(site.url) : siteIconFallback(site.url))
 
   return (
@@ -104,9 +109,29 @@ export function AppGate({
                 Play
               </button>
             )}
+
+            {video && step === 0 && (
+              <button
+                type="button"
+                onClick={() => setWatching(true)}
+                className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-control border border-line text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              >
+                Watch a {ADSTERRA_VIDEO.minSeconds}-second video instead
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {watching && (
+        <RewardedVideo
+          onReward={() => {
+            setWatching(false)
+            onOpen()
+          }}
+          onCancel={() => setWatching(false)}
+        />
+      )}
     </main>
   )
 }

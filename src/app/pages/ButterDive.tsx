@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Link } from 'react-router'
 
 import { ButterMenu } from '../components/ButterMenu'
+import { RewardedVideo, rewardedVideoReady } from '../components/RewardedVideo'
 import { Fore } from './dive-fore'
 import { Sea } from './dive-sea'
 
@@ -696,6 +697,11 @@ export function ButterDive() {
   const [sheet, setSheet] = useState<SheetPrompt[] | null | undefined>(undefined)
   const [curve, setCurve] = useState<{ dist: number[]; betterThan: number } | null>(null)
   const [openRound, setOpenRound] = useState<string | null>(null)
+  // The video's reward: one rare answer, in the box, for the round in front of
+  // the player. Offered only when a video unit exists.
+  const [watching, setWatching] = useState(false)
+  const [rareBusy, setRareBusy] = useState(false)
+  const videoOn = rewardedVideoReady()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const runIdRef = useRef('')
   // Only the finished dives feed the logbook, so it is read when the dive ends.
@@ -835,6 +841,37 @@ export function ButterDive() {
     },
     [day, land, round],
   )
+
+  /**
+   * The rare answer a watched video buys.
+   *
+   * It lands in the box rather than being sent: the player still presses DIVE,
+   * so the round is theirs and a wrong pick is still a wrong pick.
+   */
+  const revealRare = useCallback(async () => {
+    if (!day) return
+    const prompt = day.prompts[round]
+    if (!prompt) return
+    setRareBusy(true)
+    try {
+      const res = await fetch(
+        `/api/butter-dive/rare?date=${encodeURIComponent(day.date)}&promptId=${encodeURIComponent(prompt.id)}`,
+      )
+      const data = (await res.json().catch(() => null)) as { answer?: string; error?: string } | null
+      if (!res.ok || !data?.answer) {
+        setRejected(data?.error ?? 'no rare answer for this round')
+        return
+      }
+      setInput(data.answer)
+      setCorrection(null)
+      setRejected(null)
+      inputRef.current?.focus()
+    } catch {
+      setRejected('signal lost. try again')
+    } finally {
+      setRareBusy(false)
+    }
+  }, [day, round])
 
   const send = useCallback(
     async (raw: string) => {
@@ -1694,9 +1731,31 @@ export function ButterDive() {
                   <button type="submit" className="ds-dive-btn" disabled={!input.trim() || busy}>
                     {busy ? '…' : 'DIVE'}
                   </button>
+                  {videoOn && (
+                    <button
+                      type="button"
+                      className="ds-dive-btn"
+                      onClick={() => setWatching(true)}
+                      disabled={busy || rareBusy}
+                      title="Watch a video for a rare answer"
+                    >
+                      {rareBusy ? '…' : 'RARE'}
+                    </button>
+                  )}
                 </div>
               </form>
             </>
+          )}
+
+          {watching && (
+            <RewardedVideo
+              title="Your rare answer"
+              onReward={() => {
+                setWatching(false)
+                void revealRare()
+              }}
+              onCancel={() => setWatching(false)}
+            />
           )}
 
           {phase === 'feedback' && last && (

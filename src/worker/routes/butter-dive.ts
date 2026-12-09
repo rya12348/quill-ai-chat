@@ -5,7 +5,7 @@ import { diveCard, diveDay, isSimsburySlot, rateDiveAnswer, simsburyTextAt } fro
 import { fullCard } from '../butter-cards-full'
 import { DIVE_DAY_LOCK } from '../dive-day'
 import { simsburyForDay } from '../butter-simsbury'
-import { TIERS, type ButterTier } from '../butter-topics'
+import { TIERS, answerTier, type ButterTier } from '../butter-topics'
 
 /**
  * The Daily Dive — Butter's seven-prompt dive.
@@ -169,6 +169,31 @@ butterDive.post('/answer', async (c) => {
     if (full) return c.json(rateDiveAnswer(promptId, answer, date || undefined, full), 200, { 'cache-control': 'no-store' })
   }
   return c.json(rateDiveAnswer(promptId, answer), 200, { 'cache-control': 'no-store' })
+})
+
+/**
+ * The rare answer a rewarded video buys.
+ *
+ * The card is the server's own, so the answer handed back is really on today's
+ * card. This gives away nothing: `/sheet` already publishes every answer and its
+ * tier to anyone who asks. What it saves is the reading — one answer from the
+ * top of the card, ready to submit.
+ */
+butterDive.get('/rare', (c) => {
+  const promptId = String(c.req.query('promptId') ?? '')
+  const date = String(c.req.query('date') ?? '')
+  if (!/^p[1-7]$/.test(promptId)) return c.json({ error: 'Bad prompt' }, 400)
+  const card = diveCard(promptId, date || undefined)
+  if (!card) return c.json({ error: 'No rare answer for this round.' }, 404)
+  let best: { answer: string; tier: string; score: number } | null = null
+  for (const answer of card.answers) {
+    const rated = answerTier(card, answer)
+    if (rated && (!best || rated.score > best.score)) {
+      best = { answer: rated.value, tier: rated.id, score: rated.score }
+    }
+  }
+  if (!best) return c.json({ error: 'No rare answer for this round.' }, 404)
+  return c.json({ promptId, ...best }, 200, { 'cache-control': 'no-store' })
 })
 
 /**

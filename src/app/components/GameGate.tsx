@@ -1,8 +1,9 @@
 import { ArrowLeft, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { sponsoredOfferPath } from '../../shared/ads'
+import { ADSTERRA_VIDEO, sponsoredOfferPath } from '../../shared/ads'
 import { gameThumbUrl, type CatalogGame } from '../../shared/games'
+import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
 
 
 /**
@@ -33,6 +34,10 @@ export function GameGate({
   // One coin toss per open sheet, so the two networks split the clicks and the
   // link does not change under a finger already moving towards it.
   const [offer] = useState(() => sponsoredOfferPath())
+  // A second way in that costs no click: the video pays per view, and the game
+  // starts when it ends. Offered only when a video unit exists.
+  const [watching, setWatching] = useState(false)
+  const video = rewardedVideoReady()
 
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">
@@ -84,9 +89,29 @@ export function GameGate({
               <Play className="size-4" />
               Play
             </a>
+
+            {video && (
+              <button
+                type="button"
+                onClick={() => setWatching(true)}
+                className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-control border border-line text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              >
+                Watch a {ADSTERRA_VIDEO.minSeconds}-second video instead
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {watching && (
+        <RewardedVideo
+          onReward={() => {
+            setWatching(false)
+            onStart()
+          }}
+          onCancel={() => setWatching(false)}
+        />
+      )}
     </main>
   )
 }

@@ -67,6 +67,29 @@ export const AD_NETWORK_TAGS: AdNetworkTag[] = [
 ]
 
 /**
+ * The rewarded video.
+ *
+ * Adsterra's Video pre-roll is the only video unit either network sells to a
+ * website publisher, so it is what the reward plays. `tag` stays empty until the
+ * unit is created in the Adsterra dashboard: with no tag nothing renders, so no
+ * button appears and no student meets a video that never starts.
+ *
+ * The reward is Ink's own. A pre-roll reports nothing back to the page, so the
+ * seconds below are the contract: when they run out, the answer is granted.
+ * Keep them at or under the shortest pre-roll the network serves.
+ */
+export const ADSTERRA_VIDEO = {
+  tag: '',
+  containerId: 'ink-video-preroll',
+  minSeconds: 20,
+}
+
+/** True when a video unit exists, so a reward may be offered at all. */
+export function rewardedVideoOn(): boolean {
+  return ADSTERRA_VIDEO.tag.trim().length > 0
+}
+
+/**
  * Adsterra's in-page units for inkbrowser.dpdns.org (site 6241164).
  *
  * Neither one takes a `data-zone`, so neither fits `AD_NETWORK_TAGS`: the native
