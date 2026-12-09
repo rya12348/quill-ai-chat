@@ -414,47 +414,6 @@ function bboxOf(pts) {
   return { x1, z1, x2, z2, w: x2 - x1, d: z2 - z1, cx: (x1 + x2) / 2, cz: (z1 + z2) / 2 }
 }
 
-/**
- * A polygon moved inward by `d` metres.
- *
- * The track is a real outline from the map, so its lanes cannot be drawn as a
- * circle: each lane is the same outline, inset by one lane width. Every vertex
- * slides along the bisector of its two edges, which keeps the bends parallel.
- */
-function insetPoly(pts, d) {
-  const n = pts.length
-  const lines = []
-  for (let i = 0; i < n; i++) {
-    const a = pts[i]
-    const b = pts[(i + 1) % n]
-    const dx = b[0] - a[0]
-    const dz = b[1] - a[1]
-    const len = Math.hypot(dx, dz) || 1
-    let nx = -dz / len
-    let nz = dx / len
-    const mx = (a[0] + b[0]) / 2
-    const mz = (a[1] + b[1]) / 2
-    if (!inPoly(pts, mx + nx * 0.5, mz + nz * 0.5)) {
-      nx = -nx
-      nz = -nz
-    }
-    lines.push({ px: a[0] + nx * d, pz: a[1] + nz * d, dx, dz })
-  }
-  const out = []
-  for (let i = 0; i < n; i++) {
-    const l1 = lines[(i + n - 1) % n]
-    const l2 = lines[i]
-    const det = l1.dx * l2.dz - l1.dz * l2.dx
-    if (Math.abs(det) < 1e-7) {
-      out.push([l2.px, l2.pz])
-      continue
-    }
-    const t = ((l2.px - l1.px) * l2.dz - (l2.pz - l1.pz) * l2.dx) / det
-    out.push([l1.px + l1.dx * t, l1.pz + l1.dz * t])
-  }
-  return out
-}
-
 /** Add a polygon to the current canvas path; call beginPath first. */
 function tracePath(ctx, pts, toX, toY) {
   pts.forEach(([x, z], i) => (i ? ctx.lineTo(toX(x), toY(z)) : ctx.moveTo(toX(x), toY(z))))
@@ -463,63 +422,99 @@ function tracePath(ctx, pts, toX, toY) {
 
 /**
  * The track surface: rubber in the ring, grass in the infield, eight white
- * lanes. Drawn from the real outline so every lane follows the real bends.
+ * lanes.
+ *
+ * Every lane is a fixed distance from the real outline, and the picture is
+ * painted from that distance: pixel by pixel, how far is the nearest edge. The
+ * old way moved the outline inward once per lane, and at the sharp bends those
+ * copies crossed each other and ran off the ring. A distance field cannot: a
+ * line is the set of points one lane width from the same edge, so it stays
+ * parallel to its neighbour and inside the ring.
  */
 function trackSurfaceTex(pts) {
   const b = bboxOf(pts)
+  const LANE = 1.22
+  const OUT = 8 * LANE + 0.7 // the ring: the outline to the inner kerb
+  // 1024, not 512: the ring here is 170 m long, and a lane line is 10 cm. At
+  // 512 the lanes are under two pixels apart and merge into one white band.
   const S = 1024
-  // drawn in a 1024 square of coordinates, kept on a 512 picture
-  const [c, x] = canvas(512, 512)
-  x.scale(0.5, 0.5)
   const toX = (v) => ((v - b.x1) / b.w) * S
   const toY = (v) => ((v - b.z1) / b.d) * S
-  const LANE = 1.22
-  x.fillStyle = '#557a3f'
+  const [c, x] = canvas(S, S)
+
+  // a metre is not a pixel: the two sides of the box differ
+  const mx = b.w / S
+  const mz = b.d / S
+  const feather = 0.45 * Math.max(mx, mz)
+
+  // which pixels are inside the ring: fill it, then read the fill back
+  x.fillStyle = '#000'
   x.fillRect(0, 0, S, S)
+  x.fillStyle = '#fff'
   x.beginPath()
   tracePath(x, pts, toX, toY)
-  x.fillStyle = '#b8543c'
   x.fill()
-  // rubber speckle, kept inside the ring
-  x.save()
-  x.beginPath()
-  tracePath(x, pts, toX, toY)
-  x.clip()
-  for (let i = 0; i < 24000; i++) {
-    x.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.05)'
-    x.fillRect(Math.random() * S, Math.random() * S, 2, 2)
+  const mask = x.getImageData(0, 0, S, S).data
+
+  const edges = pts.map((a, i) => {
+    const q = pts[(i + 1) % pts.length]
+    const dx = q[0] - a[0]
+    const dz = q[1] - a[1]
+    return { ax: a[0], az: a[1], dx, dz, len2: dx * dx + dz * dz || 1e-9 }
+  })
+  const bandZ = b.cz + b.d * 0.28
+  const img = x.createImageData(S, S)
+  const o = img.data
+  for (let row = 0; row < S; row++) {
+    const z = b.z1 + (row + 0.5) * mz
+    for (let col = 0; col < S; col++) {
+      const i = (row * S + col) * 4
+      let r = 0x55, g = 0x7a, bl = 0x3f // the grass
+      if (mask[i] > 127) {
+        const xw = b.x1 + (col + 0.5) * mx
+        // the nearest edge of the real outline
+        let best = Infinity
+        for (const e of edges) {
+          let t = ((xw - e.ax) * e.dx + (z - e.az) * e.dz) / e.len2
+          t = t < 0 ? 0 : t > 1 ? 1 : t
+          const ddx = xw - (e.ax + e.dx * t)
+          const ddz = z - (e.az + e.dz * t)
+          const d2 = ddx * ddx + ddz * ddz
+          if (d2 < best) best = d2
+        }
+        const d = Math.sqrt(best)
+        if (d <= OUT) {
+          // the rubber, with its speckle
+          const j = (Math.random() - 0.5) * 14
+          r = 0xb8 + j
+          g = 0x54 + j
+          bl = 0x3c + j
+          // one white line per lane, then the bolder inner kerb
+          const half = 0.09
+          let ink = 0
+          for (let lane = 1; lane <= 8; lane++) {
+            const t = 1 - (Math.abs(d - lane * LANE) - half) / feather
+            if (t > ink) ink = t
+          }
+          const kerb = 1 - (Math.abs(d - OUT) - half * 2) / feather
+          if (kerb > ink) ink = kerb
+          // the start and finish band, across every lane
+          if (Math.abs(z - bandZ) < 0.3) ink = 1
+          if (ink > 0) {
+            const a = (ink > 1 ? 1 : ink) * 0.94
+            r += (0xfa - r) * a
+            g += (0xfa - g) * a
+            bl += (0xf4 - bl) * a
+          }
+        }
+      }
+      o[i] = r
+      o[i + 1] = g
+      o[i + 2] = bl
+      o[i + 3] = 255
+    }
   }
-  x.restore()
-  const inner = insetPoly(pts, 8 * LANE + 0.7)
-  x.beginPath()
-  tracePath(x, inner, toX, toY)
-  x.fillStyle = '#557a3f'
-  x.fill()
-  // eight lanes, one white line each, and a bolder inner kerb
-  x.strokeStyle = 'rgba(250,250,244,.92)'
-  x.lineWidth = 2.4
-  for (let lane = 1; lane <= 8; lane++) {
-    x.beginPath()
-    tracePath(x, insetPoly(pts, lane * LANE), toX, toY)
-    x.stroke()
-  }
-  x.lineWidth = 4
-  x.beginPath()
-  tracePath(x, inner, toX, toY)
-  x.stroke()
-  // start and finish band across every lane, on the south straight
-  x.save()
-  x.beginPath()
-  tracePath(x, pts, toX, toY)
-  tracePath(x, insetPoly(pts, 8 * LANE + 0.7), toX, toY)
-  x.clip('evenodd')
-  x.fillStyle = '#f7f6ee'
-  x.fillRect(0, toY(b.cz + b.d * 0.28), S, 3)
-  for (let k = 0; k < 8; k++) {
-    x.fillStyle = 'rgba(255,255,255,.55)'
-    x.fillRect(toX(b.cx) - 40 + k * 10, toY(b.cz + b.d * 0.28) + 8, 4, 4)
-  }
-  x.restore()
+  x.putImageData(img, 0, 0)
   return tex(c)
 }
 
@@ -1591,10 +1586,15 @@ export function buildWorld(scene, opts = {}) {
         const spot = walls.find(([bx, bz]) => !doorways.some((d) => d.f === f && Math.hypot(d.x - bx, d.z - bz) < 2.7))
         if (!spot) continue
         const [bx, bz, yaw] = spot
+        // the room keeps the wall its board is on: the furniture pass lays the
+        // desks out facing it, so every room is set up around its own board
+        r.board = { x: bx, z: bz, yaw }
         const qy = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0))
-        tf.compose(new THREE.Vector3(bx, y + 1.7, bz), qy, one)
+        // the board stands off the wall, so the colour panel behind it is a
+        // frame and not a sheet over the board
+        tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 0.07, y + 1.7, bz + Math.cos(yaw) * 0.07), qy, one)
         boards.setMatrixAt(bn, tf)
-        tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 0.09, y + 1.05, bz + Math.cos(yaw) * 0.09), qy, one)
+        tf.compose(new THREE.Vector3(bx + Math.sin(yaw) * 0.16, y + 1.05, bz + Math.cos(yaw) * 0.16), qy, one)
         trays.setMatrixAt(bn, tf)
         bn += 1
         // the wall the board is on is the one wall this pass knows, so the
