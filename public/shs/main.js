@@ -617,11 +617,14 @@ function frame(now) {
   if (dead) return
   drawAcc += Math.min(100, now - last)
   last = now
-  // a 144 Hz screen must not redraw the campus 144 times a second. The
-  // remainder stays in the pot, so a 75 Hz panel still reaches its own rate
+  // a 144 Hz screen must not redraw the campus 144 times a second, so a frame
+  // that comes too soon is skipped and its time is added to the next one
   if (drawAcc < 15.5) return
-  const dt = Math.min(0.1, (drawAcc + 15.5) / 1000)
-  drawAcc = Math.max(0, drawAcc - 15.5)
+  // dt is the real time since the last drawn frame. It used to add a made-up
+  // 15.5 ms on top, so every second of play lasted two, and a long frame drove
+  // the clock to its cap and ran the whole game at five times walking speed.
+  const dt = Math.min(0.1, drawAcc / 1000)
+  drawAcc = 0
   if (running) {
     acc += dt
     let guard = 0

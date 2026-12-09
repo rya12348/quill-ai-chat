@@ -193,9 +193,10 @@ export function dressWorld(scene, worldData, opts = {}) {
   for (let i = 0; i < (lite ? 10 : 16) && paths.length; i++) {
     const line = pick(paths)
     if (line.pts.length < 2) continue
+    const walk = measurePath(line.pts)
     people.push({
-      route: line.pts,
-      t: Math.random() * (line.pts.length - 1),
+      walk,
+      s: Math.random() * walk.total,
       dir: Math.random() < 0.5 ? 1 : -1,
       speed: rand(1.1, 1.9),
       x: 0,
@@ -231,7 +232,7 @@ export function dressWorld(scene, worldData, opts = {}) {
   // the inside: students and staff around the big rooms and the halls
   const FLOOR = SB.floor
   for (const z of worldData.zones || []) {
-    const y = z.floor === 2 ? FLOOR : 0
+    const y = z.floor === 2 ? FLOOR : 0.1
     for (let i = 0; i < 3; i++) {
       people.push({
         x: rand(z.x1 + 1.5, z.x2 - 1.5),
@@ -348,23 +349,36 @@ export function dressWorld(scene, worldData, opts = {}) {
     return { write }
   })()
 
+  // A route is a list of points, and the gap between two points is not a set
+  // length. A walker who steps by point index runs at whatever speed those
+  // points happen to be apart, which on a real footpath is tens of metres a
+  // second. Measure the route once, then walk it in metres.
+  function measurePath(pts) {
+    const cum = [0]
+    for (let i = 1; i < pts.length; i++) {
+      cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+    }
+    return { pts, cum, total: cum[cum.length - 1] }
+  }
+
   function stepPeople(dt) {
     for (const p of people) {
-      if (p.still || !p.route) continue
-      const pts = p.route
-      const i = Math.floor(p.t)
-      const j = Math.min(pts.length - 1, Math.max(0, i + p.dir))
-      const a = pts[Math.min(i, pts.length - 1)]
-      const b = pts[j]
-      p.t += p.dir * dt * p.speed * 0.55
-      if (p.t >= pts.length - 1) {
-        p.t = pts.length - 1
+      if (p.still || !p.walk) continue
+      const { pts, cum, total } = p.walk
+      p.s += p.dir * p.speed * dt
+      if (p.s >= total) {
+        p.s = total
         p.dir = -1
-      } else if (p.t <= 0) {
-        p.t = 0
+      } else if (p.s <= 0) {
+        p.s = 0
         p.dir = 1
       }
-      const f = p.t - Math.floor(p.t)
+      let k = 0
+      while (k < pts.length - 2 && cum[k + 1] < p.s) k += 1
+      const len = cum[k + 1] - cum[k]
+      const f = len > 0 ? Math.min(1, Math.max(0, (p.s - cum[k]) / len)) : 0
+      const a = pts[k]
+      const b = pts[k + 1]
       p.x = a[0] + (b[0] - a[0]) * f
       p.z = a[1] + (b[1] - a[1]) * f
       p.h = Math.atan2(b[0] - a[0], b[1] - a[1])
