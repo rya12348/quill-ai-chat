@@ -541,6 +541,7 @@ export function rewriteAssetContent(
   contentType: string,
   targetUrl: string,
   proxyUrl: string,
+  sitePath = '/',
 ): ArrayBuffer {
   const type = contentType.toLowerCase()
   const decoder = new TextDecoder()
@@ -572,11 +573,27 @@ export function rewriteAssetContent(
     // Game pages embed a promo overlay for framed sessions. It is not part of
     // the game, so serve an empty script instead of letting it cover Unity.
     if (/\/assets\/promo\//i.test(target.pathname)) return encodeText('')
-    const assetBase = `${proxyUrl.replace(/\/$/, '')}/p/${target.protocol.slice(0, -1)}/${target.host}/`
+    const assetBase = `${proxyUrl.replace(/\/$/, '')}/p/${target.protocol.slice(0, -1)}/${target.host}/${siteRoot(sitePath)}`
     // Vite's preload helper turns its map entries ("assets/...") into URLs
     // with `"/" + dep`. That resolves against the page's original <base>, so
     // patch the helper to make the URL absolute on the proxy origin instead.
     let js = rewritePokiUrls(decoder.decode(body), new URL(proxyUrl).origin)
+    // A game names its own files by an absolute path
+    // (new URL('/web-gta/assets/world.worker.js'), import('/web-gta/assets/…')).
+    // On the proxy host that path belongs to the app, not the site, so the
+    // worker is answered with the app's HTML and the game reports a failed
+    // world worker. Point those literals at the proxy's copy of the same file,
+    // which keeps the path shape a relative import needs.
+    const root = siteRoot(sitePath)
+    if (root) {
+      const escapedRoot = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const originRoot = `${target.protocol}//${target.host}/${escapedRoot}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const rootLiteral = new RegExp(`(["'\`])/${escapedRoot}([^"'\`\\s\\\\]*)\\1`, 'g')
+      const absoluteLiteral = new RegExp(`(["'\`])${originRoot}([^"'\`\\s\\\\]*)\\1`, 'g')
+      js = js
+        .replace(absoluteLiteral, (_match, quote: string, rest: string) => `${quote}${assetBase}${rest}${quote}`)
+        .replace(rootLiteral, (_match, quote: string, rest: string) => `${quote}${assetBase}${rest}${quote}`)
+    }
     // FreezeNova's game.js sends an embedded frame to its ad wrapper. Keep the
     // leaderboard helpers, but drop the redirect so the game itself stays up.
     if (/\/assets\/scripts\/game\.js$/i.test(target.pathname)) {
@@ -1116,6 +1133,18 @@ function proxySrcset(
 }
 
 /**
+ * The site's own directory as a path fragment, without its leading slash.
+ *
+ * '/web-gta/' becomes 'web-gta/': what a root-absolute literal in the site's
+ * own code names after the host, and where the proxy's asset tree repeats it.
+ */
+function siteRoot(sitePath: string): string {
+  const trimmed = (sitePath || '/').replace(/^\/+/, '')
+  if (!trimmed) return ''
+  return trimmed.endsWith('/') ? trimmed : `${trimmed}/`
+}
+
+/**
  * Static resources are fetched by the preview's browser, so they must use the
  * proxy origin too. Otherwise a network filter sees the original CDN host even
  * though the document itself was proxied, and a sandboxed document may be
@@ -1322,6 +1351,90 @@ function addBase(html: string, base: string): string {
 }
 
 /**
+ * A sandboxed document has an opaque origin, so the browser hides
+ * `crypto.subtle`. A game that checks each download with a SHA-256 digest then
+ * fails on its first data file ("Cannot read properties of undefined (reading
+ * 'digest')") and never leaves its start menu — the San Andreas port does
+ * exactly this. Digest the bytes in the page instead; it only ever asks for
+ * SHA-256.
+ */
+const SHA256_SOURCE = `
+(function(){
+try{
+var target=typeof crypto!=='undefined'?crypto:null;
+if(!target)return;
+// crypto.randomUUID is hidden from an opaque origin too, and a game that names
+// its save slots with one stops at the first call.
+if(typeof target.randomUUID!=='function'&&typeof target.getRandomValues==='function'){
+  var randomUUID=function(){
+    var bytes=new Uint8Array(16);
+    target.getRandomValues(bytes);
+    bytes[6]=(bytes[6]&15)|64;
+    bytes[8]=(bytes[8]&63)|128;
+    var hex=[];
+    for(var index=0;index<16;index+=1) hex.push((bytes[index]+256).toString(16).slice(1));
+    return hex.slice(0,4).join('')+'-'+hex.slice(4,6).join('')+'-'+hex.slice(6,8).join('')+'-'+hex.slice(8,10).join('')+'-'+hex.slice(10,16).join('')
+  };
+  try{Object.defineProperty(target,'randomUUID',{configurable:true,value:randomUUID})}catch(error){
+    try{Object.defineProperty(Object.getPrototypeOf(target),'randomUUID',{configurable:true,value:randomUUID})}catch(inner){}
+  }
+}
+var present=target.subtle;
+if(present&&typeof present.digest==='function')return;
+var K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function rotr(value,bits){return (value>>>bits)|(value<<(32-bits))}
+function bytesOf(input){
+  if(input&&typeof input.byteLength==='number'){return new Uint8Array(input.buffer||input,input.byteOffset||0,input.byteLength)}
+  return new Uint8Array(input)
+}
+function sha256(bytes){
+  var length=bytes.length;
+  var total=((length+9+63)>>6)<<6;
+  var buffer=new Uint8Array(total);
+  buffer.set(bytes);
+  buffer[length]=128;
+  var view=new DataView(buffer.buffer);
+  view.setUint32(total-8,Math.floor(length/536870912));
+  view.setUint32(total-4,(length<<3)>>>0);
+  var h=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  var w=new Int32Array(64);
+  for(var offset=0;offset<total;offset+=64){
+    for(var i=0;i<16;i++) w[i]=view.getInt32(offset+i*4);
+    for(i=16;i<64;i++){
+      var x=w[i-15],y=w[i-2];
+      var small0=rotr(x,7)^rotr(x,18)^(x>>>3);
+      var small1=rotr(y,17)^rotr(y,19)^(y>>>10);
+      w[i]=(w[i-16]+small0+w[i-7]+small1)|0
+    }
+    var a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],k=h[7];
+    for(i=0;i<64;i++){
+      var t1=(k+(rotr(e,6)^rotr(e,11)^rotr(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0;
+      var t2=((rotr(a,2)^rotr(a,13)^rotr(a,22))+((a&b)^(a&c)^(b&c)))|0;
+      k=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0
+    }
+    h[0]=(h[0]+a)|0;h[1]=(h[1]+b)|0;h[2]=(h[2]+c)|0;h[3]=(h[3]+d)|0;
+    h[4]=(h[4]+e)|0;h[5]=(h[5]+f)|0;h[6]=(h[6]+g)|0;h[7]=(h[7]+k)|0
+  }
+  var out=new Uint8Array(32);
+  var outView=new DataView(out.buffer);
+  for(i=0;i<8;i++) outView.setInt32(i*4,h[i]);
+  return out
+}
+var fallback={digest:function(algorithm,data){
+  var name=String((algorithm&&algorithm.name)||algorithm||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return new Promise(function(resolve,reject){
+    if(name!=='SHA256'){reject(new Error('crypto.subtle is not available for '+name));return}
+    try{resolve(sha256(bytesOf(data)).buffer)}catch(error){reject(error)}
+  })
+}};
+try{Object.defineProperty(target,'subtle',{configurable:true,value:fallback})}catch(error){
+  try{Object.defineProperty(Object.getPrototypeOf(target),'subtle',{configurable:true,get:function(){return fallback}})}catch(inner){}
+}
+}catch(error){}
+})();
+`
+
+/**
  * Sandboxed documents cannot touch cookies or Web Storage, and many sites
  * (Poki included) crash or wait forever when that access throws. Give those
  * APIs a document-local memory implementation before the site's own scripts
@@ -1411,7 +1524,7 @@ var workerOptions=options&&options.type==='module'&&!looksModule?undefined:optio
 // which looks like the site's path on this origin and would be answered with
 // the app's HTML. Send every such request back through the document's <base>
 // (the proxy's own asset path) so the worker reads the real files.
-var prologue='(function(){try{var nativeFetch=self.fetch&&self.fetch.bind(self);if(!nativeFetch)return;var origin='+JSON.stringify(location.origin)+',fake='+JSON.stringify(new URL(${JSON.stringify(historyUrl)},location.href).pathname)+',base='+JSON.stringify(document.baseURI)+';self.fetch=function(input,init){try{var raw=typeof input==="string"?input:(input&&input.url)||String(input);var url=new URL(raw,base);if(url.origin===origin&&url.pathname.indexOf("/api/web-proxy/")!==0&&url.pathname.indexOf(fake)===0){var mapped=new URL(url.pathname.slice(fake.length)+url.search+url.hash,base).href;return nativeFetch(mapped,init)}}catch(error){}return nativeFetch(input,init)}}catch(error){}})();\\n';
+var prologue='(function(){try{var nativeFetch=self.fetch&&self.fetch.bind(self);if(!nativeFetch)return;var origin='+JSON.stringify(location.origin)+',fake='+JSON.stringify(new URL(${JSON.stringify(historyUrl)},location.href).pathname)+',base='+JSON.stringify(document.baseURI)+';self.fetch=function(input,init){try{var raw=typeof input==="string"?input:(input&&input.url)||String(input);var url=new URL(raw,base);if(url.origin===origin&&url.pathname.indexOf("/api/web-proxy/")!==0&&url.pathname.indexOf(fake)===0){var mapped=new URL(url.pathname.slice(fake.length)+url.search+url.hash,base).href;return nativeFetch(mapped,init)}}catch(error){}return nativeFetch(input,init)}}catch(error){}})();\\n'+${JSON.stringify(SHA256_SOURCE)}+'\\n';
 real=new NativeWorker(URL.createObjectURL(new Blob([prologue+code],{type:'text/javascript'})),workerOptions);
 if(stub.onmessage)real.onmessage=stub.onmessage;
 if(stub.onerror)real.onerror=stub.onerror;
@@ -1426,6 +1539,7 @@ return stub
 }
 }
 var registration={scope:'/',active:null,installing:null,waiting:null,update:function(){return Promise.resolve(registration)},unregister:function(){return Promise.resolve(false)},addEventListener:function(){},removeEventListener:function(){}};var container={controller:null,ready:Promise.resolve(registration),register:function(){return Promise.resolve(registration)},getRegistration:function(){return Promise.resolve(undefined)},getRegistrations:function(){return Promise.resolve([])},addEventListener:function(){},removeEventListener:function(){}};try{Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:container})}catch(error){try{Object.defineProperty(Object.getPrototypeOf(navigator),'serviceWorker',{configurable:true,get:function(){return container}})}catch(second){}}})()}catch(error){}
+${SHA256_SOURCE}
 try{history.replaceState(history.state,'',${JSON.stringify(historyUrl)})}catch(error){}
 })()</script>`
   if (/<head(?:\s[^>]*)?>/i.test(html)) return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${shim}`)

@@ -802,6 +802,19 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   if (!target) return c.body('That asset is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   const proxyOrigin = proxyOriginFor(c.env, c.req.raw)
   const proxyUrl = new URL(webProxyPath(token), proxyOrigin).href
+  // The page's own path, so a root-absolute path in its scripts
+  // ("/web-gta/assets/…") is pointed at the proxy's copy of that file.
+  const page = await c
+    .get('db')
+    .prepare(`SELECT url FROM build_embeds WHERE token = ?`)
+    .bind(token)
+    .first<{ url: string }>()
+  let sitePath = '/'
+  try {
+    sitePath = new URL(page?.url ?? '').pathname
+  } catch {
+    /* an unknown page path leaves the root alone */
+  }
   try {
     const result = await fetchSiteStream(target, c.req.raw, token)
     const type = result.contentType.toLowerCase()
@@ -813,7 +826,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
     const ranged = Boolean(result.headers.get('content-range'))
     if (rewritable && !ranged && result.stream && (length === 0 || length <= MAX_REWRITE_BYTES)) {
       const body = await new Response(result.stream).arrayBuffer()
-      return new Response(rewriteAssetContent(body, result.contentType, target, proxyUrl), {
+      return new Response(rewriteAssetContent(body, result.contentType, target, proxyUrl, sitePath), {
         status: result.status,
         headers: {
           ...capabilityHeaders(c.req.raw),
