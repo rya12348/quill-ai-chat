@@ -37,8 +37,12 @@ function framedUrl(path: string, contentOrigin: string | undefined): string {
 /** Tiles rendered at a time. The whole catalogue at once would stall a Chromebook. */
 const PAGE = 96
 
-/** Every twelfth tile runs double size, so the grid reads as a mosaic. */
-const isHero = (index: number) => index % 12 === 0
+/**
+ * The big tiles: the first three (Retro Bowl, GTA San Andreas, GTA Vice City —
+ * see `FEATURED`) fill the top row, then every twelfth tile runs double size so
+ * the rest of the grid reads as a mosaic.
+ */
+const isHero = (index: number) => index < 3 || index % 12 === 0
 
 /**
  * One game, edge to edge.
@@ -612,7 +616,7 @@ export function Arcade() {
                   Butter
                 </h2>
                 <p className="mt-1 max-w-[52ch] text-[13px] leading-relaxed text-muted">
-                  Everyone gets the same question. Rare answers score more, and one in a krillion is the top.
+                  krillion
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
