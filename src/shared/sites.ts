@@ -49,6 +49,8 @@ export const INK_SITES: InkSite[] = [
   // Ink's own game, served as a static page like /talk/: no proxy, no worker,
   // no account. It is listed here so the Library can find it.
   { id: 'hallmonitor', name: 'Hall Monitor', app: '/hall3d/', color: '#7C5CFF' },
+  // The Simsbury High build, with the whole campus behind it.
+  { id: 'shs', name: 'Simsbury High', app: '/shs/', color: '#123f2c' },
   { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/', color: '#FF0000' },
   { id: 'twitch', name: 'Twitch', url: 'https://www.twitch.tv/', color: '#9146FF' },
   { id: 'reddit', name: 'Reddit', url: 'https://www.reddit.com/', color: '#FF4500' },
