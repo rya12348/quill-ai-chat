@@ -10,6 +10,7 @@
 import * as THREE from 'three'
 import { buildWorld, DATA, inPoly } from './build.js'
 import { dressWorld } from './detail.js'
+import { furnishRooms } from './rooms.js'
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const $ = (id) => document.getElementById(id)
@@ -225,6 +226,9 @@ const worldData = buildWorld(scene, { lite })
 // lived in. It goes in before the collision grid is built, so the parked cars
 // are solid on the first frame.
 const detail = dressWorld(scene, worldData, { lite, keepClear: [-52, -128] })
+// every classroom, set up around its own board: desks, chairs, benches,
+// easels, risers, monitors, shelves, bins, vents
+const furniture = furnishRooms(worldData, { lite })
 // The sky texture is also the light probe, and at full strength it washes every
 // colour out to paste: brick goes pink and brown wood goes cream. A third of it
 // still gives glass and car paint something to reflect.
@@ -762,6 +766,10 @@ window.__shs = {
     P.floor = floor
     P.y = floor === 2 ? FLOOR_H : 0
   },
+  fov: (v) => {
+    camera.fov = v
+    camera.updateProjectionMatrix()
+  },
   look: (yaw, pitch = 0) => {
     P.yaw = yaw
     P.pitch = pitch
@@ -804,7 +812,18 @@ window.__shs = {
     floors: FLOOR_H,
     stairs,
     zones: worldData.zones || [],
-    rooms: (worldData.rooms || []).map((r) => ({ x: +r.x.toFixed(1), z: +r.z.toFixed(1), f: r.f, type: r.type })),
+    rooms: (worldData.rooms || []).map((r) => ({
+      x: +r.x.toFixed(1),
+      z: +r.z.toFixed(1),
+      f: r.f,
+      type: r.type,
+      x1: r.x1,
+      z1: r.z1,
+      x2: r.x2,
+      z2: r.z2,
+      board: r.board ? { x: +r.board.x.toFixed(1), z: +r.board.z.toFixed(1), yaw: +r.board.yaw.toFixed(3) } : null,
+    })),
+    furniture: { rooms: furniture.rooms, parts: furniture.parts },
     world: worldData.world,
     entry: worldData.entry
       ? { x: worldData.entry.mx, z: worldData.entry.mz, dx: worldData.entry.dx, dz: worldData.entry.dz, nx: worldData.entry.nx, nz: worldData.entry.nz }

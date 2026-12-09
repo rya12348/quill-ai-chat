@@ -1252,13 +1252,30 @@ export function buildWorld(scene, opts = {}) {
   const cols = Math.ceil(SB.w / CELL_W)
   const rows = Math.ceil(SB.d / CELL_D)
 
+  const cellX = (i) => SB.x1 + (i + 0.5) * CELL_W
+  const cellZ = (j) => SB.z1 + (j + 0.5) * CELL_D
+  // inside the brick and not in the courtyard: the floor plan stops there
+  const inSchool = (x, z) => inPoly(school, x, z) && !DATA.building.holes.some((h) => inPoly(h, x, z))
+  const inStair = (x, z, pad = 0) =>
+    stairs.some(
+      (s) =>
+        x > s.x - s.w / 2 - pad && x < s.x + s.w / 2 + pad && z > s.z - s.d / 2 - pad && z < s.z + s.d / 2 + pad,
+    )
   function cellInside(i, j) {
-    const cx = SB.x1 + (i + 0.5) * CELL_W
-    const cz = SB.z1 + (j + 0.5) * CELL_D
-    if (!inPoly(school, cx, cz)) return false
-    for (const h of DATA.building.holes) if (inPoly(h, cx, cz)) return false
-    return true
+    return inSchool(cellX(i), cellZ(j))
   }
+  // a cell the stairwell reaches into: no room wall may cross the shaft
+  function stairCell(i, j) {
+    const x1 = SB.x1 + i * CELL_W
+    const z1 = SB.z1 + j * CELL_D
+    return stairs.some(
+      (s) => s.x - s.w / 2 < x1 + CELL_W && s.x + s.w / 2 > x1 && s.z - s.d / 2 < z1 + CELL_D && s.z + s.d / 2 > z1,
+    )
+  }
+  // a hall has no walls of its own: it is not a wall to hang a locker on
+  const hallCell = (i, j) =>
+    cellInside(i, j) && (i % corridors.x === 0 || j % corridors.z === 0 || stairCell(i, j))
+  const FLOOR_Y = (f) => (f === 0 ? 0.1 : FLOOR)
 
   // four big rooms: each takes a 4 x 3 block of cells that the outline covers
   const ZONE_DEFS = [
@@ -1273,6 +1290,7 @@ export function buildWorld(scene, opts = {}) {
       for (let j = j0; j < j0 + d; j++) {
         if (!cellInside(i, j)) return false
         if (i % corridors.x === 0 || j % corridors.z === 0) return false
+        if (stairCell(i, j)) return false
         for (const z of zones) if (z.f === f && i >= z.i0 && i < z.i0 + z.w && j >= z.j0 && j < z.j0 + z.d) return false
       }
     }
@@ -1311,16 +1329,76 @@ export function buildWorld(scene, opts = {}) {
   const ROOM_TYPES = ['class', 'class', 'class', 'science', 'arts', 'music', 'media']
   const roomType = (i, j, f) => ROOM_TYPES[(((i * 73856093) ^ (j * 19349663) ^ (f * 83492791)) >>> 0) % ROOM_TYPES.length]
 
+  const headerSpots = []
+  const openings = []
   for (let f = 0; f < 2; f++) {
-    const y = f === 0 ? 0 : FLOOR
+    const y = FLOOR_Y(f)
     const segs = []
-    const addWall = (x1, z1, x2, z2) => segs.push({ x1, z1, x2, z2 })
-    // one opening, one frame: the two cells on either side share the doorway
-    const seenDoors = new Set()
-    const addDoor = (x, z, ry, type) => {
+    const seenWall = new Set()
+    const seenDoor = new Set()
+    const seenOpen = new Set()
+
+    // A wall run can pass the shell at a corner of the outline, or cross the
+    // courtyard. Keep only the parts inside the brick, so no partition pokes
+    // out through the outside wall and no room hangs over the courtyard.
+    const spansInside = (x1, z1, x2, z2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1)
+      if (len < 0.3) return []
+      const n = Math.max(2, Math.ceil(len / 0.25))
+      const spans = []
+      let start = null
+      for (let k = 0; k <= n; k++) {
+        const t = k / n
+        const ok = inSchool(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t)
+        if (ok && start === null) start = t
+        if (!ok && start !== null) {
+          spans.push([start, (k - 1) / n])
+          start = null
+        }
+      }
+      if (start !== null) spans.push([start, 1])
+      return spans
+        .map(([a, b]) => ({
+          x1: x1 + (x2 - x1) * a,
+          z1: z1 + (z2 - z1) * a,
+          x2: x1 + (x2 - x1) * b,
+          z2: z1 + (z2 - z1) * b,
+        }))
+        .filter((s) => Math.hypot(s.x2 - s.x1, s.z2 - s.z1) >= 0.5)
+    }
+    // Every wall is built by both cells that touch it. It goes in once, or two
+    // boxes sit on the same line and fight over the same pixels.
+    const addWall = (x1, z1, x2, z2) => {
+      for (const s of spansInside(x1, z1, x2, z2)) {
+        const key = `${Math.round(s.x1 * 20)}:${Math.round(s.z1 * 20)}:${Math.round(s.x2 * 20)}:${Math.round(s.z2 * 20)}`
+        if (seenWall.has(key)) continue
+        seenWall.add(key)
+        const len = Math.hypot(s.x2 - s.x1, s.z2 - s.z1)
+        let stair = false
+        for (let k = 0; k <= len; k += 0.4) {
+          const t = len ? k / len : 0
+          if (inStair(s.x1 + (s.x2 - s.x1) * t, s.z1 + (s.z2 - s.z1) * t, 0.4)) stair = true
+        }
+        if (stair) continue
+        segs.push(s)
+      }
+    }
+    // A hole in a wall: a plain walk-through opening, or a door with a frame,
+    // a leaf and a name plate. A header goes over it, so a door is not a slot
+    // all the way to the ceiling.
+    const addOpening = (x, z, ry, width, type) => {
+      const along = ry === 0 ? [1, 0] : [0, 1]
+      const half = width / 2
+      if (!inSchool(x, z) || inStair(x, z, 0.3)) return
+      if (!inSchool(x - along[0] * half, z - along[1] * half)) return
+      if (!inSchool(x + along[0] * half, z + along[1] * half)) return
       const key = `${Math.round(x * 10)}:${Math.round(z * 10)}`
-      if (seenDoors.has(key)) return
-      seenDoors.add(key)
+      if (seenOpen.has(key)) return
+      seenOpen.add(key)
+      headerSpots.push({ f, x, z, len: width, ry })
+      openings.push({ f, x, z, ry, width })
+      if (!type || seenDoor.has(key)) return
+      seenDoor.add(key)
       doorways.push({ f, x, z, ry, type })
     }
     for (let i = 0; i < cols; i++) {
@@ -1332,15 +1410,14 @@ export function buildWorld(scene, opts = {}) {
         const z2 = z1 + CELL_D
         const cx = (x1 + x2) / 2
         const cz = (z1 + z2) / 2
-        const isHall = i % corridors.x === 0 || j % corridors.z === 0
+        const isHall = hallCell(i, j)
         if (isHall) {
           lightSpots.push([cx, cz, y + FLOOR - 0.35, true])
-          // lockers down both sides of a corridor, either side of the doors
-          if (i % corridors.x === 0) {
-            for (const s of [-1, 1]) {
-              lockerSpots.push([x1 + 0.55, cz + s * 2.1, y, 0])
-              lockerSpots.push([x2 - 0.55, cz + s * 2.1, y, 0])
-            }
+          // lockers stand against a room wall, never in the open at a crossing
+          const wallAt = (ii, jj) => cellInside(ii, jj) && !hallCell(ii, jj)
+          for (const s of [-1, 1]) {
+            if (wallAt(i - 1, j) && inSchool(x1 + 0.55, cz + s * 2.1)) lockerSpots.push([x1 + 0.55, cz + s * 2.1, y, 0])
+            if (wallAt(i + 1, j) && inSchool(x2 - 0.55, cz + s * 2.1)) lockerSpots.push([x2 - 0.55, cz + s * 2.1, y, 0])
           }
           continue
         }
@@ -1349,55 +1426,64 @@ export function buildWorld(scene, opts = {}) {
         lightSpots.push([cx, cz, y + FLOOR - 0.35, false])
         if (!zone) {
           rooms.push({ f, x: cx, z: cz, type })
-          if (type !== 'science') deskSpots.push([cx - 1.6, cz, type, f], [cx + 1.6, cz, type, f], [cx, cz - 1.6, type, f], [cx, cz + 1.6, type, f])
+          if (type !== 'science') {
+            for (const [ox, oz] of [[-1.6, 0], [1.6, 0], [0, -1.6], [0, 1.6]]) {
+              if (inSchool(cx + ox, cz + oz)) deskSpots.push([cx + ox, cz + oz, type, f])
+            }
+          }
         }
-        // one doorway in the middle of every wall that leads somewhere,
-        // but a big room has no walls inside it
-        const gap = 1.15
+        // One opening in the middle of every wall that leads somewhere, but a
+        // big room has no walls inside it. A room gets a real door where it
+        // meets a hall or a big room; two small rooms meet through a plain
+        // opening, so the halls are not lined with signs.
         const sameZone = (ii, jj) => !!zone && zoneAt(ii, jj, f) === zone
-        // a door on a big room's wall carries the big room's name
         const doorType = (ii, jj) => (zoneAt(ii, jj, f) || zone)?.id || type
+        const side = (ii, jj) => {
+          const full = isHall || hallCell(ii, jj) || !!zone
+          return { half: full ? 1.15 : 0.8, type: full ? doorType(ii, jj) : '' }
+        }
         if (cellInside(i + 1, j) && !sameZone(i + 1, j)) {
-          addWall(x2, z1, x2, cz - gap)
-          addWall(x2, cz + gap, x2, z2)
-          addDoor(x2, cz, Math.PI / 2, doorType(i + 1, j))
+          const s = side(i + 1, j)
+          addWall(x2, z1, x2, cz - s.half)
+          addWall(x2, cz + s.half, x2, z2)
+          addOpening(x2, cz, Math.PI / 2, s.half * 2, s.type)
         }
         if (cellInside(i - 1, j) && !sameZone(i - 1, j)) {
-          addWall(x1, z1, x1, cz - gap)
-          addWall(x1, cz + gap, x1, z2)
-          addDoor(x1, cz, Math.PI / 2, doorType(i - 1, j))
+          const s = side(i - 1, j)
+          addWall(x1, z1, x1, cz - s.half)
+          addWall(x1, cz + s.half, x1, z2)
+          addOpening(x1, cz, Math.PI / 2, s.half * 2, s.type)
         }
         if (cellInside(i, j + 1) && !sameZone(i, j + 1)) {
-          addWall(x1, z2, cx - gap, z2)
-          addWall(cx + gap, z2, x2, z2)
-          addDoor(cx, z2, 0, doorType(i, j + 1))
+          const s = side(i, j + 1)
+          addWall(x1, z2, cx - s.half, z2)
+          addWall(cx + s.half, z2, x2, z2)
+          addOpening(cx, z2, 0, s.half * 2, s.type)
         }
         if (cellInside(i, j - 1) && !sameZone(i, j - 1)) {
-          addWall(x1, z1, cx - gap, z1)
-          addWall(cx + gap, z1, x2, z1)
-          addDoor(cx, z1, 0, doorType(i, j - 1))
+          const s = side(i, j - 1)
+          addWall(x1, z1, cx - s.half, z1)
+          addWall(cx + s.half, z1, x2, z1)
+          addOpening(cx, z1, 0, s.half * 2, s.type)
         }
       }
     }
     wallSegs.push({ f, segs })
   }
 
-  // instanced interior walls
+  // instanced interior walls, one box per wall, resting on its own floor
   for (const { f, segs } of wallSegs) {
     const g = new THREE.BoxGeometry(1, FLOOR - 0.2, 0.16)
-    // keep the lobby clear: no room walls within 8 m of the front doors
-    const kept = entry
-      ? segs.filter((s) => Math.hypot((s.x1 + s.x2) / 2 - entry.mx, (s.z1 + s.z2) / 2 - entry.mz) >= 8)
-      : segs
-    const inst = new THREE.InstancedMesh(g, paint, kept.length)
+    const base = FLOOR_Y(f)
+    const inst = new THREE.InstancedMesh(g, paint, segs.length)
     let i = 0
-    for (const s of kept) {
+    for (const s of segs) {
       const len = Math.hypot(s.x2 - s.x1, s.z2 - s.z1)
       if (len < 0.1) continue
-              const ang = Math.atan2(-(s.z2 - s.z1), s.x2 - s.x1)
-        tf.compose(
-          new THREE.Vector3((s.x1 + s.x2) / 2, (f === 0 ? 0.1 : FLOOR + 0.1) + (FLOOR - 0.2) / 2, (s.z1 + s.z2) / 2),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ang, 0)),
+      const ang = Math.atan2(-(s.z2 - s.z1), s.x2 - s.x1)
+      tf.compose(
+        new THREE.Vector3((s.x1 + s.x2) / 2, base + (FLOOR - 0.2) / 2, (s.z1 + s.z2) / 2),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ang, 0)),
         new THREE.Vector3(len, 1, 1),
       )
       inst.setMatrixAt(i++, tf)
@@ -1405,6 +1491,28 @@ export function buildWorld(scene, opts = {}) {
       else colliderAt(Math.min(s.x1, s.x2), s.z1 - 0.12, Math.max(s.x1, s.x2), s.z1 + 0.12, f + 1)
     }
     inst.count = i
+    inst.instanceMatrix.needsUpdate = true
+    inst.frustumCulled = false
+    world.add(inst)
+  }
+  // a wall again over every opening, so a door is not a slot to the ceiling
+  {
+    const hg = new THREE.BoxGeometry(1, FLOOR - 0.2 - 2.1, 0.16)
+    // cream: the wall texture carries a green wainscot, and a header cut from
+    // it would hang a green beam over every door
+    const headerMat = new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9 })
+    const inst = new THREE.InstancedMesh(hg, headerMat, headerSpots.length)
+    let n = 0
+    for (const h of headerSpots) {
+      const ang = h.ry === 0 ? 0 : Math.PI / 2
+      tf.compose(
+        new THREE.Vector3(h.x, FLOOR_Y(h.f) + 2.1 + (FLOOR - 0.2 - 2.1) / 2, h.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ang, 0)),
+        new THREE.Vector3(h.len, 1, 1),
+      )
+      inst.setMatrixAt(n++, tf)
+    }
+    inst.count = n
     inst.instanceMatrix.needsUpdate = true
     inst.frustumCulled = false
     world.add(inst)
@@ -1421,7 +1529,8 @@ export function buildWorld(scene, opts = {}) {
     }
     desks.count = n
     desks.instanceMatrix.needsUpdate = true
-    world.add(desks)
+    // rooms.js furnishes the small rooms now: a desk here as well would put two
+    // desks in the same place
 
     // a bag on every third desk: a room of empty tables reads as a showroom
     const bagSpots = deskSpots.filter((_, i) => i % 3 === 0)
@@ -1438,7 +1547,6 @@ export function buildWorld(scene, opts = {}) {
     })
     bags.instanceMatrix.needsUpdate = true
     if (bags.instanceColor) bags.instanceColor.needsUpdate = true
-    world.add(bags)
 
     const lg = new THREE.BoxGeometry(0.64, 1.9, 0.44)
     const lockers = new THREE.InstancedMesh(lg, M.locker, lockerSpots.length * 2)
@@ -1446,6 +1554,7 @@ export function buildWorld(scene, opts = {}) {
     for (const [x, z, y] of lockerSpots) {
       tf.compose(new THREE.Vector3(x, y + 1.05, z), new THREE.Quaternion(), one)
       lockers.setMatrixAt(n++, tf)
+      colliderAt(x - 0.34, z - 0.24, x + 0.34, z + 0.24, y > 1 ? 2 : 1)
     }
     lockers.count = n
     lockers.instanceMatrix.needsUpdate = true
@@ -1576,14 +1685,40 @@ export function buildWorld(scene, opts = {}) {
       {
         const f = r.f
         const y = (f === 0 ? 0.1 : FLOOR + 0.1)
-        // a wall with no doorway in it: the board must never cover an entrance
-        const walls = [
+        // the board goes on the wall opposite the door: that is a real wall of
+        // the room, never the corridor side of a cell at the edge of the plan
+        const door = openings.find((d) => d.f === f && d.x > r.x1 && d.x < r.x2 && d.z > r.z1 && d.z < r.z2)
+        let walls = [
           [r.x, r.z - CELL_D / 2 + 0.18, 0],
           [r.x, r.z + CELL_D / 2 - 0.18, Math.PI],
           [r.x - CELL_W / 2 + 0.18, r.z, Math.PI / 2],
           [r.x + CELL_W / 2 - 0.18, r.z, -Math.PI / 2],
         ]
-        const spot = walls.find(([bx, bz]) => !doorways.some((d) => d.f === f && Math.hypot(d.x - bx, d.z - bz) < 2.7))
+        if (door) {
+          const dx = door.x - r.x
+          const dz = door.z - r.z
+          const sx = Math.abs(dx) > Math.abs(dz) ? Math.sign(dx) : 0
+          const sz = sx === 0 ? Math.sign(dz) : 0
+          walls = walls.filter(([, , wy]) => {
+            const nx2 = Math.sin(wy)
+            const nz2 = Math.cos(wy)
+            return sx !== 0 ? nx2 * sx > 0.5 : nz2 * sz > 0.5
+          })
+        }
+        const allWalls = walls.slice()
+        const test = ([bx, bz, wy]) => {
+          if (openings.some((d) => d.f === f && Math.hypot(d.x - bx, d.z - bz) < 2.7)) return false
+          // the wall has to be there: a cell at the edge of the outline can have
+          // a side that is outside the building, and a board on it would stand
+          // in the next room. A real wall has building on at least one side.
+          const nx2 = Math.sin(wy)
+          const nz2 = Math.cos(wy)
+          const a = inPoly(school, bx + nx2 * 0.12, bz + nz2 * 0.12)
+          const b2 = inPoly(school, bx - nx2 * 0.12, bz - nz2 * 0.12)
+          return (a || b2) && !DATA.building.holes.some((h) => inPoly(h, bx + nx2 * 0.12, bz + nz2 * 0.12))
+        }
+        let spot = walls.find(test)
+        if (!spot) spot = allWalls.find(test)
         if (!spot) continue
         const [bx, bz, yaw] = spot
         // the room keeps the wall its board is on: the furniture pass lays the
@@ -1668,7 +1803,6 @@ export function buildWorld(scene, opts = {}) {
     })
     posters.instanceMatrix.needsUpdate = true
     posters.frustumCulled = false
-    world.add(posters)
 
     const clockFace = (() => {
       const [c, x] = canvas(64, 64)
@@ -1709,7 +1843,8 @@ export function buildWorld(scene, opts = {}) {
     stands.count = mc
     benches.count = bnc
     stools.count = stc
-    for (const m of [boards, trays, seats, backs, teacherDesks, monitors, easels, stands, benches, stools]) {
+    // the board and its tray stay: rooms.js hangs the room around them
+    for (const m of [boards, trays]) {
       m.instanceMatrix.needsUpdate = true
       m.frustumCulled = false
       world.add(m)
@@ -1769,7 +1904,9 @@ export function buildWorld(scene, opts = {}) {
         for (let k = 0; k < 4; k++) {
           box(w * 0.62, 0.4 * (k + 1), 1.05, k % 2 ? M.trim : bleacherMat, z.cx, z.z2 - 0.7 - k * 1.05, y)
         }
-        // no collider: the bank stands across the doors on that wall
+        // solid, with the middle door in that wall left clear
+        colliderAt(z.cx - w * 0.31, z.z2 - 4.4, z.cx - 1.3, z.z2 - 0.15, lvl)
+        colliderAt(z.cx + 1.3, z.z2 - 4.4, z.cx + w * 0.31, z.z2 - 0.15, lvl)
       } else if (z.id === 'cafeteria') {
         for (let a = 0; a < 3; a++) {
           for (let b = 0; b < 3; b++) {
@@ -1794,6 +1931,7 @@ export function buildWorld(scene, opts = {}) {
       } else if (z.id === 'auditorium') {
         // stage at the far end with a curtain, seats facing it
         box(w - 1.4, 1.1, 5.2, M.wood, z.cx, z.z2 - 3.2, y)
+        colliderAt(z.x1 + 0.7, z.z2 - 5.8, z.x2 - 0.7, z.z2 - 0.6, lvl)
         box(w - 2.0, 3.0, 0.14, red, z.cx, z.z2 - 0.25, y + 1.1)
         for (let k = 0; k < 2; k++) box(2.4, 0.38 * (k + 1), 0.55, M.trim, z.cx, z.z2 - 6.1 - k * 0.55, y)
         const seatSpots = []
@@ -1826,6 +1964,8 @@ export function buildWorld(scene, opts = {}) {
         }
         for (const oz of [-2.3, 2.3]) {
           box(2.6, 0.07, 1.0, M.wood, z.cx, z.cz + oz, y + 0.76)
+          for (const ox of [-1.1, 1.1]) box(0.1, 0.76, 0.7, M.metal, z.cx + ox, z.cz + oz, y)
+          colliderAt(z.cx - 1.3, z.cz + oz - 0.5, z.cx + 1.3, z.cz + oz + 0.5, lvl)
           for (const s of [-1, 1]) box(0.5, 0.42, 0.5, chair, z.cx + s * 1.15, z.cz + oz, y)
         }
       }
@@ -1851,6 +1991,7 @@ export function buildWorld(scene, opts = {}) {
         const px = entry.mx - entry.nx * 3.4 + entry.dx * s * 4.8
         const pz = entry.mz - entry.nz * 3.4 + entry.dz * s * 4.8
         box(0.62, 0.56, 0.62, M.concrete, px, pz, 0.1)
+        colliderAt(px - 0.35, pz - 0.35, px + 0.35, pz + 0.35, 0)
         const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 1), shrubMat)
         shrub.position.set(px, 1.02, pz)
         world.add(shrub)
@@ -1870,6 +2011,7 @@ export function buildWorld(scene, opts = {}) {
       const base = y - (FLOOR - 0.35)
       tf.compose(new THREE.Vector3(x + 1.6, base + 0.43, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), one)
       fount.setMatrixAt(i, tf)
+      colliderAt(x + 1.3, z - 0.25, x + 1.9, z + 0.25, base > 1 ? 2 : 1)
     })
     fount.instanceMatrix.needsUpdate = true
     world.add(fount)
@@ -1997,6 +2139,12 @@ export function buildWorld(scene, opts = {}) {
       for (const s of [-1, 1]) {
         const door = box(3, 3.4, 0.3, M.glass, mx + nx * 0.5 + dx * s * 3.1, mz + nz * 0.5 + dz * s * 3.1, 0.1)
         door.rotation.y = ang
+      }
+      {
+        const gx = mx + nx * 0.5
+        const gz = mz + nz * 0.5
+        wallSegCollider(gx + dx * 1.6, gz + dz * 1.6, gx + dx * 4.6, gz + dz * 4.6)
+        wallSegCollider(gx - dx * 4.6, gz - dz * 4.6, gx - dx * 1.6, gz - dz * 1.6)
       }
       box(10, 0.16, 3.4, M.concrete, mx + nx * 2.2, mz + nz * 2.2, 0.08).rotation.y = ang
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.5), new THREE.MeshLambertMaterial({ map: signTex('SIMSBURY HIGH SCHOOL', { w: 768, h: 128, size: 50 }) }))
