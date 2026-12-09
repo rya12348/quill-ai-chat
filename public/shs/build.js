@@ -30,64 +30,67 @@ function tex(c, rx = 1, ry = 1) {
   const t = new THREE.CanvasTexture(c)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.repeat.set(rx, ry)
-  t.anisotropy = 4
+  t.anisotropy = 2
   t.encoding = THREE.sRGBEncoding
   return t
 }
 
+// Every wall carries its own copy of this texture, so it stays small: each
+// copy is a separate picture on the graphics card, and there are many walls.
 function brickTex() {
-  const [c, x] = canvas(512, 512)
+  const [c, x] = canvas(256, 256)
   x.fillStyle = '#8e4c3b'
-  x.fillRect(0, 0, 512, 512)
-  const bw = 64
-  const bh = 26
+  x.fillRect(0, 0, 256, 256)
+  const bw = 32
+  const bh = 13
   for (let r = 0; r < 20; r++) {
     const off = r % 2 ? bw / 2 : 0
     for (let i = -1; i < 9; i++) {
       const v = Math.random() * 0.14 - 0.07
       x.fillStyle = `rgb(${150 + v * 110}, ${80 + v * 60}, ${62 + v * 45})`
-      x.fillRect(i * bw + off + 2, r * bh + 2, bw - 4, bh - 4)
+      x.fillRect(i * bw + off + 1, r * bh + 1, bw - 2, bh - 2)
     }
   }
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 900; i++) {
     x.fillStyle = `rgba(0,0,0,${Math.random() * 0.07})`
-    x.fillRect(Math.random() * 512, Math.random() * 512, 2, 2)
+    x.fillRect(Math.random() * 256, Math.random() * 256, 1, 1)
   }
   return tex(c)
 }
 
 function grassTex(base = '#436b38', light = '#4f7a3f') {
-  const [c, x] = canvas(512, 512)
+  const [c, x] = canvas(256, 256)
   x.fillStyle = base
-  x.fillRect(0, 0, 512, 512)
+  x.fillRect(0, 0, 256, 256)
   for (let i = 0; i < 8; i++) {
     x.fillStyle = i % 2 ? light : base
-    x.fillRect(0, i * 64, 512, 64)
+    x.fillRect(0, i * 32, 256, 32)
   }
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 3000; i++) {
     x.fillStyle = Math.random() > 0.5 ? 'rgba(20,40,15,.10)' : 'rgba(190,210,150,.07)'
-    x.fillRect(Math.random() * 512, Math.random() * 512, 2, 3)
+    x.fillRect(Math.random() * 256, Math.random() * 256, 1, 2)
   }
   return tex(c)
 }
 
 function turfTex() {
-  const [c, x] = canvas(512, 512)
+  const [c, x] = canvas(256, 256)
   x.fillStyle = '#3d7a44'
-  x.fillRect(0, 0, 512, 512)
+  x.fillRect(0, 0, 256, 256)
   for (let i = 0; i < 8; i++) {
     x.fillStyle = i % 2 ? '#427f49' : '#39723f'
-    x.fillRect(0, i * 64, 512, 64)
+    x.fillRect(0, i * 32, 256, 32)
   }
-  for (let i = 0; i < 5000; i++) {
+  for (let i = 0; i < 2000; i++) {
     x.fillStyle = 'rgba(255,255,255,.05)'
-    x.fillRect(Math.random() * 512, Math.random() * 512, 1, 2)
+    x.fillRect(Math.random() * 256, Math.random() * 256, 1, 1)
   }
   return tex(c)
 }
 
 function courtTex() {
-  const [c, x] = canvas(512, 1024)
+  const [c, x] = canvas(256, 512)
+  x.scale(0.5, 0.5)
   x.fillStyle = '#2f6f52'
   x.fillRect(0, 0, 512, 1024)
   x.fillStyle = '#3d7ea6'
@@ -110,7 +113,8 @@ function courtTex() {
 }
 
 function diamondTex() {
-  const [c, x] = canvas(512, 512)
+  const [c, x] = canvas(256, 256)
+  x.scale(0.5, 0.5)
   x.fillStyle = '#4c7039'
   x.fillRect(0, 0, 512, 512)
   for (let i = 0; i < 6000; i++) {
@@ -204,7 +208,8 @@ function shelfTex() {
 }
 
 function gymFloorTex() {
-  const [c, x] = canvas(1024, 660)
+  const [c, x] = canvas(768, 495)
+  x.scale(0.75, 0.75)
   // maple boards, then the court paint on top
   for (let i = 0; i < 660; i += 14) {
     x.fillStyle = (i / 14) % 2 ? '#cf9f63' : '#c6974f'
@@ -248,7 +253,8 @@ function gymFloorTex() {
 }
 
 function terrazzoTex() {
-  const [c, x] = canvas(512, 512)
+  const [c, x] = canvas(256, 256)
+  x.scale(0.5, 0.5)
   x.fillStyle = '#c3bcae'
   x.fillRect(0, 0, 512, 512)
   for (let i = 0; i < 1800; i++) {
@@ -352,7 +358,9 @@ function tracePath(ctx, pts, toX, toY) {
 function trackSurfaceTex(pts) {
   const b = bboxOf(pts)
   const S = 1024
-  const [c, x] = canvas(S, S)
+  // drawn in a 1024 square of coordinates, kept on a 512 picture
+  const [c, x] = canvas(512, 512)
+  x.scale(0.5, 0.5)
   const toX = (v) => ((v - b.x1) / b.w) * S
   const toY = (v) => ((v - b.z1) / b.d) * S
   const LANE = 1.22
@@ -408,7 +416,7 @@ function trackSurfaceTex(pts) {
 /** Painted markings for the turf: soccer pitch lines over faint football yards. */
 function fieldTex(pts) {
   const b = bboxOf(pts)
-  const PX = 11
+  const PX = 7
   const W = Math.round(b.w * PX)
   const H = Math.round(b.d * PX)
   const [c, x] = canvas(W, H)
@@ -489,7 +497,8 @@ function netTex() {
 /* world                                                               */
 /* ------------------------------------------------------------------ */
 
-export function buildWorld(scene) {
+export function buildWorld(scene, opts = {}) {
+  const lite = !!opts.lite
   const world = new THREE.Group()
   scene.add(world)
 
@@ -1706,11 +1715,26 @@ export function buildWorld(scene) {
     world.add(posts)
   }
 
-  // sun shadows on everything that should throw one
+  // sun shadows: only the big shapes throw one, so the shadow pass draws a few
+  // dozen meshes and not four hundred small chairs
   world.traverse((o) => {
     if (!o.isMesh) return
     const m = o.material
     o.receiveShadow = true
+    if (lite) {
+      o.castShadow = false
+      return
+    }
+    if (!o.isInstancedMesh) {
+      const g = o.geometry
+      if (g && !g.boundingSphere) g.computeBoundingSphere()
+      const r = g && g.boundingSphere ? g.boundingSphere.radius : 0
+      const s = Math.max(o.scale.x, o.scale.y, o.scale.z)
+      if (r * s < 2.2) {
+        o.castShadow = false
+        return
+      }
+    }
     o.castShadow = !(m === M.glass || m === M.light || m === M.window || m === M.water)
   })
 

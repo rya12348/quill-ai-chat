@@ -14,23 +14,78 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const $ = (id) => document.getElementById(id)
 
 /* ------------------------------------------------------------------ */
+/* how heavy the picture is                                            */
+/* ------------------------------------------------------------------ */
+
+// A light path for weak or tired graphics: no shadows, no reflection probe,
+// a smaller drawing buffer. The page turns it on by itself after the
+// graphics card drops the page, and it stays on for that browser.
+const params = new URLSearchParams(location.search)
+const LITE_KEY = 'shs-lite'
+function readLite() {
+  try {
+    return params.has('lite') || localStorage.getItem(LITE_KEY) === '1'
+  } catch (e) {
+    return params.has('lite')
+  }
+}
+if (params.has('full')) {
+  try {
+    localStorage.removeItem(LITE_KEY)
+  } catch (e) {}
+}
+const lite = readLite()
+let dead = false
+let drawAcc = 0
+
+function showGpuNotice() {
+  const box = document.createElement('div')
+  box.className = 'overlay on'
+  box.style.zIndex = '40'
+  box.innerHTML =
+    '<div class="card"><div class="eyebrow">Graphics stopped</div>' +
+    '<h1 style="font-size:24px">The graphics card stopped drawing the campus.</h1>' +
+    '<p class="sub">This is a driver reset, not damage to your computer. Reload to continue in a lighter mode: no shadows, a smaller picture.</p>' +
+    '<button class="cta" id="gpu-reload">Reload the campus</button>' +
+    '<p class="alt"><a href="#" id="gpu-full">or try the full picture again</a></p></div>'
+  document.body.appendChild(box)
+  box.querySelector('#gpu-reload').addEventListener('click', () => location.reload())
+  box.querySelector('#gpu-full').addEventListener('click', (ev) => {
+    ev.preventDefault()
+    try {
+      localStorage.removeItem(LITE_KEY)
+    } catch (e) {}
+    location.reload()
+  })
+}
+
+$('c').addEventListener('webglcontextlost', (ev) => {
+  ev.preventDefault()
+  dead = true
+  // the next load uses the light path, so the reset does not happen again
+  try {
+    localStorage.setItem(LITE_KEY, '1')
+  } catch (e) {}
+  showGpuNotice()
+})
+
+/* ------------------------------------------------------------------ */
 /* renderer                                                            */
 /* ------------------------------------------------------------------ */
 
 let renderer
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' })
+  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !lite, powerPreference: 'default' })
 } catch (e) {
   $('fallback').classList.add('on')
   $('loading').classList.remove('on')
   throw e
 }
-renderer.setPixelRatio(1)
-renderer.setSize(window.innerWidth, window.innerHeight)
+fitRenderer()
 renderer.outputEncoding = THREE.sRGBEncoding
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.05
-renderer.shadowMap.enabled = true
+renderer.shadowMap.enabled = !lite
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
 const scene = new THREE.Scene()
@@ -63,23 +118,27 @@ camera.rotation.order = 'YXZ'
   scene.add(sky)
   const pm = new THREE.PMREMGenerator(renderer)
   pm.compileEquirectangularShader()
-  scene.environment = pm.fromEquirectangular(g).texture
+  if (!lite) scene.environment = pm.fromEquirectangular(g).texture
   pm.dispose()
 }
 
 scene.add(new THREE.HemisphereLight('#dce9f7', '#6b6a58', 0.5))
 const sun = new THREE.DirectionalLight('#fff3de', 1.35)
 sun.position.set(-90, 150, 70)
-sun.castShadow = true
+sun.castShadow = !lite
 sun.shadow.mapSize.set(1024, 1024)
-sun.shadow.camera.left = -70
-sun.shadow.camera.right = 70
-sun.shadow.camera.top = 70
-sun.shadow.camera.bottom = -70
+sun.shadow.camera.left = -45
+sun.shadow.camera.right = 45
+sun.shadow.camera.top = 45
+sun.shadow.camera.bottom = -45
 sun.shadow.camera.near = 1
-sun.shadow.camera.far = 340
+sun.shadow.camera.far = 250
 sun.shadow.bias = -0.0006
 sun.shadow.normalBias = 0.04
+// the shadow map is drawn only when the player has walked on a few metres:
+// standing still costs nothing, and a walk costs a couple of redraws a second
+sun.shadow.autoUpdate = false
+sun.shadow.needsUpdate = true
 scene.add(sun)
 scene.add(sun.target)
 const ambient = new THREE.AmbientLight('#ffffff', 0.18)
@@ -89,7 +148,9 @@ const hallLight = new THREE.PointLight('#ffe8c4', 0, 26, 1.2)
 hallLight.position.set(0, 3, 0)
 scene.add(hallLight)
 
-const worldData = buildWorld(scene)
+const worldData = buildWorld(scene, { lite })
+let shadowX = 1e9
+let shadowZ = 1e9
 const { colliders, stairs, campus, campusBox, school } = worldData
 const EYE = 1.64
 const FLOOR_H = worldData.box.floor
@@ -460,8 +521,14 @@ function tick(dt) {
 
 function frame(now) {
   requestAnimationFrame(frame)
-  const dt = Math.min(0.1, (now - last) / 1000)
+  if (dead) return
+  drawAcc += Math.min(100, now - last)
   last = now
+  // a 144 Hz screen must not redraw the campus 144 times a second. The
+  // remainder stays in the pot, so a 75 Hz panel still reaches its own rate
+  if (drawAcc < 15.5) return
+  const dt = Math.min(0.1, (drawAcc + 15.5) / 1000)
+  drawAcc = Math.max(0, drawAcc - 15.5)
   if (running) {
     acc += dt
     let guard = 0
@@ -485,6 +552,11 @@ function frame(now) {
   hallLight.position.set(P.x, P.y + 3.1, P.z)
   // the shadow box travels with the player, so it stays sharp
   sun.position.set(P.x - 55, 120, P.z + 45)
+  if (Math.hypot(P.x - shadowX, P.z - shadowZ) > 3) {
+    shadowX = P.x
+    shadowZ = P.z
+    sun.shadow.needsUpdate = true
+  }
   sun.target.position.set(P.x, 0, P.z)
   sun.target.updateMatrixWorld()
   scene.background.set(inside ? '#d9d7cd' : '#c9d6e2')
@@ -518,10 +590,23 @@ $('start').addEventListener('click', () => {
   grab()
 })
 
+// A 4K screen would ask for eight million pixels a frame, with shadows on top.
+// The buffer is capped near two megapixels, so a laptop GPU is never asked for
+// more than it holds; a driver reset is what that looks like from the outside.
+function fitRenderer() {
+  const w = Math.max(1, window.innerWidth)
+  const h = Math.max(1, window.innerHeight)
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+  const budget = lite ? 1.4e6 : 2.2e6
+  const scale = Math.min(1, Math.sqrt(budget / (w * h * dpr * dpr)))
+  renderer.setPixelRatio(dpr * scale)
+  renderer.setSize(w, h, true)
+}
+
 function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight
   camera.updateProjectionMatrix()
-  renderer.setSize(window.innerWidth, window.innerHeight)
+  fitRenderer()
   mapEl.width = map.w
   mapEl.height = map.h
 }
@@ -555,6 +640,9 @@ window.__shs = {
   },
   get tris() {
     return renderer.info.render.triangles
+  },
+  get shadows() {
+    return { lite, enabled: renderer.shadowMap.enabled, map: !!sun.shadow.map, size: sun.shadow.mapSize.x }
   },
   get where() {
     return locationName(P.x, P.z, P.floor)
@@ -804,6 +892,7 @@ body.clean #dot,body.clean #act,body.clean #toast{display:none}`
 
   let last = performance.now()
   function playFrame(now) {
+    if (dead) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     doorOpen += (doorGoal - doorOpen) * Math.min(1, dt * 6)
@@ -822,6 +911,8 @@ body.clean #dot,body.clean #act,body.clean #toast{display:none}`
       racket.rotation.set(-0.45 - swing * 1.1, 0.2, -0.25)
     }
     if (running) {
+      // a rolling ball needs a fresh shadow map, or its shadow stands still
+      if (ball.v.lengthSq() > 0.04 || tennis.v.lengthSq() > 0.04) sun.shadow.needsUpdate = true
       step(ball, ballMesh, dt, 0.975)
       step(tennis, tennisMesh, dt, 0.985)
       act.innerHTML = prompt()
