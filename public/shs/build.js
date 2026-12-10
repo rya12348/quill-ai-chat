@@ -966,11 +966,13 @@ export function buildWorld(scene, opts = {}) {
 
   /* ---------------- parking ---------------- */
   const parkingPolys = DATA.polys.filter((p) => p.k === 'parking')
-  // The west lot's stalls sit at 65 degrees to the row, as the aerial shows.
-  // The same list feeds `detail.js`, so a car always stands centred between
-  // its two painted dividers and its collider follows the same angle.
+  // The west lot's stalls sit at about 65 degrees to the row; the front aerial
+  // (aerial-front) shows the angle. The same list feeds `detail.js`, so a car
+  // always stands centred between its two painted dividers and its collider
+  // follows the same angle.
   const STALL_ANGLE = (65 * Math.PI) / 180
-  const STALL_DX = 2.9
+  const STALL_TILT = Math.PI / 2 - STALL_ANGLE
+  const STALL_DX = 3.45
   const STALL_DZ = 17
   const STALL_Z0 = 7
   const stallGeo = new THREE.PlaneGeometry(0.12, 5.4).rotateX(-Math.PI / 2)
@@ -985,7 +987,7 @@ export function buildWorld(scene, opts = {}) {
       const row = Math.round((z - (b.z1 + STALL_Z0)) / STALL_DZ)
       // the rows of one bank face away from their shared aisle: the north row
       // noses north-east, the south row south-west, both parallel to the paint
-      const ry = (row % 2 ? Math.PI : 0) - (Math.PI / 2 - STALL_ANGLE)
+      const ry = (row % 2 ? Math.PI : 0) - STALL_TILT
       for (let x = b.x1 + 4; x < b.x2 - 2; x += STALL_DX) {
         if (!inPoly(p.pts, x, z)) continue
         linePos.push([x, z])
@@ -996,7 +998,13 @@ export function buildWorld(scene, opts = {}) {
         // its paint, so the rows still read as the aerial's angled banks
         const lx = 0.93
         const lz = 2.175
-        const fits = [[-lx, -lz], [lx, -lz], [lx, lz], [-lx, lz]].every(([ax, az]) => inPoly(p.pts, sx + Math.cos(ry) * ax + Math.sin(ry) * az, z - Math.sin(ry) * ax + Math.cos(ry) * az))
+        const c0 = Math.cos(ry)
+        const s0 = Math.sin(ry)
+        const fits =
+          inPoly(p.pts, sx + c0 * lx + s0 * lz, z - s0 * lx + c0 * lz) &&
+          inPoly(p.pts, sx - c0 * lx + s0 * lz, z + s0 * lx + c0 * lz) &&
+          inPoly(p.pts, sx + c0 * lx - s0 * lz, z - s0 * lx - c0 * lz) &&
+          inPoly(p.pts, sx - c0 * lx - s0 * lz, z + s0 * lx - c0 * lz)
         if (fits) parkingStalls.push({ x: sx, z, ry })
       }
     }
