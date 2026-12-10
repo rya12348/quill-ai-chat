@@ -20,12 +20,18 @@
 //   same game cost the server nothing. This is the difference between a
 //   handler costing forty requests on every play and costing forty once.
 //
-// The install step precaches the complete built shell, including every hashed
-// JS/CSS/font file referenced by index.html. Without those assets an offline
-// page would have the HTML but no app to render it.
+// The install step precaches the app shell and its hashed JS/CSS/font bundle,
+// and nothing else: ~85 files. Precaching every static page as well made each
+// new visitor fetch ~840 files, which is a Worker request each on the Pages
+// deploy. A page opened later is cached on that visit.
 const VERSION = '__STET_VERSION__'
-const SHELL = `stet-shell-${VERSION}`
-const ASSETS = `stet-assets-${VERSION}`
+// The cache names stay the same across deploys on purpose. Hashed asset names
+// never change under the same address, so a new build can reuse every chunk it
+// already has and fetch only the ones that changed. With a versioned name, a
+// deploy made every open tab download the whole bundle again — and every one of
+// those requests is a Worker request on the Pages deploy.
+const SHELL = 'stet-shell'
+const ASSETS = 'stet-assets'
 const OFFLINE_HEADER = 'x-stet-offline'
 // Replaced by scripts/postbuild.mjs with the emitted shell and asset URLs.
 const SHELL_URLS = __STET_PRECACHE__
@@ -45,17 +51,30 @@ const BLOCK_STATUS = new Set([407, 451])
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(SHELL)
+      const shell = await caches.open(SHELL)
+      const assets = await caches.open(ASSETS)
+      const wanted = SHELL_URLS.filter((url) => url !== '/')
       await Promise.all(
         SHELL_URLS.map(async (url) => {
           try {
+            // The page is the one file that changes under the same address, so
+            // it is always fetched. Every hashed asset is kept if this device
+            // already has that exact file.
+            if (url !== '/' && (await assets.match(url))) return
             const response = await fetch(url, { cache: 'reload' })
-            if (response.ok) await cache.put(url, response)
+            if (!response.ok) return
+            await (url === '/' ? shell : assets).put(url, response)
           } catch {
             /* one missing shell file must not block the install */
           }
         }),
       )
+      // Drop chunks this build no longer ships, so the cache cannot grow with
+      // every deploy. The files stay on the server until the next deploy.
+      const keep = new Set(wanted)
+      for (const request of await assets.keys()) {
+        if (!keep.has(new URL(request.url).pathname)) await assets.delete(request)
+      }
       await self.skipWaiting()
     })(),
   )

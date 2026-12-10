@@ -66,16 +66,22 @@ for (const file of listFiles(client).sort()) {
 }
 const version = digest.digest('hex').slice(0, 12)
 
-// index.html is served at /; sw.js must never be cached by its own worker.
-const precache = listFiles(client)
-  .filter((file) => file !== 'sw.js')
-  // Never precache the party's card files: 939 of them, 37MB, and the game only
-  // ever opens the one card it is playing.
-  .filter((file) => !file.startsWith('puffer/'))
-  // The source mirror is read on demand too; precaching it would keep 3.4MB of
-  // Krillion's build in every visitor's cache.
-  .filter((file) => !file.startsWith('krillion-source/') && !file.startsWith('krillion/'))
-  .map((file) => (file === 'index.html' ? '/' : `/${file.replaceAll('\\', '/')}`))
+// The install may fetch only what the app needs to boot: the page and its
+// hashed bundle. This used to precache every built file (838 of them, every
+// static page and game), so each new visitor turned one visit into ~840
+// requests. On the Pages deploy each of those is a Worker request, and a few
+// hundred visitors came close to the daily Workers quota. A page opened later
+// is cached by the service worker on that visit, so offline use still works for
+// everything a person actually opens.
+const precache = ['/']
+for (const file of listFiles(client).sort()) {
+  if (file.startsWith('assets/') || file.startsWith('fonts/')) {
+    precache.push(`/${file.replaceAll('\\', '/')}`)
+  }
+}
+if (precache.length > 200) {
+  throw new Error(`the shell precache grew to ${precache.length} files; keep it to the bundle`)
+}
 
 const swPath = join(client, 'sw.js')
 const sw = swSource
