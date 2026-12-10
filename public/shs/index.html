@@ -68,7 +68,10 @@
   #fallback.on{display:grid}
   body.clean #mapWrap, body.clean #hint{display:none}
   @media (max-width:640px){
-    #mapWrap{transform:scale(.8);transform-origin:bottom left}
+    /* the map took half a phone screen, and the location label sat under the
+       stops panel: shrink the map and pin the label top left */
+    #mapWrap{transform:scale(.62);transform-origin:bottom left;left:8px;bottom:8px}
+    #where{left:10px;top:12px;transform:none;font-size:9px;letter-spacing:.22em}
     /* the key list sat on top of the map on a phone: the title card already
        lists the keys, so the corner note goes */
     #hint{display:none}
