@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { useEffect } from 'react'
 
-import { ADSTERRA_NATIVE_BANNER, sponsoredOfferPath } from '../../shared/ads'
+import { ADSTERRA_NATIVE_BANNER, adSrc, sponsoredOfferPath } from '../../shared/ads'
 import { openSponsoredTab } from '../lib/sponsored-tab'
 
 /**
@@ -41,7 +41,7 @@ export function NativeAdCard({ className = 'mt-5 px-1' }: { className?: string }
     // deferred passes. Copied, not added to.
     script.dataset.cfasync = 'false'
     script.setAttribute(NATIVE_ATTR, '1')
-    script.src = ADSTERRA_NATIVE_BANNER.src
+    script.src = adSrc(ADSTERRA_NATIVE_BANNER.src)
     document.body.appendChild(script)
 
     return () => {

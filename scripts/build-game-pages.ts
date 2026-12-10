@@ -17,8 +17,9 @@
  *   its version hash: 1,500 pages must not land in every visitor's cache, and a
  *   regenerated page must not rotate the shell's cache name.
  *
- * The one third-party request is the ad unit, in Adsterra's own container and
- * with Adsterra's own tag — the same native card the shelf uses. The 300×250 it
+ * The ad unit is the same native card the shelf uses, in Adsterra's own
+ * container and with Adsterra's own tag, served from Ink's own host (`adSrc`) so
+ * a classroom blocker's domain list never sees it. The 300×250 it
  * replaces earned $0.00 on 381 impressions in five days while the native card
  * earned $18.58 CPM on 24, and a stranger who arrived by searching for a game's
  * name is the only visitor these pages will ever have: sending them to the unit
@@ -33,7 +34,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, SPONSORED_OFFER_PATH } from '../src/shared/ads'
+import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, adSrc, SPONSORED_OFFER_PATH } from '../src/shared/ads'
 import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
 
 /**
@@ -46,7 +47,7 @@ import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
  */
 const PAGE_VIEW_TAG = AD_NETWORK_TAGS.find((tag) => tag.perPageView)
 const PAGE_VIEW_TAG_SCRIPT = PAGE_VIEW_TAG
-  ? `<script async data-cfasync="false" src="${PAGE_VIEW_TAG.src}" data-ink-ad-tag="${PAGE_VIEW_TAG.id}"${PAGE_VIEW_TAG.zone ? ` data-zone="${PAGE_VIEW_TAG.zone}"` : ''}></script>\n    `
+  ? `<script async data-cfasync="false" src="${adSrc(PAGE_VIEW_TAG.src)}" data-ink-ad-tag="${PAGE_VIEW_TAG.id}"${PAGE_VIEW_TAG.zone ? ` data-zone="${PAGE_VIEW_TAG.zone}"` : ''}></script>\n    `
   : ''
 import { CATALOG, gameFrameUrl, gameThumbUrl, gameSourceUrl, type CatalogGame } from '../src/shared/games'
 
@@ -262,7 +263,7 @@ function page(game: CatalogGame): string {
         <div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>
         <a class="offer" href="${SPONSORED_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
       </div>
-      <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>
+      <script async data-cfasync="false" src="${adSrc(ADSTERRA_NATIVE_BANNER.src)}"></script>
     ${PAGE_VIEW_TAG_SCRIPT}
 
       <h2>About ${escapeHtml(name)}</h2>

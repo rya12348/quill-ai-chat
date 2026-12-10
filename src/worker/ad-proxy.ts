@@ -21,34 +21,7 @@
  * have counted directly.
  */
 
-/**
- * Hosts a tag may be asked for.
- *
- * `bauval.org` is where Adsterra serves the units themselves (`pl<zone>` and
- * `/14/…` subpaths); `highperformanceformat.com` is where its display and native
- * formats load their frames. The rest are the two networks' loaders. A host not
- * listed here is refused rather than fetched, so `/ad/` cannot be used as an
- * open proxy.
- */
-const AD_HOSTS = [
-  'bauval.org',
-  'highperformanceformat.com',
-  'profitablecpmnetwork.com',
-  'effectivecpmnetwork.com',
-  'effectivegatecpm.com',
-  'onclickalgo.com',
-  'nap5k.com',
-  'n6wxm.com',
-  'monetag.com',
-  'uplcm.com',
-  'asiafilm.org',
-]
-
-/** True for an allowed host, its `www.` and any of its subdomains. */
-function allowedHost(host: string): boolean {
-  const name = host.toLowerCase()
-  return AD_HOSTS.some((base) => name === base || name === `www.${base}` || name.endsWith(`.${base}`))
-}
+import { isAdHost } from '../shared/ads'
 
 /** The words of a tag that name an address: absolute, and `//` protocol-relative. */
 const ADDRESS = /(https?:)?\/\/([a-z0-9.-]+\.[a-z]{2,})(:\d+)?(\/[^\s"'`<>\\)]*)?/gi
@@ -62,7 +35,7 @@ const ADDRESS = /(https?:)?\/\/([a-z0-9.-]+\.[a-z]{2,})(:\d+)?(\/[^\s"'`<>\\)]*)
  */
 function rewriteAddresses(body: string): string {
   return body.replace(ADDRESS, (match, _scheme: string | undefined, host: string, port: string | undefined, path: string | undefined) => {
-    if (!allowedHost(host)) return match
+    if (!isAdHost(host)) return match
     return `/ad/${host}${port ?? ''}${path ?? '/'}`
   })
 }
@@ -85,21 +58,28 @@ export async function adAsset(request: Request, path: string, referer: string): 
   const cut = path.indexOf('/')
   const host = (cut === -1 ? path : path.slice(0, cut)).toLowerCase()
   const rest = cut === -1 ? '/' : path.slice(cut)
-  if (!host || !allowedHost(host) || !/^[a-z0-9.-]+$/.test(host)) {
+  if (!host || !isAdHost(host) || !/^[a-z0-9.-]+$/.test(host)) {
     return new Response('Not an ad host.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   }
+
+  // A tag reports what the page did with its unit by POSTing a beacon. That
+  // beacon is the impression, so it is carried over with its body, not dropped.
+  const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer()
+  const sentType = request.headers.get('content-type')
 
   let upstream: Response
   try {
     upstream = await fetch(`https://${host}${rest}`, {
       method: request.method,
+      body,
       headers: {
         // The network's own referrer checks are why this is passed on: some
-        // zones answer an empty one with a house ad that pays nothing.
+        // zones answer an empty one with an empty file that pays nothing.
         referer,
         accept: request.headers.get('accept') ?? '*/*',
         'accept-language': request.headers.get('accept-language') ?? 'en',
         'user-agent': request.headers.get('user-agent') ?? 'Mozilla/5.0',
+        ...(sentType ? { 'content-type': sentType } : {}),
       },
       redirect: 'follow',
     })

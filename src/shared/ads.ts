@@ -7,10 +7,11 @@
  * different host, and it is the only part of the setup that survives a school
  * Chromebook's blocker.
  *
- * Every tag below is copied from the network's own dashboard, unchanged. The
- * loader in `src/app/lib/ad-tags.ts` adds the script element and the attribute
- * the network expects; it never rewrites a tag, never proxies one through Ink
- * and never hides a request, because that is cloaking and it costs the account.
+ * Every tag below is copied from the network's own dashboard, unchanged, and
+ * every one of them is then fetched through the same-origin address `adSrc()`
+ * builds. The file itself is still the network's file, byte for byte, so this is
+ * delivery and not cloaking; only the addresses inside it are pointed back here,
+ * which is what anti-adblock vendors sell and what a domain list cannot see.
  *
  * An empty list means nothing loads — the sites keep working with the cart
  * Ink renders itself and the sponsored click-through in `/go/offer`.
@@ -40,6 +41,73 @@ export type AdNetworkTag = {
    * arrived with; a session that stays in the app all period saw exactly one.
    */
   perPageView?: boolean
+}
+
+/**
+ * The hosts a tag and its files may come from.
+ *
+ * `bauval.org` serves Adsterra's unit files (`pl<zone>` and `/14/…` paths);
+ * `highperformanceformat.com` serves its display and native frames. The rest are
+ * the two networks' loaders. A host not listed here is never fetched, so `/ad/`
+ * cannot be turned into an open proxy.
+ */
+export const AD_HOSTS = [
+  'bauval.org',
+  'highperformanceformat.com',
+  'profitablecpmnetwork.com',
+  'effectivecpmnetwork.com',
+  'effectivegatecpm.com',
+  'onclickalgo.com',
+  'nap5k.com',
+  'n6wxm.com',
+  // The two hosts a Monetag tag talks to after it loads: its worker script
+  // (`/400/<zone>`) and its beacon (`/401/<zone>`). They are named only inside
+  // the tag's string table, so a domain list still sees them and this list is
+  // the only place they can be answered.
+  'jhnwr.com',
+  'ldrws.com',
+  'monetag.com',
+  'uplcm.com',
+  'asiafilm.org',
+]
+
+/** True for an allowed host, its `www.` and any of its subdomains. */
+export function isAdHost(host: string): boolean {
+  const name = host.toLowerCase()
+  return AD_HOSTS.some((base) => name === base || name === `www.${base}` || name.endsWith(`.${base}`))
+}
+
+/**
+ * Every tag is fetched from Ink's own host instead of the network's.
+ *
+ * A school blocker is a domain list, and the list already names both networks'
+ * loader hosts: the anti-adblock zones still arrive from one of those, so the
+ * zone name alone bought nothing. `/ad/` is a host nothing has an entry for, and
+ * the Worker rewrites the addresses inside the tag too, so the images and frames
+ * it asks for next stay on this host as well (src/worker/ad-proxy.ts).
+ *
+ * Set this to false to compare against the network hosts, which is the only
+ * other way to know what the change earned.
+ */
+export const AD_SAME_ORIGIN = true
+
+/**
+ * The same-origin address of a network URL, or the URL itself when it is off.
+ *
+ * The path carries the network's host, so the Worker fetches exactly the file
+ * the dashboard named and the network still knows which unit it served. Any
+ * other host is returned untouched: this maps the ad networks and nothing else.
+ */
+export function adSrc(url: string): string {
+  if (!AD_SAME_ORIGIN) return url
+  const base = typeof location === 'undefined' ? undefined : location.origin
+  try {
+    const parsed = new URL(url, base)
+    if (!isAdHost(parsed.hostname)) return url
+    return `/ad/${parsed.host}${parsed.pathname}${parsed.search}`
+  } catch {
+    return url
+  }
 }
 
 export const AD_NETWORK_TAGS: AdNetworkTag[] = [

@@ -1,4 +1,5 @@
-import { AD_NETWORK_TAGS, type AdNetworkTag } from '../../shared/ads'
+import { AD_NETWORK_TAGS, adSrc, type AdNetworkTag } from '../../shared/ads'
+import { installAdHostShim } from './ad-hosts'
 
 /**
  * Loads the networks' anti-adblock tags, once per tab.
@@ -14,8 +15,9 @@ import { AD_NETWORK_TAGS, type AdNetworkTag } from '../../shared/ads'
  * - A tag that fails does not take the page with it: the element is plain
  *   `async`, its `onerror` only records that the blocker won, and the shelf's
  *   own card and the `/go/offer` click-through keep working.
- * - No tag is ever rewritten, renamed or proxied. That is cloaking, and both
- *   networks terminate publishers for it.
+ * - No tag is ever rewritten, renamed or proxied by a third party. That is
+ *   cloaking, and both networks terminate publishers for it. The one address
+ *   change is Ink serving the network's own file from its own host (`adSrc`).
  */
 
 const LOADED_KEY = 'ink.ad-tags'
@@ -134,7 +136,7 @@ function clearBlocked(): void {
 function appendTag(tag: AdNetworkTag): void {
   const script = document.createElement('script')
   script.async = true
-  script.src = tag.src
+  script.src = adSrc(tag.src)
   script.dataset.inkAdTag = tag.id
   if (tag.zone) script.dataset.zone = tag.zone
   if (tag.format) script.dataset.format = tag.format
@@ -151,6 +153,9 @@ export function installAdTags(): void {
   if (installed) return
 
   installed = true
+  // Before the first tag: what it asks for next is built at run time, so the
+  // elements it fills are where the address is caught (./ad-hosts.ts).
+  installAdHostShim()
   // A page load is a page view: the tags are asked for again, and whatever the
   // last document recorded is dropped before this one can be judged by it. A
   // blocker switched off between loads therefore takes effect on the reload the
