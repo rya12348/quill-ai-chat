@@ -22,7 +22,7 @@ import { INK_SITES, isStaticAppPath, siteIconFallback, siteIconPath, sitePath, t
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
-import { NativeAdCard, PlayAdStrip } from '../components/AdUnit'
+import { NativeAdCard } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 import { AppGate } from '../components/AppGate'
 
@@ -81,12 +81,15 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
   useEffect(() => {
     setLoaded(false)
     setError('')
+    // Every game runs on the games frame host, so the whole shelf shares one
+    // origin: a filter that blocks the host loses every game, and the next host
+    // in the list takes over. Wait for the probe before framing anything.
+    if (!frameChoice.ready) return
     const target = game.url
     if (!target) {
-      setFrame(gameFrameUrl(game))
+      setFrame(framedUrl(gameFrameUrl(game), frameChoice.origin))
       return
     }
-    if (!frameChoice.ready) return
     let cancelled = false
     setFrame('')
     void (async () => {
@@ -184,12 +187,10 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           />
         )}
       </div>
-      {/* The shelf's one paying unit left with the shelf, so the play page
-          carries it too: a session that was all gameplay showed this strip and
-          nothing else. It sits above the strip, so the game keeps the full
-          width and the bar stays the last thing before the edge. */}
-      <NativeAdCard className="shrink-0 border-t border-line bg-bg px-3 pb-1 pt-2" />
-      <PlayAdStrip />
+      {/* Nothing sits under the game: the sponsored card and the offer bar both
+          crowded the last strip of the screen while a game was running, so the
+          play view is the frame and nothing else. The shelf keeps its own
+          units. */}
     </main>
   )
 }

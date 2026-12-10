@@ -328,6 +328,34 @@ function page(game: CatalogGame): string {
           frame.title = ${JSON.stringify(name)}
           frame.allow = 'camera; microphone; fullscreen; autoplay; clipboard-read; clipboard-write; gamepad'
           frame.allowFullscreen = true
+          // The frame loads from one of Ink's games hosts: the Poki route and a
+          // classic's proxy session both run on that origin, so every game on
+          // the shelf is served from one host. On Ink's own origin the document
+          // is sandboxed to an opaque origin, and a sandbox has no caches, no
+          // storage and no fullscreen: GTA's engine blocks to "Loading" on
+          // caches.open() and never starts. The hosts are probed because a
+          // filter blocks a name, and the first name it blocks must not stop
+          // the game.
+          var FRAME_HOSTS = [
+            'https://fff.inkbrowser.dpdns.org',
+            'https://i.inkbrowser.dpdns.org',
+            'https://h.inkbrowser.dpdns.org',
+            'https://g.inkbrowser.dpdns.org',
+          ]
+          function reachable(host) {
+            return new Promise(function (resolve) {
+              var timer = setTimeout(function () { resolve(false) }, 2500)
+              fetch(host + '/api/frame-host', { mode: 'cors', cache: 'no-store', credentials: 'omit' })
+                .then(function (response) { clearTimeout(timer); resolve(response.ok) })
+                .catch(function () { clearTimeout(timer); resolve(false) })
+            })
+          }
+          function pickHost(index) {
+            if (index >= FRAME_HOSTS.length) return Promise.resolve('')
+            return reachable(FRAME_HOSTS[index]).then(function (ok) {
+              return ok ? FRAME_HOSTS[index] : pickHost(index + 1)
+            })
+          }
           ${
             classic
               ? `// A hand-listed classic is a real website: the frame needs a proxy
@@ -369,25 +397,6 @@ function page(game: CatalogGame): string {
           // caches.open() and never starts. The hosts are probed because a
           // filter blocks a name, and the first name it blocks must not stop
           // the game.
-          var FRAME_HOSTS = [
-            'https://i.inkbrowser.dpdns.org',
-            'https://h.inkbrowser.dpdns.org',
-            'https://g.inkbrowser.dpdns.org',
-          ]
-          function reachable(host) {
-            return new Promise(function (resolve) {
-              var timer = setTimeout(function () { resolve(false) }, 2500)
-              fetch(host + '/api/frame-host', { mode: 'cors', cache: 'no-store', credentials: 'omit' })
-                .then(function (response) { clearTimeout(timer); resolve(response.ok) })
-                .catch(function () { clearTimeout(timer); resolve(false) })
-            })
-          }
-          function pickHost(index) {
-            if (index >= FRAME_HOSTS.length) return Promise.resolve('')
-            return reachable(FRAME_HOSTS[index]).then(function (ok) {
-              return ok ? FRAME_HOSTS[index] : pickHost(index + 1)
-            })
-          }
           session()
             .then(function (body) {
               var path = body && body.session && body.session.proxyPath
@@ -403,8 +412,12 @@ function page(game: CatalogGame): string {
               button.disabled = false
               button.textContent = 'Press Play again'
             })`
-              : `frame.src = ${JSON.stringify(frame)}
-          stage.replaceChildren(frame)`
+              : `// A Poki game's document is served by Ink itself, so it needs no
+          // session: move the route onto the same games host and play it there.
+          pickHost(0).then(function (host) {
+            frame.src = host + ${JSON.stringify(frame)}
+            stage.replaceChildren(frame)
+          })`
           }
         })
       })()

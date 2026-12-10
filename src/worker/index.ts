@@ -201,6 +201,10 @@ app.use('*', async (c, next) => {
     path.startsWith('/api/poki-game/') ||
     path.startsWith('/api/poki-cdn/') ||
     path.startsWith('/api/poki-play/') ||
+    // The bare route hands a frame host's visitor the game document: a Poki game
+    // plays from this host, so it has to answer here and not only on the app
+    // origin. It returns a redirect to a public game path and no user data.
+    path === '/api/poki-play' ||
     // The app asks a frame host whether it is reachable before framing it, and
     // a filter's block is the only answer the app needs to tell apart. The route
     // returns nothing but that.

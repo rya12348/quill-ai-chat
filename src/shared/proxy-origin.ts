@@ -21,15 +21,22 @@
 // The frame host is a first-party subdomain of Ink's own domain, not a free host.
 // A network filter keeps `.pages.dev` and `*.workers.dev` in its proxy bucket, so
 // a frame served from either is blocked as an embed even when the page around it
-// loads. The single-letter host is the same Pages project (same Worker, same D1)
-// reached through a hostname the filter has no verdict on — and, being a letter
-// nobody advertises, a name it has no reason to have a rule for. `pxy` was that
-// host until a filter learned to block it by name.
-const FRAME_PRIMARY = 'https://i.inkbrowser.dpdns.org'
-// The next letters to move to, in order, if a filter ever blocks the first: each
-// is an unadvertised hostname on the same domain, already answering with the
-// same Worker and D1.
-const FRAME_SPARES = ['https://h.inkbrowser.dpdns.org', 'https://g.inkbrowser.dpdns.org']
+// loads. The games host is the same Pages project (same Worker, same D1) reached
+// through a hostname the filter has no verdict on — and, being a name nobody
+// advertises, one it has no reason to have a rule for. `pxy` was that host until
+// a filter learned to block it by name; `i` served it next.
+//
+// Every game loads from here: the Poki route and a classic's proxy session both
+// run on this origin, so the whole shelf moves together when it has to.
+const FRAME_PRIMARY = 'https://fff.inkbrowser.dpdns.org'
+// The older frame hosts, kept as fallbacks: a filter can block the new name while
+// the ones before it still answer, and a frame opened before the move still
+// points here. Each is the same Worker and D1.
+const FRAME_SPARES = [
+  'https://i.inkbrowser.dpdns.org',
+  'https://h.inkbrowser.dpdns.org',
+  'https://g.inkbrowser.dpdns.org',
+]
 
 const CONTENT_ORIGINS: Record<string, string> = {
   'https://www.inkbrowser.dpdns.org': FRAME_PRIMARY,
@@ -116,6 +123,8 @@ export function contentOriginCandidates(origin: string): string[] {
  */
 export function isContentHost(hostname: string): boolean {
   return (
+    // The host every game loads from now.
+    hostname === 'fff.inkbrowser.dpdns.org' ||
     hostname === 'i.inkbrowser.dpdns.org' ||
     // The same role, one letter along: a filter that blocks the first name
     // leaves these answering, and a frame moved to one keeps its own origin.

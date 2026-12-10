@@ -231,14 +231,15 @@ export function gameSourceUrl(game: CatalogGame): string {
 }
 
 /**
- * Where a game runs — always Ink's own origin.
+ * Where a game runs — Ink's games frame host.
  *
  * A Poki game loads through `/api/poki-play`, which serves the game document
- * from this origin and rewrites its assets to match. A classic (GTA 3,
- * Duckcraft, the FNAF run) is a real website, so the player opens a proxy
- * session for it (`Arcade`) and plays it from the frame origin. Its host is a
- * domain a classroom filter blocks by name, so this address is never used as a
- * frame source: the frame only ever carries the proxy's capability path.
+ * and rewrites its assets to match. A classic (GTA 3, Duckcraft, the FNAF run)
+ * is a real website, so the player opens a proxy session for it (`Arcade`) and
+ * plays it from the same frame origin. Both paths are returned relative and the
+ * player moves them onto that host (`contentOriginCandidates`), so a game never
+ * runs on the app's own origin. A site's own host is a domain a classroom filter
+ * blocks by name, so it is never used as a frame source.
  */
 export function gameFrameUrl(game: CatalogGame): string {
   if (game.url) return game.url
