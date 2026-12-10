@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Simsbury High School — Free Roam</title>
 <meta name="description" content="Walk the real Simsbury High School campus and building. Footprints, fields, courts and paths from OpenStreetMap, in 3D." />
-<meta name="theme-color" content="#101a17" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23123f2c'/%3E%3Cpath d='M9 9h13v3l-3 2v9h3v3H9v-3h3v-9l-3-2z' fill='%23d8c07a'/%3E%3C/svg%3E" />
+<meta name="theme-color" content="#0b1220" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314284a'/%3E%3Cpath d='M9 9h13v3l-3 2v9h3v3H9v-3h3v-9l-3-2z' fill='%23d8c07a'/%3E%3C/svg%3E" />
 <style>
-  :root{--ink:#0e1714;--gold:#d8c07a;--green:#123f2c;--paper:#f2efe3;--muted:#9faea6;--line:rgba(255,255,255,.14)}
+  :root{--ink:#0b1220;--gold:#d8c07a;--green:#14284a;--paper:#f2efe3;--muted:#9faea6;--line:rgba(255,255,255,.14)}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--paper);
     font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
   canvas{display:block;width:100vw;height:100vh;touch-action:none}
-  .panel{background:rgba(10,18,15,.74);border:1px solid var(--line);border-radius:12px;
+  .panel{background:rgba(10,16,30,.74);border:1px solid var(--line);border-radius:12px;
     backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
   #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .3s}
   #hud.on{opacity:1}
@@ -28,9 +28,9 @@
     text-align:right;text-shadow:0 1px 6px rgba(0,0,0,.65)}
   #hint b{color:var(--gold);font-weight:700}
   .overlay{position:fixed;inset:0;display:none;place-items:center;padding:22px;z-index:5;
-    background:radial-gradient(ellipse at 50% 45%,rgba(8,14,12,.55),rgba(6,10,9,.93))}
+    background:radial-gradient(ellipse at 50% 45%,rgba(7,11,22,.55),rgba(5,8,16,.93))}
   .overlay.on{display:grid}
-  .card{background:rgba(13,22,18,.95);border:1px solid var(--line);border-radius:18px;padding:28px 26px;
+  .card{background:rgba(11,18,34,.95);border:1px solid var(--line);border-radius:18px;padding:28px 26px;
     max-width:620px;width:100%;box-shadow:0 30px 90px rgba(0,0,0,.6)}
   .eyebrow{font-size:10px;letter-spacing:.34em;color:var(--gold);text-transform:uppercase;margin-bottom:12px}
   h1{font-size:clamp(28px,5.4vw,50px);line-height:1;margin:0 0 8px;letter-spacing:-.03em;font-weight:850}
@@ -74,7 +74,7 @@
   <div id="hint">
     <b>W A S D</b> walk · <b>Shift</b> run<br />
     <b>Mouse</b> look · <b>M</b> map · <b>H</b> hide<br />
-    the front doors are on the west side, facing the lot · stairwells are marked on the map
+    the doors you start at face the lot · stairwells are marked on the map
   </div>
 </div>
 
@@ -84,8 +84,8 @@
     <h1>Simsbury High School<span>Free roam</span></h1>
     <p class="sub">The whole property, at its real size. The building outline is the real
       64-corner footprint with its courtyard. The six tennis courts, the track, Holden Field,
-      the ball fields, the parking lot, the pond and the footpaths are at their mapped
-      positions. You can walk every corridor, every floor, all the way out to the fields.</p>
+      the baseball diamond, the parking lot, the pond and the footpaths are at their mapped
+      positions. You can walk the corridors and the floors of the model, all the way out to the fields.</p>
     <div class="keys">
       <div><b>W A S D</b> walk the grounds</div>
       <div><b>Shift</b> run</div>

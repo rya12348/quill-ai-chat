@@ -110,10 +110,10 @@ export function dressWorld(scene, worldData, opts = {}) {
       let k = 0
       for (let x = lot.x1 + 5; x < lot.x2 - 2; x += 2.9) {
         k += 1
-        if (k % 3 !== 2) continue
         if (!inPoly(lotPoly.pts, x, z)) continue
         if (!roomHere(x, z)) continue
-        if (Math.random() < 0.22) continue
+        // a school day: most stalls are taken, a few are empty
+        if (Math.random() < 0.2) continue
         const row = Math.round((z - lot.z1 - 7) / 17)
         const facing = row % 2 ? Math.PI : 0
         carSpots.push({ x, z, ry: facing, color: pick(CAR_COLORS) })
@@ -167,7 +167,9 @@ export function dressWorld(scene, worldData, opts = {}) {
     }
     // four wheels per car, in one call
     const wheels = carSpots.flatMap((c) => [-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({ c, sx, sz }))))
-    instanced(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 14), tyre, wheels, (w, m) => {
+    // the cylinder stands on its end by default: lay it down so its axle runs
+    // across the car, then the car's own yaw turns it with the body
+    instanced(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 14).rotateZ(Math.PI / 2), tyre, wheels, (w, m) => {
       const [x, z] = loc(w.c, w.sx * 0.96, w.sz * 1.42)
       return put(x, 0.38, z, w.c.ry, 0, 1, 1, 1)
     })
@@ -480,9 +482,33 @@ export function dressWorld(scene, worldData, opts = {}) {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat('#d8c07a', 0.35, { metalness: 0.6 }))
     ball.position.set(fx, 11.1, fz)
     out.add(ball)
+    // the flag over the entrance is the United States flag
+    const flagTex = (() => {
+      const cv = document.createElement('canvas')
+      cv.width = 260
+      cv.height = 150
+      const x = cv.getContext('2d')
+      for (let i = 0; i < 13; i++) {
+        x.fillStyle = i % 2 ? '#f4f2ea' : '#b22234'
+        x.fillRect(0, (i * 150) / 13, 260, 150 / 13 + 1)
+      }
+      x.fillStyle = '#3c3b6e'
+      x.fillRect(0, 0, 104, 80)
+      x.fillStyle = '#ffffff'
+      for (let r = 0; r < 7; r++) {
+        for (let s = 0; s < 6; s++) {
+          x.beginPath()
+          x.arc(8 + s * 17 + (r % 2) * 8.5, 7 + r * 11, 1.9, 0, Math.PI * 2)
+          x.fill()
+        }
+      }
+      const t = new THREE.CanvasTexture(cv)
+      t.encoding = THREE.sRGBEncoding
+      return t
+    })()
     const flag = new THREE.Mesh(
       new THREE.PlaneGeometry(2.6, 1.5, 8, 1),
-      new THREE.MeshStandardMaterial({ color: '#1d4b39', roughness: 0.9, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ map: flagTex, roughness: 0.9, side: THREE.DoubleSide }),
     )
     const fp = flag.geometry.attributes.position
     for (let i = 0; i < fp.count; i++) {

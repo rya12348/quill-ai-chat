@@ -2,8 +2,8 @@
  * Simsbury High School, free roam.
  *
  * Walk the real campus: the parking lot, the six tennis courts, the track and
- * turf at Holden Field, the ball fields, the pond, and every floor of the
- * school. Footprints, paths and fields come from OpenStreetMap; the rooms
+ * turf at Holden Field, the practice diamond, the pond, and every floor of
+ * the school. Footprints, paths and fields come from OpenStreetMap; the rooms
  * inside are laid out on a grid inside the real outline because no public
  * map shows them.
  */
@@ -581,9 +581,9 @@ function tick(dt) {
     str /= mag
   }
   const run = keys.has('shift')
-  // real paces: a walk of 1.6 m/s and a jog of 4.8 m/s. Anything faster and a
-  // 200 m school crosses in half the time a person needs.
-  const speed = run ? 4.8 : 1.6
+  // a game pace: a 4.4 m/s walk and an 8.8 m/s run. The real school is 200 m
+  // across, and at a real 1.6 m/s walk the campus takes too long to cross.
+  const speed = run ? 8.8 : 4.4
   const sy = Math.sin(P.yaw)
   const cy = Math.cos(P.yaw)
   const dx = (sy * fwd - cy * str) * speed * dt
@@ -592,9 +592,9 @@ function tick(dt) {
   if (P.moving) {
     move(dx, 0, P.floor)
     move(0, dz, P.floor)
-    P.bob += dt * (run ? 10 : 6.5)
+    P.bob += dt * (run ? 13 : 10)
     P.step -= dt
-    if (P.step <= 0) P.step = run ? 0.3 : 0.5
+    if (P.step <= 0) P.step = run ? 0.28 : 0.38
   }
   const inStair = stairAt(P.x, P.z)
   P.y = groundY(P.x, P.z)

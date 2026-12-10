@@ -142,8 +142,8 @@ function fieldFrame(pts) {
   return { o, u, w, lw, ld }
 }
 
-const FIELD_TURF = '#2f6d35'
-const FIELD_TURF_ALT = '#336f3a'
+const FIELD_TURF = '#2c6633'
+const FIELD_TURF_ALT = '#306a37'
 const PAINT = '#f4f6f0'
 const SOCCER = 'rgba(244,246,240,.5)'
 
@@ -158,7 +158,7 @@ const SOCCER = 'rgba(244,246,240,.5)'
 function fieldSurface(pts) {
   const F = fieldFrame(pts)
   const { lw, ld } = F
-  const S = 20 // pixels per metre
+  const S = 26 // pixels per metre: fine enough that paint still reads at 25 m
   const cw = Math.round(lw * S)
   const ch = Math.round(ld * S)
   const [c, x] = canvas(cw, ch)
@@ -228,10 +228,15 @@ function fieldSurface(pts) {
   x.setLineDash([])
 
   /* --- text --- */
+  // The ground shows the canvas mirrored left to right (the uv u and the
+  // world u run opposite ways), so every glyph is mirrored in x here. It then
+  // lands the right way up and reads left to right from the field. The canvas
+  // y grows southward, so the words sit upright from the field side.
   const draw = (str, u, v, h, rot) => {
     x.save()
     x.translate(X(u), Y(v))
     x.rotate(rot)
+    x.scale(-1, 1)
     x.fillStyle = PAINT
     x.font = `900 ${Math.round(h * S)}px Arial, Helvetica, sans-serif`
     x.textAlign = 'center'
@@ -245,15 +250,18 @@ function fieldSurface(pts) {
     const n = str.length
     for (let i = 0; i < n; i++) draw(str[i], ua + ((ub - ua) * (i + 0.5)) / n, v, h, rot)
   }
-  spread('SIMSBURY', u2 - 8, u1 + 8, G1 / 2 + 0.3, 2.9, Math.PI)
-  spread('TROJANS', u1 + 8, u2 - 8, (G2 + ld) / 2 - 0.3, 2.9, 0)
+  // The team name in each end zone. The canvas top row is the north edge
+  // and its y grows southward, so plain upright text lands upright from the
+  // field and its words run west to east, left to right for the reader.
+  spread('SIMSBURY', u1 + 8, u2 - 8, G1 / 2 + 0.4, 3.1, 0)
+  spread('TROJANS', u1 + 8, u2 - 8, (G2 + ld) / 2 - 0.4, 3.1, Math.PI)
 
   // yard numbers, both sides, tops toward the middle of the field
   for (let i = 1; i <= 9; i++) {
     const v = G1 + (i * 91.44) / 10
     const label = i <= 5 ? String(i * 10) : String((10 - i) * 10)
-    draw(label, u1 + 5.4, v, 2.0, -Math.PI / 2)
-    draw(label, u2 - 5.4, v, 2.0, Math.PI / 2)
+    draw(label, u1 + 5.4, v, 2.0, Math.PI / 2)
+    draw(label, u2 - 5.4, v, 2.0, -Math.PI / 2)
   }
 
   // midfield: a ring with the school initial
@@ -262,7 +270,7 @@ function fieldSurface(pts) {
   x.beginPath()
   x.arc(X(mid), Y((G1 + G2) / 2), 5.4 * S, 0, TAU)
   x.stroke()
-  draw('S', mid, (G1 + G2) / 2 + 0.15, 5.2, -Math.PI / 2)
+  draw('S', mid, (G1 + G2) / 2 + 0.15, 5.2, Math.PI / 2)
 
   /* --- soccer, thin and pale --- */
   const sv1 = 3.6
@@ -326,12 +334,12 @@ function fieldMesh(pts, mat, y = 0.05) {
 /* nets                                                                */
 /* ------------------------------------------------------------------ */
 
-function netTexture() {
+function netTexture(cell = 16, line = 2.6, ink = 'rgba(250,250,246,.96)') {
   const [c, x] = canvas(64, 64)
   x.clearRect(0, 0, 64, 64)
-  x.strokeStyle = 'rgba(250,250,246,.96)'
-  x.lineWidth = 2.6
-  for (let i = 0; i <= 64; i += 16) {
+  x.strokeStyle = ink
+  x.lineWidth = line
+  for (let i = 0; i <= 64; i += cell) {
     x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke()
     x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke()
   }
@@ -639,6 +647,7 @@ function trackTexture(pts) {
   const img = mctx.createImageData(S, S)
   const o = img.data
   const feather = 1.4 * Math.max(mx, mz)
+  const bandZ = b.cz + b.d * 0.28
   for (let r = 0; r < S; r++) {
     const z = b.z1 + (r + 0.5) * mz
     for (let c = 0; c < S; c++) {
@@ -650,12 +659,17 @@ function trackTexture(pts) {
       let G = 0x64 + g * 6
       let B = 0x37 + g * 4
       const d = dist[i]
-      if (mask[j] > 127 && d <= OUT) {
+      // the mesh cuts the ring out of this texture, so the paint does not have
+      // to stop at the polygon edge: painting past it keeps that edge clean
+      if (d <= OUT + mx) {
         // the rubber, with its grain
         const n = (Math.random() - 0.5) * 13
-        R = 0xa8 + n
-        G = 0x4c + n
-        B = 0x37 + n
+        // a soft last half metre at the inner kerb, so the edge is a line and
+        // not a flight of stairs
+        const t = Math.min(1, Math.max(0, (OUT - d) / (mx * 1.6)))
+        R += (0xa8 + n - R) * t
+        G += (0x4c + n - G) * t
+        B += (0x37 + n - B) * t
         // a lane line every 1.22 m, then the kerb at the inner edge
         const half = 0.045
         let ink = 0
@@ -665,6 +679,8 @@ function trackTexture(pts) {
         }
         const kerb = 1 - (Math.abs(d - OUT) - 0.06) / feather
         if (kerb > ink) ink = kerb
+        // the start and finish line, across the lanes only
+        if (Math.abs(z - bandZ) < 0.055) ink = 1
         if (ink > 0) {
           const a = (ink > 1 ? 1 : ink) * 0.95
           R += (0xf6 - R) * a
@@ -680,38 +696,6 @@ function trackTexture(pts) {
   }
   mctx.putImageData(img, 0, 0)
 
-  /* --- the paint that sits on the lanes --- */
-  const bandZ = b.cz + b.d * 0.28
-  const cx = (v) => toX(v)
-  const cy = (v) => toY(v)
-  // start and finish: a white band across every lane
-  mctx.fillStyle = '#f7f6ef'
-  mctx.fillRect(0, cy(bandZ) - 0.11 / mz / 2, S, 0.11 / mz)
-  // lane numbers, just past the line, read from the infield
-  mctx.save()
-  mctx.fillStyle = '#f7f6ef'
-  mctx.textAlign = 'center'
-  mctx.textBaseline = 'middle'
-  const numZ = bandZ + 3.2
-  for (let lane = 1; lane <= 8; lane++) {
-    const d = (8.5 - lane) * LANE + 0.16 // lane 8 sits on the outside
-    let ex = Infinity
-    for (let c = 0; c < S; c++) {
-      if (mask[(Math.round(cy(numZ)) * S + c) * 4] > 127) {
-        ex = b.x1 + (c + 0.5) * mx
-        break
-      }
-    }
-    if (!Number.isFinite(ex)) continue
-    const px = cx(ex + d + 0.2)
-    const py = cy(numZ)
-    mctx.translate(px, py)
-    mctx.rotate(-Math.PI / 2)
-    mctx.font = `700 ${Math.round(1.0 / mz)}px Arial, sans-serif`
-    mctx.fillText(String(lane), 0, 0)
-    mctx.setTransform(1, 0, 0, 1, 0, 0)
-  }
-  mctx.restore()
 
   const t = tex(mc)
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
@@ -875,10 +859,384 @@ function bleachers(world, pts, colliderAt, mats) {
   // a vent on the roof
   kit.box(mats.steel, 1.1, 0.55, 0.9, bx + 1.2, floor + H + 0.4, bz - 1.6)
 
+  // the sign over the windows, facing the field
+  const [sc, sx] = canvas(560, 100)
+  sx.fillStyle = '#153b2c'
+  sx.fillRect(0, 0, 560, 100)
+  sx.strokeStyle = '#c9b46a'
+  sx.lineWidth = 5
+  sx.strokeRect(5, 5, 550, 90)
+  sx.fillStyle = '#e9e3d0'
+  sx.font = '700 46px Arial, Helvetica, sans-serif'
+  sx.textAlign = 'center'
+  sx.textBaseline = 'middle'
+  sx.fillText('HOLDEN FIELD', 280, 52)
+  const st = new THREE.CanvasTexture(sc)
+  st.encoding = THREE.sRGBEncoding
+  st.anisotropy = 8
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 0.66), new THREE.MeshStandardMaterial({ map: st, roughness: 0.7 }))
+  sign.position.set(bx2 + 0.06, floor + H - 0.34, bz)
+  sign.rotation.y = Math.PI / 2
+  world.add(sign)
+
   kit.add(world)
   const x1 = Math.min(bx1, xF - ROWS * RUN) - 0.5
   colliderAt(x1, zA - 0.6, xF + 0.6, zB + 0.6, 0)
   return { x1, zA, zB }
+}
+
+/* ------------------------------------------------------------------ */
+/* the throwing ground                                                 */
+/* ------------------------------------------------------------------ */
+
+function sandTexture() {
+  const [c, x] = canvas(256, 256)
+  x.fillStyle = '#c9b184'
+  x.fillRect(0, 0, 256, 256)
+  for (let i = 0; i < 9000; i++) {
+    const g = Math.random()
+    x.fillStyle = g > 0.5 ? 'rgba(255,248,225,.5)' : 'rgba(150,128,92,.35)'
+    x.fillRect(Math.random() * 256, Math.random() * 256, 1.6, 1.2)
+  }
+  // the rake: shallow lines along the pit
+  for (let i = 0; i < 256; i += 7) {
+    x.strokeStyle = 'rgba(150,128,92,.22)'
+    x.lineWidth = 1.4
+    x.beginPath()
+    x.moveTo(0, i + Math.random() * 2)
+    x.lineTo(256, i + Math.random() * 2)
+    x.stroke()
+  }
+  return tex(c)
+}
+
+/**
+ * A flat apron on a real polygon, with its markings drawn in metres.
+ * `paint` gets the canvas, a world-to-pixel map and the polygon's box, so a
+ * circle lands on the real centre of a real circle.
+ */
+function apronSurface(world, pts, paint, base = '#94523f', y = 0.045) {
+  const b = bboxOf(pts)
+  const S = 40
+  const W = Math.max(2, Math.round(b.w * S))
+  const H = Math.max(2, Math.round(b.d * S))
+  const [c, x] = canvas(W, H)
+  x.fillStyle = base
+  x.fillRect(0, 0, W, H)
+  for (let i = 0; i < W * H * 0.12; i++) {
+    x.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.06)'
+    x.fillRect(Math.random() * W, Math.random() * H, 2, 1.4)
+  }
+  if (paint) paint(x, (v) => (v - b.x1) * S, (v) => (v - b.z1) * S, S, b)
+  const mat = new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.96 })
+  const geo = flatGeo(pts)
+  const p = geo.attributes.position
+  const uv = geo.attributes.uv
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - b.x1) / b.w, (b.z2 - p.getZ(i)) / b.d)
+  uv.needsUpdate = true
+  const m = new THREE.Mesh(geo, mat)
+  m.position.y = y
+  m.receiveShadow = true
+  world.add(m)
+  return m
+}
+
+/** A throwing circle: the concrete pad, the steel rim and the toe board. */
+function throwCircle(world, kit, mats, x, z, r, dir) {
+  kit.post(mats.concrete, r, 0.06, x, 0.07, z)
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.028, 6, 40), mats.chrome)
+  rim.rotation.x = Math.PI / 2
+  rim.position.set(x, 0.1, z)
+  rim.castShadow = true
+  world.add(rim)
+  // the toe board on the front edge, square to the throw
+  const bx = x + Math.cos(dir) * r
+  const bz = z + Math.sin(dir) * r
+  kit.box(mats.white, 0.12, 0.1, 1.22, bx, 0.05, bz, 0, -dir, 0)
+}
+
+/**
+ * The throwing ground: a discus cage, a discus circle, a shot put circle and
+ * the painted sectors, on the real apron south of the track.
+ */
+function throwingArea(world, pts, colliderAt, mats) {
+  const DISC = [-210.5, -181.5]
+  const SHOT = [-198.5, -172.5]
+  const shotDir = Math.atan2(-0.78, 0.62)
+
+  apronSurface(world, pts, (x, X, Z, S) => {
+    // the sectors: 34.92 degrees each side, out to the apron's edge
+    const sector = (cx, cz, dir, r) => {
+      x.strokeStyle = 'rgba(250,250,246,.9)'
+      x.lineWidth = 0.09 * S
+      for (const s of [-1, 1]) {
+        x.beginPath()
+        x.moveTo(X(cx), Z(cz))
+        x.lineTo(X(cx + Math.cos(dir + s * 0.6095) * r), Z(cz + Math.sin(dir + s * 0.6095) * r))
+        x.stroke()
+      }
+      x.lineWidth = 0.06 * S
+      for (const d of [6, 10]) {
+        x.beginPath()
+        x.arc(X(cx), Z(cz), d * S, dir - 0.6095, dir + 0.6095)
+        x.stroke()
+      }
+    }
+    sector(DISC[0], DISC[1], 0, 14)
+    sector(SHOT[0], SHOT[1], shotDir, 9)
+    // the circles themselves, in concrete grey, with a pale rim
+    for (const [cx, cz, r] of [[DISC[0], DISC[1], 1.25], [SHOT[0], SHOT[1], 1.067]]) {
+      x.fillStyle = '#b3afa5'
+      x.beginPath()
+      x.arc(X(cx), Z(cz), r * S, 0, TAU)
+      x.fill()
+      x.strokeStyle = 'rgba(250,250,246,.85)'
+      x.lineWidth = 0.06 * S
+      x.stroke()
+    }
+  })
+
+  const kit = new Kit()
+  throwCircle(world, kit, mats, DISC[0], DISC[1], 1.25, 0)
+  throwCircle(world, kit, mats, SHOT[0], SHOT[1], 1.067, shotDir)
+
+  /* --- the cage: nine posts round the back, netting between them --- */
+  const R = 4.2
+  const H = 4.1
+  const posts = []
+  for (let i = 0; i <= 8; i++) {
+    const a = -2.44 + (i * 4.88) / 8 // a 280 degree sweep, opening to the east
+    const px = DISC[0] + Math.cos(a) * R
+    const pz = DISC[1] + Math.sin(a) * R
+    posts.push([px, pz])
+    kit.post(mats.cage, 0.075, H, px, H / 2, pz)
+    // the foot plate
+    kit.box(mats.cage, 0.3, 0.05, 0.3, px, 0.03, pz)
+    // the gate post is heavier
+    if (i === 0 || i === 8) kit.post(mats.cage, 0.1, H, px, H / 2, pz)
+  }
+  const netGeos = []
+  for (let i = 0; i < 8; i++) {
+    const [ax, az] = posts[i]
+    const [bx, bz] = posts[i + 1]
+    const a = new THREE.Vector3(ax, H, az)
+    const b = new THREE.Vector3(bx, H, bz)
+    const c2 = new THREE.Vector3(bx, 0.02, bz)
+    const d2 = new THREE.Vector3(ax, 0.02, az)
+    netGeos.push(panel(a, b, c2, d2, 0.22))
+    // the top rail, along the chord
+    kit.box(mats.cage, 0.06, 0.06, Math.hypot(bx - ax, bz - az), (ax + bx) / 2, H, (az + bz) / 2, 0, Math.atan2(bx - ax, bz - az), 0)
+  }
+  const cageNet = new THREE.Mesh(mergeGeos(netGeos), mats.cageNet)
+  cageNet.castShadow = false
+  world.add(cageNet)
+  // the two front posts are solid
+  for (const i of [0, 8]) colliderAt(posts[i][0] - 0.14, posts[i][1] - 0.14, posts[i][0] + 0.14, posts[i][1] + 0.14, 0)
+
+  /* --- the shot and the discus, lying by their circles --- */
+  kit.ball(mats.chrome, 0.061, SHOT[0] + 1.3, 0.11, SHOT[1] + 0.5)
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.042, 24), mats.chrome)
+  disc.position.set(DISC[0] + 1.7, 0.075, DISC[1] + 1.0)
+  disc.rotation.z = 0.06
+  disc.castShadow = true
+  world.add(disc)
+  const discRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 6, 24), mats.discusRim)
+  discRim.position.copy(disc.position)
+  discRim.rotation.x = Math.PI / 2
+  world.add(discRim)
+
+  kit.add(world)
+}
+
+/* ------------------------------------------------------------------ */
+/* the jumping ground                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The jumping ground: a rubber runway on the real apron, a take-off board, a
+ * second board for the triple jump, and a sand pit with its concrete curb.
+ * The apron's real edge is a wedge, so the runway follows the long edge.
+ */
+function jumpingArea(world, pts, colliderAt, mats) {
+  const A = [-187, -183]
+  const C = [-146, -170]
+  const U = new THREE.Vector2(C[0] - A[0], C[1] - A[1]).normalize()
+  const N = new THREE.Vector2(U.y, -U.x) // into the apron, toward B
+  const P = (a, b) => new THREE.Vector2(A[0] + U.x * a + N.x * b, A[1] + U.y * a + N.y * b)
+  const turn = -Math.atan2(U.y, U.x)
+
+  apronSurface(world, pts, null, '#5c7a48')
+  const kit = new Kit()
+
+  // the runway
+  const runA = 9.4
+  const runB = 33.5
+  const mid = P((runA + runB) / 2, 4.0)
+  kit.box(mats.runway, runB - runA, 0.03, 1.22, mid.x, 0.06, mid.y, 0, turn, 0)
+  // its pale edges
+  for (const s of [-1, 1]) {
+    const e = P((runA + runB) / 2, 4.0 + s * 0.63)
+    kit.box(mats.white, runB - runA, 0.02, 0.04, e.x, 0.075, e.y, 0, turn, 0)
+  }
+  // the two boards: long jump at the pit, triple jump further back
+  for (const [a, label] of [[runA + 0.1, 'long'], [runA + 6.2, 'triple']]) {
+    const p = P(a, 4.0)
+    kit.box(mats.board, 0.22, 0.045, 1.22, p.x, 0.085, p.y, 0, turn, 0)
+    // the steel lip on the pit side
+    const q = P(a - 0.13, 4.0)
+    kit.box(mats.chrome, 0.05, 0.05, 1.22, q.x, 0.088, q.y, 0, turn, 0)
+  }
+
+  // the pit: sand in a concrete curb
+  const pl = 7.6
+  const pw = 2.9
+  const pc = P(2.0 + pl / 2, 4.0)
+  // the curb is a frame, not a slab: the sand sits inside it
+  for (const s of [-1, 1]) {
+    const e = P(2.0 + pl / 2, 4.0 + s * (pw / 2 + 0.1))
+    kit.box(mats.curb, pl + 0.4, 0.16, 0.2, e.x, 0.07, e.y, 0, turn, 0)
+  }
+  for (const a of [2.0 - 0.1, 2.0 + pl + 0.1]) {
+    const f = P(a, 4.0)
+    kit.box(mats.curb, 0.2, 0.16, pw + 0.4, f.x, 0.07, f.y, 0, turn, 0)
+  }
+  kit.box(mats.sand, pl - 0.05, 0.05, pw - 0.05, pc.x, 0.085, pc.y, 0, turn, 0)
+
+  // a rake and a marker board at the pit's side, the way a pit is kept
+  const rakeAt = P(1.4, 6.3)
+  kit.box(mats.wood, 1.3, 0.04, 0.06, rakeAt.x, 0.16, rakeAt.y, 0, turn + 0.4, 0)
+  kit.box(mats.steel, 0.5, 0.03, 0.5, rakeAt.x, 0.02, rakeAt.y, 0, turn, 0)
+
+  kit.add(world)
+  colliderAt(pc.x - pl / 2 - 0.3, pc.y - pw / 2 - 0.3, pc.x + pl / 2 + 0.3, pc.y + pw / 2 + 0.3, 0)
+  return { a: A, u: U, n: N }
+}
+
+/* ------------------------------------------------------------------ */
+/* the things round the field                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A stadium light tower: a concrete foot, a steel pole and a head of fifteen
+ * lamps turned to the middle of the field. Four of them stand at the corners
+ * of the track, which is what gives the field its shape at a distance.
+ */
+function lightTower(world, kit, mats, x, z, cx, cz, colliderAt) {
+  const H = 16.2
+  const yaw = Math.atan2(cx - x, cz - z)
+  kit.box(mats.concrete, 0.9, 0.55, 0.9, x, 0.27, z)
+  kit.post(mats.pole, 0.18, H, x, H / 2 + 0.3, z)
+
+  const head = new THREE.Group()
+  head.position.set(x, H + 0.2, z)
+  head.rotation.order = 'YXZ'
+  head.rotation.y = yaw
+  head.rotation.x = -0.34
+  const hk = new Kit()
+  hk.box(mats.pole, 4.8, 0.18, 0.6, 0, 0.05, 0)
+  hk.box(mats.pole, 4.8, 0.14, 0.55, 0, 1.78, 0)
+  hk.box(mats.pole, 0.12, 1.9, 0.14, -2.3, 0.9, 0)
+  hk.box(mats.pole, 0.12, 1.9, 0.14, 2.3, 0.9, 0)
+  for (let i = 0; i < 5; i++) {
+    for (let r = 0; r < 3; r++) {
+      hk.box(mats.lamp, 0.72, 0.44, 0.22, -1.76 + i * 0.88, 0.4 + r * 0.62, -0.2)
+    }
+  }
+  hk.add(head)
+  world.add(head)
+  colliderAt(x - 0.55, z - 0.55, x + 0.55, z + 0.55, 0)
+}
+
+/** A park bin: a dark drum with a lid, beside the team benches. */
+function bin(kit, mats, x, z, colliderAt) {
+  kit.post(mats.bin, 0.36, 0.92, x, 0.46, z)
+  kit.post(mats.binLid, 0.4, 0.1, x, 0.95, z)
+  kit.post(mats.binLid, 0.2, 0.06, x, 1.02, z)
+  colliderAt(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0)
+}
+
+
+/** Two team benches on the west touchline, the way a sideline is set up. */
+function teamBench(world, kit, mats, x, z, colliderAt) {
+  const L = 4.8
+  // the seat, with a lip at the front
+  kit.box(mats.benchSeat, 0.3, 0.05, L, x, 0.46, z)
+  kit.box(mats.benchSeat, 0.06, 0.03, L, x + 0.14, 0.455, z)
+  // the back rest, leaning a little
+  kit.box(mats.benchSeat, 0.05, 0.34, L, x - 0.2, 0.71, z, 0, 0, 0.12)
+  // four legs and a foot rail
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1]) kit.box(mats.benchFrame, 0.06, 0.46, 0.06, x, 0.23, z + s * 2.0 + t * 0.12)
+    kit.box(mats.benchFrame, 0.05, 0.5, 0.05, x - 0.22, 0.68, z + s * 2.0, 0, 0, 0.1)
+  }
+  kit.box(mats.benchFrame, 0.04, 0.04, L - 0.4, x, 0.18, z)
+  kit.box(mats.benchFrame, 0.05, 0.05, L - 0.4, x - 0.22, 0.9, z)
+  colliderAt(x - 0.3, z - L / 2, x + 0.25, z + L / 2, 0)
+}
+
+/** A scoreboard on two posts, with a hood and a small walkway under it. */
+function scoreboard(world, mats, x, z, colliderAt) {
+  const W = 4.4
+  const H = 2.3
+  const y0 = 2.7
+  const kit = new Kit()
+  for (const s of [-1, 1]) {
+    kit.box(mats.scorePost, 0.16, y0 + H + 0.35, 0.16, x + s * (W / 2 + 0.15), (y0 + H + 0.35) / 2, z)
+  }
+  // the frame round the board, and the hood over the top
+  kit.box(mats.scorePost, W + 0.4, 0.14, 0.22, x, y0 + H + 0.08, z)
+  kit.box(mats.scorePost, W + 0.4, 0.14, 0.22, x, y0 - 0.05, z)
+  for (const s of [-1, 1]) kit.box(mats.scorePost, 0.14, H + 0.1, 0.22, x + s * (W / 2 + 0.13), y0 + H / 2, z)
+  kit.box(mats.scorePost, W + 0.6, 0.08, 0.6, x, y0 + H + 0.2, z)
+  // the walkway in front of the board
+  kit.box(mats.scorePost, W, 0.06, 0.45, x, y0 - 0.15, z - 0.35)
+  kit.box(mats.rail, W, 0.04, 0.04, x, y0 + 0.7, z - 0.55)
+  for (const s of [-1, 1]) kit.box(mats.rail, 0.04, 0.85, 0.04, x + s * (W / 2 - 0.1), y0 + 0.25, z - 0.55)
+  kit.add(world)
+
+  // the face: the school, the two scores and the clock
+  const [c, g] = canvas(512, 268)
+  g.fillStyle = '#0e1a15'
+  g.fillRect(0, 0, 512, 268)
+  g.strokeStyle = '#c9b46a'
+  g.lineWidth = 4
+  g.strokeRect(6, 6, 500, 256)
+  g.fillStyle = '#f2efe3'
+  g.font = '700 34px Arial, sans-serif'
+  g.textAlign = 'center'
+  g.fillText('SIMSBURY', 256, 44)
+  g.fillStyle = '#c9b46a'
+  g.fillRect(60, 58, 392, 2)
+  const cell = (cx, label, value) => {
+    g.fillStyle = '#8fa79a'
+    g.font = '700 19px Arial, sans-serif'
+    g.fillText(label, cx, 92)
+    g.fillStyle = '#ffb43a'
+    g.font = '700 78px Arial, sans-serif'
+    g.fillText(value, cx, 176)
+  }
+  cell(140, 'HOME', '0')
+  cell(372, 'VISITOR', '0')
+  g.fillStyle = '#c9b46a'
+  g.fillRect(250, 74, 2, 128)
+  g.fillStyle = '#e8e4d6'
+  g.font = '700 22px Arial, sans-serif'
+  g.fillText('QTR', 256, 220)
+  g.fillStyle = '#ffb43a'
+  g.font = '700 34px Arial, sans-serif'
+  g.fillText('1', 256, 252)
+  const t = new THREE.CanvasTexture(c)
+  t.encoding = THREE.sRGBEncoding
+  t.anisotropy = 8
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 }))
+  face.position.set(x, y0 + H / 2, z - 0.13)
+  face.rotation.y = Math.PI
+  world.add(face)
+  // the back of the board
+  const back = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.1), mats.scorePost)
+  back.position.set(x, y0 + H / 2, z)
+  world.add(back)
+  colliderAt(x - W / 2, z - 0.4, x + W / 2, z + 0.4, 0)
 }
 
 /* ------------------------------------------------------------------ */
@@ -904,15 +1262,51 @@ export function buildFieldArea(world, { DATA, colliderAt }) {
     trim: new THREE.MeshStandardMaterial({ color: '#b8b4a9', roughness: 0.7 }),
     door: new THREE.MeshStandardMaterial({ color: '#6d7274', roughness: 0.6, metalness: 0.3 }),
     glass: new THREE.MeshStandardMaterial({ color: '#243640', roughness: 0.08, metalness: 0.75 }),
+    // the throwing and jumping grounds
+    chrome: new THREE.MeshStandardMaterial({ color: '#b7bcc0', roughness: 0.3, metalness: 0.85 }),
+    cage: new THREE.MeshStandardMaterial({ color: '#8b9298', roughness: 0.42, metalness: 0.6 }),
+    discusRim: new THREE.MeshStandardMaterial({ color: '#c8a13a', roughness: 0.4, metalness: 0.6 }),
+    // A flat rubber strip catches the sky at a grazing angle, and a smooth
+    // material turns it into pale glass. Lambert has no gloss, so the runway
+    // keeps its colour from every angle, which is what rubber does.
+    runway: new THREE.MeshLambertMaterial({ color: '#7f4333' }),
+    board: new THREE.MeshLambertMaterial({ color: '#e6e3d6' }),
+    curb: new THREE.MeshLambertMaterial({ color: '#a8a49a' }),
+    sand: new THREE.MeshLambertMaterial({ map: sandTexture() }),
+    wood: new THREE.MeshStandardMaterial({ color: '#9c7a4e', roughness: 0.8 }),
+    benchSeat: new THREE.MeshStandardMaterial({ color: '#9aa1a7', roughness: 0.42, metalness: 0.45 }),
+    benchFrame: new THREE.MeshStandardMaterial({ color: '#3b4146', roughness: 0.5, metalness: 0.55 }),
+    scorePost: new THREE.MeshStandardMaterial({ color: '#3a4145', roughness: 0.55, metalness: 0.45 }),
+    pole: new THREE.MeshStandardMaterial({ color: '#6d7479', roughness: 0.52, metalness: 0.55 }),
+    lamp: new THREE.MeshStandardMaterial({ color: '#cdd6d2', roughness: 0.3, metalness: 0.2, emissive: '#fff3cf', emissiveIntensity: 0.18 }),
+    bin: new THREE.MeshStandardMaterial({ color: '#2f4a3a', roughness: 0.8 }),
+    binLid: new THREE.MeshStandardMaterial({ color: '#1d2621', roughness: 0.8 }),
   }
-  const nt = netTexture()
-  nt.repeat.set(1 / 0.11, 1 / 0.11)
+  // one tile of the net carries four meshes, so a repeat of 1/0.56 is a
+  // square every 14 cm
+  // a plain colour, in this renderer, goes to the screen without the sRGB
+  // step that a texture gets: the rubber would come out pale brick. One
+  // conversion puts it back where it belongs.
+  for (const k of ['runway', 'curb', 'board', 'benchSeat', 'benchFrame']) M[k].color.convertSRGBToLinear()
+
+  const nt = netTexture(16, 2.0)
+  nt.repeat.set(1 / 0.56, 1 / 0.56)
+  // the cage mesh is finer, eight squares a tile, so a square every 6 cm
+  const cn = netTexture(8, 1.5, 'rgba(232,236,230,.95)')
+  cn.repeat.set(1 / 0.48, 1 / 0.48)
   M.net = new THREE.MeshStandardMaterial({
     map: nt,
     alphaTest: 0.32,
     side: THREE.DoubleSide,
     roughness: 0.9,
     color: '#ffffff',
+  })
+  M.cageNet = new THREE.MeshStandardMaterial({
+    map: cn,
+    alphaTest: 0.24,
+    side: THREE.DoubleSide,
+    roughness: 0.85,
+    color: '#cdd2cb',
   })
   const field = DATA.polys.find((p) => p.sport === 'american_football')
   const bankPoly = DATA.polys.find((p) => p.k === 'bleachers')
@@ -951,6 +1345,50 @@ export function buildFieldArea(world, { DATA, colliderAt }) {
 
   let bank = null
   if (bankPoly) bank = bleachers(world, bankPoly.pts, colliderAt, M)
+
+  // The sideline props are placed off the field's own frame, so they follow
+  // the field if its polygon moves, and the towers come off the track's box.
+  if (fframe) {
+    const { o, u, w, lw, ld } = fframe
+    const at = (v, off) => new THREE.Vector2(o.x, o.y).addScaledVector(u, lw / 2 + off).addScaledVector(w, v)
+    const benches = [ld * 0.4, ld * 0.59]
+    const k = new Kit()
+    for (const v of benches) {
+      const p = at(v, 3.0)
+      teamBench(world, k, M, p.x, p.y, colliderAt)
+    }
+    k.add(world)
+    const drums = new Kit()
+    for (const v of benches) {
+      const p = at(v + 4.3, 3.0)
+      bin(drums, M, p.x, p.y, colliderAt)
+    }
+    drums.add(world)
+    // the scoreboard stands past the north end, clear of the track
+    const sb = at(-34, 0)
+    scoreboard(world, M, sb.x, sb.y, colliderAt)
+
+    // four light towers at the corners of the track, aimed at the middle
+    const tb = track ? bboxOf(track.pts) : fbox
+    const fc = at(ld / 2, 0)
+    const towers = new Kit()
+    for (const x of [tb.x1 - 5.5, tb.x2 + 9]) {
+      for (const z of [tb.z1 + tb.d * 0.21, tb.z1 + tb.d * 0.78]) {
+        lightTower(world, towers, M, x, z, fc.x, fc.y, colliderAt)
+      }
+    }
+    towers.add(world)
+  }
+
+  // the two aprons south of the track: throwing in the west one, jumping in
+  // the east one
+  for (const p of DATA.polys) {
+    if (p.k !== 'athletics') continue
+    const b = bboxOf(p.pts)
+    if (b.cz > -150) continue
+    if (b.cx < -200) throwingArea(world, p.pts, colliderAt, M)
+    else jumpingArea(world, p.pts, colliderAt, M)
+  }
 
   return { field: fbox, frame: fframe, bank, track: track ? bboxOf(track.pts) : null }
 }

@@ -251,7 +251,7 @@ export function furnishRooms(worldData, opts = {}) {
       const ax = hw * c + hd * s
       const az = hw * s + hd * c
       // nothing may stand in the wall or in the room next door
-      if (roomBox && (x - ax < roomBox.x - 3.78 || x + ax > roomBox.x + 3.78 || z - az < roomBox.z - 3.28 || z + az > roomBox.z + 3.28)) return
+      if (roomBox && (x - ax < roomBox.x - roomBox.hw || x + ax > roomBox.x + roomBox.hw || z - az < roomBox.z - roomBox.hd || z + az > roomBox.z + roomBox.hd)) return
       colliders.push({ x1: x - ax, z1: z - az, x2: x + ax, z2: z + az, floor: y > 2 ? 2 : 1 })
     }
     p.list.push({ x, y, z, ry, rx, color })
@@ -337,22 +337,22 @@ export function furnishRooms(worldData, opts = {}) {
     const b = r.board
     if (!b) continue
     roomIndex += 1
-    roomBox = { x: r.x, z: r.z }
+    roomBox = { x: r.x, z: r.z, hw: (r.w || 9.4) / 2 - 0.3, hd: (r.d || 8.8) / 2 - 0.3 }
     const y = r.f === 0 ? 0.1 : FLOOR + 0.1
     const nx = Math.sin(b.yaw)
     const nz = Math.cos(b.yaw)
     const tx = Math.cos(b.yaw)
     const tz = -Math.sin(b.yaw)
-    // u runs into the room from the board wall, v runs along it. A board on a
-    // side wall means the room is 7.6 m deep and 6.6 m wide, not the other way
-    // round, so the layout is stretched to the room it is actually in.
+    // u runs into the room from the board wall, v runs along it. The layout is
+    // drawn for a 6.6 m deep, 7.6 m wide room and stretched to the room the
+    // board is actually in, which is 9.4 by 8.8 m in this school.
     const alongX = Math.abs(Math.sin(b.yaw)) > 0.5
-    const us = (alongX ? 7.6 : 6.6) / 6.6
-    const vs = (alongX ? 6.6 : 7.6) / 7.6
-    // the desks are laid out around the room, not around the board. The board
-    // stands 2 m to one side of the door, and a grid that followed it put a
-    // column of desks through the side wall.
-    const D = alongX ? 7.6 : 6.6
+    const Rw = r.w || 9.4
+    const Rd = r.d || 8.8
+    const D = alongX ? Rw : Rd
+    const Wd = alongX ? Rd : Rw
+    const us = D / 6.6
+    const vs = Wd / 7.6
     const at = (u, v) => [r.x + nx * (u * us - D / 2) + tx * v * vs, r.z + nz * (u * us - D / 2) + tz * v * vs]
     // the board stands to one side of the door, so the piece in front of it
     // does too (layout units, which `at` stretches back to metres)
