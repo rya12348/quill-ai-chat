@@ -75,6 +75,10 @@ const version = digest.digest('hex').slice(0, 12)
 // everything a person actually opens.
 const precache = ['/']
 for (const file of listFiles(client).sort()) {
+  // The 62 KaTeX font files are only fetched by a page that shows maths; the
+  // service worker caches them on that visit. Precaching them put 62 requests
+  // into every visitor's install for a page most never open.
+  if (file.startsWith('assets/KaTeX_')) continue
   if (file.startsWith('assets/') || file.startsWith('fonts/')) {
     precache.push(`/${file.replaceAll('\\', '/')}`)
   }
