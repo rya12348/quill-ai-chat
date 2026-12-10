@@ -5,9 +5,10 @@
  * ever requested and the network never sees the impression. Both networks sell
  * an "anti-adblock" zone for this, but only the zone name changes: the tag still
  * arrives from a host on the list, so a school Chromebook still refuses it.
- * Serving the file from `www.inkbrowser.dpdns.org/ad/...` is a host the list has
+ * Serving the file from `www.inkbrowser.dpdns.org/m/...` is a host the list has
  * no entry for, and a first-party request is what every anti-block vendor
- * actually does.
+ * actually does. Not `/ad/`: EasyList carries the plain rule `.org/ad/`, which
+ * matched this `.org` host and refused the whole namespace.
  *
  * A loader alone is not enough. The script's next move is a second script, an
  * image or an iframe on the network's CDN, and those hosts are on the same list.
@@ -27,7 +28,7 @@ import { isAdHost } from '../shared/ads'
 const ADDRESS = /(https?:)?\/\/([a-z0-9.-]+\.[a-z]{2,})(:\d+)?(\/[^\s"'`<>\\)]*)?/gi
 
 /**
- * Rewrites every address on an allowed host to the same path under `/ad/`.
+ * Rewrites every address on an allowed host to the same path under `/m/`.
  *
  * A bare host held in a variable (`'//' + host`) is left alone: rewriting the
  * string alone would break the `https:` a tag often puts back in front of it,
@@ -36,7 +37,7 @@ const ADDRESS = /(https?:)?\/\/([a-z0-9.-]+\.[a-z]{2,})(:\d+)?(\/[^\s"'`<>\\)]*)
 function rewriteAddresses(body: string): string {
   return body.replace(ADDRESS, (match, _scheme: string | undefined, host: string, port: string | undefined, path: string | undefined) => {
     if (!isAdHost(host)) return match
-    return `/ad/${host}${port ?? ''}${path ?? '/'}`
+    return `/m/${host}${port ?? ''}${path ?? '/'}`
   })
 }
 
@@ -51,7 +52,7 @@ const CACHE = 'public, max-age=300'
 /**
  * One ad asset, fetched from `https://<host><path>` and served from here.
  *
- * `path` is everything after `/ad/`, so the host is part of the address the
+ * `path` is everything after `/m/`, so the host is part of the address the
  * browser asks for and the tag's own paths survive unchanged.
  */
 export async function adAsset(request: Request, path: string, referer: string): Promise<Response> {

@@ -48,7 +48,7 @@ export type AdNetworkTag = {
  *
  * `bauval.org` serves Adsterra's unit files (`pl<zone>` and `/14/…` paths);
  * `highperformanceformat.com` serves its display and native frames. The rest are
- * the two networks' loaders. A host not listed here is never fetched, so `/ad/`
+ * the two networks' loaders. A host not listed here is never fetched, so `/m/`
  * cannot be turned into an open proxy.
  */
 export const AD_HOSTS = [
@@ -82,9 +82,13 @@ export function isAdHost(host: string): boolean {
  *
  * A school blocker is a domain list, and the list already names both networks'
  * loader hosts: the anti-adblock zones still arrive from one of those, so the
- * zone name alone bought nothing. `/ad/` is a host nothing has an entry for, and
- * the Worker rewrites the addresses inside the tag too, so the images and frames
- * it asks for next stay on this host as well (src/worker/ad-proxy.ts).
+ * zone name alone bought nothing. This host has no entry, and the Worker
+ * rewrites the addresses inside the tag too, so the images and frames it asks
+ * for next stay here as well (src/worker/ad-proxy.ts).
+ *
+ * The path is `/m/`, not `/ad/`. EasyList carries the plain rule `.org/ad/`,
+ * which matched every file on this `.org` host: a first-party address with the
+ * word `ad` in it is a first-party address a blocker still refuses.
  *
  * Set this to false to compare against the network hosts, which is the only
  * other way to know what the change earned.
@@ -104,7 +108,7 @@ export function adSrc(url: string): string {
   try {
     const parsed = new URL(url, base)
     if (!isAdHost(parsed.hostname)) return url
-    return `/ad/${parsed.host}${parsed.pathname}${parsed.search}`
+    return `/m/${parsed.host}${parsed.pathname}${parsed.search}`
   } catch {
     return url
   }

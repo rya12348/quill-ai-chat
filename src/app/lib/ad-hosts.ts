@@ -11,7 +11,7 @@ import { adSrc } from '../../shared/ads'
  *
  * What the Worker can never see, the browser can: the finished address lands in
  * an element's `src`, or in a `fetch`, an XHR or a beacon. All of them are caught
- * here, and an ad address becomes the same file under `/ad/` on this host. The
+ * here, and an ad address becomes the same file under `/m/` on this host. The
  * tag keeps working; only the host it talks to changes.
  *
  * Nothing is guessed. `adSrc` returns an address untouched unless its host is

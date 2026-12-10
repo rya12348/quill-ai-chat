@@ -85,7 +85,7 @@ const APP_CSP = [
 
 // These responses are intentionally embeddable or need their own policy:
 // live-site previews, Poki assets, and the Pyodide runner pages.
-const SECURITY_EXEMPT_PREFIXES = ['/api/web-proxy/', '/api/poki-game/', '/api/poki-play/', '/api/poki-cdn/', '/api/frame-host', '/analysis-runner.html', '/proof-runner.html', '/ad/']
+const SECURITY_EXEMPT_PREFIXES = ['/api/web-proxy/', '/api/poki-game/', '/api/poki-play/', '/api/poki-cdn/', '/api/frame-host', '/analysis-runner.html', '/proof-runner.html', '/m/']
 
 /**
  * True when this request is being served on the host that carries proxied
@@ -669,12 +669,15 @@ app.get('/go/:id', (c) => {
 /**
  * The ad tags, on Ink's own host; see `ad-proxy.ts` for why.
  *
- * An ad unit draws itself in an iframe, so an `/ad/` response is often a small
+ * An ad unit draws itself in an iframe, so a `/m/` response is often a small
  * document rather than a script. It is why the path is exempt from the document
  * policy above: `X-Frame-Options: DENY` on one would leave the slot empty.
+ *
+ * The path is not `/ad/`: EasyList carries the plain rule `.org/ad/`, and this
+ * host ends in `.org`, so that name was refused whatever it served.
  */
 const adRoute = (c: Context<AppContext>) => {
-  const path = c.req.path.slice('/ad/'.length)
+  const path = c.req.path.slice('/m/'.length)
   // The network checks the referrer, and it answers one it has not approved — a
   // loopback dev server, a preview host — with an empty file. That file is a
   // 200, so the tag loads, draws nothing and pays nothing. In development the
@@ -685,10 +688,10 @@ const adRoute = (c: Context<AppContext>) => {
   return adAsset(c.req.raw, path, sent.startsWith(site) ? sent : `${site}/`)
 }
 
-app.get('/ad/*', adRoute)
+app.get('/m/*', adRoute)
 // The tag's own report of what the page did: without it the network has served
 // a unit it never counts.
-app.post('/ad/*', adRoute)
+app.post('/m/*', adRoute)
 
 app.get('/api/web-proxy/:token/diag', requireDb, async (c) => {
   const token = c.req.param('token')

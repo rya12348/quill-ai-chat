@@ -311,10 +311,10 @@ self.addEventListener('fetch', (event) => {
   // own request with the app's 404 for /service/ paths leaves the frame empty.
   // Never touch that here.
   if (url.pathname.startsWith('/service/')) return
-  // Ad tags are same-origin now (`/ad/`), and a cache-first pass would hold a
+  // Ad tags are same-origin now (`/m/`), and a cache-first pass would hold a
   // network's loader for the life of the worker version while the response the
   // Worker sends already says how long it may be kept. Leave the request alone.
-  if (url.pathname.startsWith('/ad/')) return
+  if (url.pathname.startsWith('/m/')) return
   // A Poki game's files: same treatment as a web-proxied game's, because the
   // session token in front of the game id made every visit a cold download of a
   // game the device had already played. The wrapper document and Poki's own CDN
