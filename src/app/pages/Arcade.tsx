@@ -241,13 +241,13 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
   const showIcon = Boolean(icon) && iconTry < 2
   const to = sitePath(site)
 
-  const className = 'group flex flex-col items-center gap-2 focus-visible:outline-none'
+  const className = 'group flex flex-col items-center gap-1.5 focus-visible:outline-none'
 
   const label = (
     <>
       <span
         ref={tileRef}
-        className="grid aspect-square w-full place-items-center overflow-hidden rounded-[20px] border border-line bg-surface shadow-card transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:shadow-dialog group-focus-visible:ring-2 group-focus-visible:ring-accent/40"
+        className="grid aspect-square w-full place-items-center overflow-hidden rounded-[18px] border border-line bg-surface shadow-card transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:shadow-dialog group-focus-visible:ring-2 group-focus-visible:ring-accent/40"
         style={showIcon ? undefined : { backgroundColor: site.color }}
       >
         {showIcon && near ? (
@@ -261,10 +261,10 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
             className="size-[58%] object-contain"
           />
         ) : (
-          <span className="text-[28px] font-semibold text-white/95">{site.name.slice(0, 1).toUpperCase()}</span>
+          <span className="text-[25px] font-semibold text-white/95">{site.name.slice(0, 1).toUpperCase()}</span>
         )}
       </span>
-      <span className="line-clamp-1 w-full text-center text-[13px] font-medium text-muted transition-colors group-hover:text-fg">
+      <span className="line-clamp-1 w-full text-center text-[12.5px] font-medium text-muted transition-colors group-hover:text-fg">
         {site.name}
       </span>
     </>
@@ -699,7 +699,7 @@ export function Arcade() {
             <h2 id="arcade-apps" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
               Apps
             </h2>
-            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(78px,1fr))] gap-x-2.5 gap-y-3 sm:grid-cols-[repeat(auto-fit,minmax(92px,1fr))] sm:gap-x-3 sm:gap-y-4">
+            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(70px,1fr))] gap-x-2 gap-y-2.5 sm:grid-cols-[repeat(auto-fit,minmax(84px,1fr))] sm:gap-x-2.5 sm:gap-y-3">
               {shownApps.map((site) => (
                 <AppTile key={site.id} site={site} onOpen={(next, path) => setGate({ site: next, path })} />
               ))}
