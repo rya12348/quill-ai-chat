@@ -43,6 +43,39 @@ function tex(c, rx = 1, ry = 1) {
 
 // Every wall carries its own copy of this texture, so it stays small: each
 // copy is a separate picture on the graphics card, and there are many walls.
+/** A real photo texture, loaded once and tiled at a size in metres. */
+const photoLoader = new THREE.TextureLoader()
+const photoCache = new Map()
+const photoReady = new Map()
+function photoBase(path, colour) {
+  if (photoCache.has(path)) return photoCache.get(path)
+  let done
+  photoReady.set(path, new Promise((r) => (done = r)))
+  const t = photoLoader.load(path, done, undefined, done)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = 4
+  if (colour) t.encoding = THREE.sRGBEncoding
+  photoCache.set(path, t)
+  return t
+}
+const PHOTOS = [
+  ['tex/brick_diffuse.jpg', true],
+  ['tex/brick_bump.jpg', false],
+  ['tex/brick_roughness.jpg', false],
+  ['tex/grasslight-big.jpg', true],
+  ['tex/hardwood2_diffuse.jpg', true],
+]
+/** Resolves when the photo set is decoded, so no surface ever draws black. */
+export function preloadPhotos() {
+  for (const [p, c] of PHOTOS) photoBase(p, c)
+  return Promise.all(PHOTOS.map(([p]) => photoReady.get(p)))
+}
+function photoTex(path, metres, colour = true) {
+  const t = photoBase(path, colour).clone()
+  t.repeat.set(1 / metres, 1 / metres)
+  return t
+}
+
 function brickTex() {
   const [c, x] = canvas(256, 256)
   x.fillStyle = '#8e4c3b'
@@ -729,7 +762,7 @@ export function buildWorld(scene, opts = {}) {
   }
 
   const M = {
-    brick: new THREE.MeshLambertMaterial({ map: brickTex() }),
+    brick: new THREE.MeshLambertMaterial({ map: photoTex('tex/brick_diffuse.jpg', 4.1) }),
     glass: new THREE.MeshLambertMaterial({ color: '#a9c4ce', transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
     window: new THREE.MeshLambertMaterial({ map: windowTex(), emissive: '#1d2c35', emissiveIntensity: 0.3 }),
     trim: new THREE.MeshLambertMaterial({ color: '#cfc8b8' }),
@@ -759,7 +792,7 @@ export function buildWorld(scene, opts = {}) {
     terrazzo: new THREE.MeshLambertMaterial({ map: terrazzoTex() }),
     ceiling: new THREE.MeshLambertMaterial({ map: ceilingTex(), side: THREE.DoubleSide }),
     light: new THREE.MeshBasicMaterial({ color: '#fdfbf3' }),
-    wood: new THREE.MeshLambertMaterial({ color: '#a8794a' }),
+    wood: new THREE.MeshLambertMaterial({ map: photoTex('tex/hardwood2_diffuse.jpg', 1.8) }),
     greens: new THREE.MeshLambertMaterial({ color: '#1f6b4f' }),
     locker: new THREE.MeshLambertMaterial({ map: lockerTex() }),
     trunk: new THREE.MeshLambertMaterial({ color: '#574434' }),
@@ -768,7 +801,7 @@ export function buildWorld(scene, opts = {}) {
     tire: new THREE.MeshLambertMaterial({ color: '#24262a' }),
     car: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
     seat: new THREE.MeshLambertMaterial({ color: '#5a1520' }),
-    grass: new THREE.MeshLambertMaterial({ map: grassTex() }),
+    grass: new THREE.MeshLambertMaterial({ map: photoTex('tex/grasslight-big.jpg', 9) }),
     turf: new THREE.MeshLambertMaterial({ map: turfTex() }),
     clay: new THREE.MeshLambertMaterial({ color: '#a9543c' }),
     court: new THREE.MeshLambertMaterial({ map: courtTex() }),
@@ -804,6 +837,13 @@ export function buildWorld(scene, opts = {}) {
       emissiveIntensity: 1.5,
       roughness: 1,
     })
+  }
+
+  // the facade brick carries its own bump and roughness from the photo
+  if (M.brick && M.brick.map) {
+    M.brick.bumpMap = photoTex('tex/brick_bump.jpg', 4.1, false)
+    M.brick.bumpScale = 0.5
+    M.brick.roughnessMap = photoTex('tex/brick_roughness.jpg', 4.1, false)
   }
 
   const paint = new THREE.MeshStandardMaterial({ map: paintTex(), roughness: 0.9 })
@@ -926,31 +966,48 @@ export function buildWorld(scene, opts = {}) {
 
   /* ---------------- parking ---------------- */
   const parkingPolys = DATA.polys.filter((p) => p.k === 'parking')
+  // The west lot's stalls sit at 65 degrees to the row, as the aerial shows.
+  // The same list feeds `detail.js`, so a car always stands centred between
+  // its two painted dividers and its collider follows the same angle.
+  const STALL_ANGLE = (65 * Math.PI) / 180
+  const STALL_DX = 2.9
+  const STALL_DZ = 17
+  const STALL_Z0 = 7
+  const stallGeo = new THREE.PlaneGeometry(0.12, 5.4).rotateX(-Math.PI / 2)
+  const stallQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 + STALL_ANGLE)
+  const parkingStalls = []
   for (const p of parkingPolys) {
     flatPoly(p.pts, M.asphalt, 0.07)
     const b = bboxOf(p.pts)
-    // stall lines, two banks of rows
+    const mainLot = p === parkingPolys[0]
     const linePos = []
-    const lineGeo = []
-    let n = 0
-    for (let z = b.z1 + 6; z < b.z2 - 4; z += 17) {
-      for (let x = b.x1 + 4; x < b.x2 - 2; x += 2.9) {
+    for (let z = b.z1 + STALL_Z0; z < b.z2 - 4; z += STALL_DZ) {
+      const row = Math.round((z - (b.z1 + STALL_Z0)) / STALL_DZ)
+      // the rows of one bank face away from their shared aisle: the north row
+      // noses north-east, the south row south-west, both parallel to the paint
+      const ry = (row % 2 ? Math.PI : 0) - (Math.PI / 2 - STALL_ANGLE)
+      for (let x = b.x1 + 4; x < b.x2 - 2; x += STALL_DX) {
         if (!inPoly(p.pts, x, z)) continue
         linePos.push([x, z])
-        n++
+        if (!mainLot) continue
+        const sx = x + STALL_DX / 2
+        if (!inPoly(p.pts, sx, z)) continue
+        // a car that would hang over the kerb stays out; the empty stall keeps
+        // its paint, so the rows still read as the aerial's angled banks
+        const lx = 0.93
+        const lz = 2.175
+        const fits = [[-lx, -lz], [lx, -lz], [lx, lz], [-lx, lz]].every(([ax, az]) => inPoly(p.pts, sx + Math.cos(ry) * ax + Math.sin(ry) * az, z - Math.sin(ry) * ax + Math.cos(ry) * az))
+        if (fits) parkingStalls.push({ x: sx, z, ry })
       }
     }
-    const lines = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.12, 5.4), M.white, n)
+    const lines = new THREE.InstancedMesh(stallGeo, M.white, linePos.length)
     let i = 0
     for (const [x, z] of linePos) {
-      tf.compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), one)
+      tf.compose(new THREE.Vector3(x, 0.1, z), stallQ, one)
       lines.setMatrixAt(i++, tf)
     }
     lines.instanceMatrix.needsUpdate = true
     world.add(lines)
-    // The cars are not built here: `detail.js` puts real bodies, wheels and
-    // lights in the stalls once the whole property exists, and adds their
-    // colliders. The lines are all this pass has to draw.
   }
 
   /* ---------------- fields and courts ---------------- */
@@ -1182,11 +1239,25 @@ export function buildWorld(scene, opts = {}) {
     if (len < 0.4) continue
     edges.push({ a, b, len })
   }
+  // A wall needs its own repeat, but not its own copy of the picture: the
+  // repeats snap to a few sizes and are cached, so ninety walls share eight
+  // materials instead of uploading ninety copies of the same 512 px brick.
+  const BRICK_M = 4.1
+  const brickCache = new Map()
+  const snapRep = (v) => [1, 2, 3, 4, 6, 8, 12, 16].reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), 1)
   const brickAt = (len, h = WALL_H) => {
+    const rx = snapRep(len / BRICK_M)
+    const ry = snapRep(h / BRICK_M)
+    const key = rx + 'x' + ry
+    if (brickCache.has(key)) return brickCache.get(key)
     const mat = M.brick.clone()
-    mat.map = M.brick.map.clone()
-    mat.map.needsUpdate = true
-    mat.map.repeat.set(Math.max(1, len / 4.4), Math.max(1, h / 4.4))
+    for (const k of ['map', 'bumpMap', 'roughnessMap']) {
+      if (!M.brick[k]) continue
+      mat[k] = M.brick[k].clone()
+      mat[k].needsUpdate = true
+      mat[k].repeat.set(rx, ry)
+    }
+    brickCache.set(key, mat)
     return mat
   }
   // the front doors: the west wall nearest the middle of the parking lot
@@ -1891,6 +1962,40 @@ export function buildWorld(scene, opts = {}) {
     world.add(panels, frames)
   }
 
+  // The public record gives 119 classrooms and 18 science labs. The grid makes
+  // more teaching cells than that, so the extras become the rooms a real school
+  // is full of: offices, staff rooms, conference rooms and storage. This runs
+  // before the plates, the boards and the desks, so all three agree with it.
+  {
+    const want = { science: 18, class: 119 }
+    const support = ['office', 'staff', 'conference', 'storage']
+    const teach = rooms.filter((r) => r.type === 'science' || r.type === 'class')
+    teach.sort((a, b) => a.f - b.f || a.x - b.x || a.z - b.z)
+    const keep = { science: 0, class: 0 }
+    const changed = []
+    let s = 0
+    for (const r of teach) {
+      if (keep[r.type] < want[r.type]) {
+        keep[r.type] += 1
+        continue
+      }
+      r.type = support[s % support.length]
+      s += 1
+      changed.push(r)
+    }
+    const inRoom = (r, x, z) => x > r.x1 && x < r.x2 && z > r.z1 && z < r.z2
+    for (const r of changed) {
+      for (const d of doorways) {
+        if (d.f === r.f && inRoom(r, d.x, d.z)) d.type = r.type
+      }
+    }
+    // an office or a store keeps its own desks: drop the classroom set
+    for (let i = deskSpots.length - 1; i >= 0; i--) {
+      const [x, z, , f] = deskSpots[i]
+      if (changed.some((r) => r.f === f && inRoom(r, x, z))) deskSpots.splice(i, 1)
+    }
+  }
+
   // doors: a frame in every opening, and a leaf standing open against the wall
   {
     const leafW = 1.0
@@ -1928,6 +2033,10 @@ export function buildWorld(scene, opts = {}) {
     const DOOR_NAMES = {
       class: 'CLASSROOM',
       science: 'SCIENCE LAB',
+      office: 'OFFICE',
+      staff: 'STAFF ROOM',
+      conference: 'CONFERENCE',
+      storage: 'STORAGE',
       arts: 'ART ROOM',
       music: 'MUSIC',
       media: 'MEDIA CENTER',
@@ -2712,6 +2821,7 @@ export function buildWorld(scene, opts = {}) {
     box: { ...SB, floor: FLOOR, wallH: WALL_H },
     stairs,
     slopes,
+    stalls: parkingStalls,
     // the grid the inside was laid out on, so the dressing pass can hang a
     // notice board in a corridor and stand a student in a room
     lightSpots,

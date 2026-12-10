@@ -8,7 +8,8 @@
  * map shows them.
  */
 import * as THREE from 'three'
-import { buildWorld, DATA, inPoly } from './build.js'
+import { buildWorld, preloadPhotos, DATA, inPoly } from './build.js'
+import { RGBELoader } from './vendor/RGBELoader.js'
 import { dressWorld } from './detail.js'
 import { furnishRooms } from './rooms.js'
 
@@ -147,7 +148,7 @@ try {
 fitRenderer()
 renderer.outputEncoding = THREE.sRGBEncoding
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 0.9
+renderer.toneMappingExposure = 1.0
 renderer.shadowMap.enabled = !lite
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
@@ -160,7 +161,8 @@ scene.fog = new THREE.Fog('#c9d6e2', 120, 700)
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 1400)
 camera.rotation.order = 'YXZ'
 
-// sky dome, and a matching environment so glass and metal reflect it
+// a clean painted sky for the view, and a real HDR photograph for the light
+// and the reflections, so glass and metal pick up a photographed sky
 {
   const cv = document.createElement('canvas')
   cv.width = 512
@@ -173,16 +175,12 @@ camera.rotation.order = 'YXZ'
   grd.addColorStop(1, '#d8d3c2')
   ctx.fillStyle = grd
   ctx.fillRect(0, 0, 512, 512)
-  // a warm haze that fades into the horizon with no seam, and a few soft
-  // clouds kept well away from the top of the dome, where the sphere squeezes
-  // the picture into a smear
   const haze = ctx.createLinearGradient(0, 255, 0, 430)
   haze.addColorStop(0, 'rgba(255,246,228,0)')
   haze.addColorStop(0.55, 'rgba(255,244,224,.28)')
   haze.addColorStop(1, 'rgba(255,242,220,.62)')
   ctx.fillStyle = haze
   ctx.fillRect(0, 255, 512, 175)
-
   const g = new THREE.CanvasTexture(cv)
   g.encoding = THREE.sRGBEncoding
   const sky = new THREE.Mesh(
@@ -193,19 +191,29 @@ camera.rotation.order = 'YXZ'
   scene.add(sky)
   const pm = new THREE.PMREMGenerator(renderer)
   pm.compileEquirectangularShader()
-  if (!lite) scene.environment = pm.fromEquirectangular(g).texture
-  pm.dispose()
+  new RGBELoader().load(
+    './tex/sky.hdr',
+    (hdr) => {
+      hdr.mapping = THREE.EquirectangularReflectionMapping
+      if (!lite) scene.environment = pm.fromEquirectangular(hdr).texture
+      pm.dispose()
+    },
+    undefined,
+    () => pm.dispose(),
+  )
 }
 
-scene.add(new THREE.HemisphereLight('#dce9f7', '#6b6a58', 0.4))
-const sun = new THREE.DirectionalLight('#fff0cf', 1.25)
-sun.position.set(-90, 150, 70)
+scene.add(new THREE.HemisphereLight('#cfe0f4', '#5f5c4c', 0.3))
+// one strong, warm key: a lower sun throws longer shadows, and the fill is low
+// enough that the shade reads as shade and not as fog
+const sun = new THREE.DirectionalLight('#ffe6bd', 1.6)
+sun.position.set(-120, 96, 72)
 sun.castShadow = !lite
 sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048)
-sun.shadow.camera.left = -40
-sun.shadow.camera.right = 40
-sun.shadow.camera.top = 40
-sun.shadow.camera.bottom = -40
+sun.shadow.camera.left = -32
+sun.shadow.camera.right = 32
+sun.shadow.camera.top = 32
+sun.shadow.camera.bottom = -32
 sun.shadow.camera.near = 1
 sun.shadow.camera.far = 250
 sun.shadow.bias = -0.0006
@@ -216,12 +224,19 @@ sun.shadow.autoUpdate = false
 sun.shadow.needsUpdate = true
 scene.add(sun)
 scene.add(sun.target)
-const ambient = new THREE.AmbientLight('#ffffff', 0.14)
+const ambient = new THREE.AmbientLight('#ffffff', 0.09)
 scene.add(ambient)
-// indoors the sun cannot reach: a warm lamp travels with the player instead
-const hallLight = new THREE.PointLight('#ffe8c4', 0, 26, 1.2)
+// indoors the sun cannot reach: a warm lamp travels with the player, and a
+// cool fill behind it keeps the far wall of a room from going black
+const hallLight = new THREE.PointLight('#fff2de', 0, 30, 1.15)
 hallLight.position.set(0, 3, 0)
 scene.add(hallLight)
+const roomFill = new THREE.PointLight('#dfe9f5', 0, 46, 1.4)
+scene.add(roomFill)
+
+// the photo textures are about 0.5 MB in all: wait for them, so no wall or lawn
+// ever draws black on a slow link, but never for longer than five seconds
+await Promise.race([preloadPhotos(), new Promise((res) => setTimeout(res, 5000))])
 
 const worldData = buildWorld(scene, { lite })
 // cars, people, poles, benches, boards: everything the property needs to look
@@ -319,6 +334,7 @@ const P = {
   floor: 1,
   y: 0,
   moving: false,
+  gait: 0,
   bob: 0,
   step: 0,
 }
@@ -430,6 +446,87 @@ function buildMap() {
   map.base = c
 }
 
+/* ------------------------------------------------------------------ */
+/* the school day: five stops and a waypoint                           */
+/* ------------------------------------------------------------------ */
+
+const STOPS = [
+  { id: 'admin', label: 'Main office' },
+  { id: 'library', label: 'Townsley Library' },
+  { id: 'cafeteria', label: 'Cafeteria' },
+  { id: 'gym', label: 'Gold Gym' },
+  { id: 'auditorium', label: 'Auditorium' },
+]
+const stopRects = STOPS.map((s) => {
+  const zn = (worldData.zones || []).find((z) => z.id === s.id)
+  return zn ? Object.assign({}, s, { x1: zn.x1, x2: zn.x2, z1: zn.z1, z2: zn.z2, done: false }) : null
+}).filter(Boolean)
+let stopsDone = 0
+let tourStart = 0
+let tourOver = false
+let toastTimer = 0
+
+function toast(msg) {
+  const t = $('toast')
+  t.textContent = msg
+  t.classList.add('on')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => t.classList.remove('on'), 2400)
+}
+
+function buildStopList() {
+  const ul = $('stopList')
+  ul.innerHTML = ''
+  for (const s of stopRects) {
+    const li = document.createElement('li')
+    li.dataset.id = s.id
+    li.textContent = s.label
+    ul.appendChild(li)
+  }
+  $('stopCount').textContent = '0 / ' + stopRects.length
+}
+buildStopList()
+
+function finishTour() {
+  tourOver = true
+  const secs = Math.max(0, Math.round((performance.now() - tourStart) / 1000))
+  const mm = Math.floor(secs / 60)
+  const ss = String(secs % 60).padStart(2, '0')
+  $('doneTime').textContent = mm + ':' + ss
+  $('done').classList.add('on')
+  // the card is modal: stop the walk, or the keys move the player behind it
+  running = false
+  keys.clear()
+  if (document.pointerLockElement) document.exitPointerLock()
+}
+
+function visitStops() {
+  if (tourOver) return
+  if (!tourStart) tourStart = performance.now()
+  for (const s of stopRects) {
+    if (s.done || P.floor !== 1) continue
+    if (P.x > s.x1 && P.x < s.x2 && P.z > s.z1 && P.z < s.z2) {
+      s.done = true
+      stopsDone++
+      const li = $('stopList').querySelector('li[data-id=' + s.id + ']')
+      if (li) li.classList.add('done')
+      $('stopCount').textContent = stopsDone + ' / ' + stopRects.length
+      toast(s.label.toUpperCase() + ' — CHECKED')
+      if (stopsDone === stopRects.length) finishTour()
+    }
+  }
+  const next = stopRects.find((s) => !s.done)
+  const label = $('next')
+  if (next) {
+    const dx = (next.x1 + next.x2) / 2 - P.x
+    const dz = (next.z1 + next.z2) / 2 - P.z
+    const text = 'NEXT: ' + next.label.toUpperCase() + ' · ' + Math.round(Math.hypot(dx, dz)) + ' m'
+    if (label.textContent !== text) label.textContent = text
+  } else if (label.textContent !== 'ALL STOPS DONE') label.textContent = 'ALL STOPS DONE'
+}
+
+$('again').onclick = () => location.reload()
+
 function drawMap() {
   if (!map.base) return
   const g = mapEl.getContext('2d')
@@ -447,6 +544,14 @@ function drawMap() {
   g.closePath()
   g.fill()
   g.restore()
+  // the stops of the day: a gold square while a stop is open, a dim one done
+  for (const s of stopRects) {
+    g.fillStyle = s.done ? 'rgba(216,192,122,.35)' : '#d8c07a'
+    g.fillRect(mx((s.x1 + s.x2) / 2) - 2.5, mz((s.z1 + s.z2) / 2) - 2.5, 5, 5)
+    g.strokeStyle = 'rgba(10,14,24,.85)'
+    g.lineWidth = 1
+    g.strokeRect(mx((s.x1 + s.x2) / 2) - 2.5, mz((s.z1 + s.z2) / 2) - 2.5, 5, 5)
+  }
   g.fillStyle = 'rgba(255,255,255,.8)'
   g.font = '7px Arial'
   g.textAlign = 'center'
@@ -565,10 +670,9 @@ function groundY(x, z) {
     return (s.base || 0) + t * FLOOR_H
   }
   // a raked room, like the auditorium: the floor climbs toward the back wall
-  if (P.floor === 1) {
-    for (const sl of slopes || []) {
-      if (x > sl.x1 && x < sl.x2 && z > sl.z1 && z < sl.z2) return sl.y0 + (sl.z2 - z) * sl.rate
-    }
+  for (const sl of slopes || []) {
+    if (sl.floor !== P.floor - 1) continue
+    if (x > sl.x1 && x < sl.x2 && z > sl.z1 && z < sl.z2) return sl.y0 + Math.max(0, sl.zRef - z) * sl.rate
   }
   const inside = inPoly(school, x, z) && !DATA.building.holes.some((h) => inPoly(h, x, z))
   if (inside) return (P.floor - 1) * FLOOR_H
@@ -599,11 +703,14 @@ function tick(dt) {
   const run = keys.has('shift')
   // a game pace: a 4.4 m/s walk and an 8.8 m/s run. The real school is 200 m
   // across, and at a real 1.6 m/s walk the campus takes too long to cross.
+  // the speed ramps in over about a tenth of a second, so a step has weight
   const speed = run ? 8.8 : 4.4
+  P.gait += ((mag > 0.01 ? 1 : 0) - P.gait) * Math.min(1, dt * 9)
+  const pace = speed * P.gait
   const sy = Math.sin(P.yaw)
   const cy = Math.cos(P.yaw)
-  const dx = (sy * fwd - cy * str) * speed * dt
-  const dz = (cy * fwd + sy * str) * speed * dt
+  const dx = (sy * fwd - cy * str) * pace * dt
+  const dz = (cy * fwd + sy * str) * pace * dt
   P.moving = Math.hypot(dx, dz) > 0.001
   if (P.moving) {
     move(dx, 0, P.floor)
@@ -663,12 +770,14 @@ function frame(now) {
   camera.rotation.set(P.pitch, P.yaw + Math.PI, 0)
   ambient.intensity = inside ? 0.16 : 0.14
   sun.intensity = inside ? 0.2 : 1.25
-  scene.fog.near = inside ? 30 : 120
-  scene.fog.far = inside ? 190 : 700
-  hallLight.intensity = inside ? 1.0 : 0
-  hallLight.position.set(P.x, P.y + 3.1, P.z)
+  scene.fog.near = inside ? 42 : 150
+  scene.fog.far = inside ? 260 : 780
+  hallLight.intensity = inside ? 0.95 : 0
+  hallLight.position.set(P.x, P.y + 3.0, P.z)
+  roomFill.intensity = inside ? 0.5 : 0
+  roomFill.position.set(P.x, P.y + 2.6, P.z)
   // the shadow box travels with the player, so it stays sharp
-  sun.position.set(P.x - 55, 120, P.z + 45)
+  sun.position.set(P.x - 90, 96, P.z + 60)
   if (Math.hypot(P.x - shadowX, P.z - shadowZ) > 3) {
     shadowX = P.x
     shadowZ = P.z
@@ -678,8 +787,8 @@ function frame(now) {
   sun.target.updateMatrixWorld()
   // the people keep walking, and their legs are rewritten every frame
   detail.animate(dt)
-  scene.background.set(inside ? '#d9d7cd' : '#c9d6e2')
-  scene.fog.color.set(inside ? '#d9d7cd' : '#c9d6e2')
+  // the sky is a photo now, so only the fog takes the indoor tint
+  scene.fog.color.set(inside ? '#d9d7cd' : '#c6d2de')
   if (running) {
     hudT -= dt
     if (hudT <= 0) {
@@ -687,6 +796,7 @@ function frame(now) {
       const name = locationName(P.x, P.z, P.floor)
       if ($('where').textContent !== name) $('where').textContent = name
       $('floor').textContent = inside ? `FLOOR ${P.floor}` : ''
+      visitStops()
       drawMap()
     }
   }
@@ -867,7 +977,7 @@ requestAnimationFrame(frame)
 #act{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:4;padding:9px 16px;border-radius:999px;background:rgba(10,18,15,.74);border:1px solid rgba(255,255,255,.16);color:#f2efe3;font-size:13px;letter-spacing:.02em;opacity:0;transition:opacity .16s;pointer-events:none;white-space:nowrap}
 #act b{color:#d8c07a}
 #toast{position:fixed;left:50%;top:62px;transform:translateX(-50%);z-index:4;padding:8px 18px;border-radius:10px;background:rgba(216,192,122,.95);color:#171a10;font-weight:800;font-size:13px;letter-spacing:.06em;opacity:0;transition:opacity .2s;pointer-events:none}
-body.clean #dot,body.clean #act,body.clean #toast{display:none}`
+body.clean #dot,body.clean #act,body.clean #toast,body.clean #stops{display:none}`
   document.head.appendChild(style)
   const dot = document.createElement('div')
   dot.id = 'dot'

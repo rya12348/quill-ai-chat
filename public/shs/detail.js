@@ -105,20 +105,11 @@ export function dressWorld(scene, worldData, opts = {}) {
   const roomHere = (x, z) => !keepClear || Math.hypot(x - keepClear[0], z - keepClear[1]) > 17
 
   const carSpots = []
-  if (lot) {
-    for (let z = lot.z1 + 7; z < lot.z2 - 3; z += 17) {
-      let k = 0
-      for (let x = lot.x1 + 5; x < lot.x2 - 2; x += 2.9) {
-        k += 1
-        if (!inPoly(lotPoly.pts, x, z)) continue
-        if (!roomHere(x, z)) continue
-        // a school day: most stalls are taken, a few are empty
-        if (Math.random() < 0.2) continue
-        const row = Math.round((z - lot.z1 - 7) / 17)
-        const facing = row % 2 ? Math.PI : 0
-        carSpots.push({ x, z, ry: facing, color: pick(CAR_COLORS) })
-      }
-    }
+  for (const s of worldData.stalls || []) {
+    if (!roomHere(s.x, s.z)) continue
+    // a school day: most stalls are taken, a few are empty
+    if (Math.random() < 0.2) continue
+    carSpots.push({ x: s.x, z: s.z, ry: s.ry, color: pick(CAR_COLORS) })
   }
   // one car pulled up by the doors, well off the walk so it does not stand in
   // front of the person when the page opens
@@ -173,10 +164,12 @@ export function dressWorld(scene, worldData, opts = {}) {
       const [x, z] = loc(w.c, w.sx * 0.96, w.sz * 1.42)
       return put(x, 0.38, z, w.c.ry, 0, 1, 1, 1)
     })
-    // one collider per car so a walker cannot pass through it
+    // one capsule per car, along the body, so an angled nose and tail still
+    // stop a walker just outside the paint
     for (const c of carSpots) {
-      const hw = 1.1
-      colliders.push({ x1: c.x - hw, z1: c.z - 2.3, x2: c.x + hw, z2: c.z + 2.3, floor: 0 })
+      const dx = Math.sin(c.ry) * 1.245
+      const dz = Math.cos(c.ry) * 1.245
+      colliders.push({ seg: [c.x - dx, c.z - dz, c.x + dx, c.z + dz], floor: 0, r: 0.95 })
     }
   }
 
@@ -238,9 +231,13 @@ export function dressWorld(scene, worldData, opts = {}) {
     // in the natatorium the basin fills the middle, so the people stand on the deck
     const deck = z.id === 'pool'
     for (let i = 0; i < 3; i++) {
+      const px = deck ? rand(z.x2 - 2.6, z.x2 - 1.2) : rand(z.x1 + 1.5, z.x2 - 1.5)
+      const pz = rand(z.z1 + 1.5, z.z2 - 1.5)
+      // a raked room lifts the people who stand in it too
+      const sl = (worldData.slopes || []).find((s) => px > s.x1 && px < s.x2 && pz > s.z1 && pz < s.z2)
       people.push({
-        x: deck ? rand(z.x2 - 2.6, z.x2 - 1.2) : rand(z.x1 + 1.5, z.x2 - 1.5),
-        z: rand(z.z1 + 1.5, z.z2 - 1.5),
+        x: px,
+        z: pz,
         h: rand(0, TAU),
         speed: 0,
         phase: rand(0, TAU),
@@ -249,7 +246,7 @@ export function dressWorld(scene, worldData, opts = {}) {
         pants: pick(PANTS),
         skin: pick(SKINS),
         hair: pick(HAIRS),
-        y,
+        y: sl ? sl.y0 + (sl.z2 - pz) * sl.rate : y,
       })
     }
   }
@@ -620,7 +617,7 @@ export function dressWorld(scene, worldData, opts = {}) {
     const doors = (worldData.doorways || []).map((d) => ({
       x: d.x,
       z: d.z,
-      y: (d.f === 0 ? 0.1 : FLOOR) + 3.0,
+      y: (d.f === 0 ? 0.1 : d.f * FLOOR + 0.1) + 3.0,
       ry: d.ry === 0 ? 0 : Math.PI / 2,
     }))
     instanced(new THREE.PlaneGeometry(0.98, 0.32), exitMat, doors, (d, m) => put(d.x, d.y, d.z, d.ry))
@@ -658,7 +655,7 @@ export function dressWorld(scene, worldData, opts = {}) {
     for (const d of worldData.doorways || []) {
       if (d.type !== 'class' && d.type !== 'science') continue
       if (Math.random() < 0.55) continue
-      const base = (d.f === 0 ? 0.1 : FLOOR) + 1.75
+      const base = (d.f === 0 ? 0.1 : d.f * FLOOR + 0.1) + 1.75
       const along = d.ry === 0 ? [1, 0] : [0, 1]
       frames.push({
         x: d.x - along[0] * 2.1,

@@ -252,7 +252,7 @@ export function furnishRooms(worldData, opts = {}) {
       const az = hw * s + hd * c
       // nothing may stand in the wall or in the room next door
       if (roomBox && (x - ax < roomBox.x - roomBox.hw || x + ax > roomBox.x + roomBox.hw || z - az < roomBox.z - roomBox.hd || z + az > roomBox.z + roomBox.hd)) return
-      colliders.push({ x1: x - ax, z1: z - az, x2: x + ax, z2: z + az, floor: y > 2 ? 2 : 1 })
+      colliders.push({ x1: x - ax, z1: z - az, x2: x + ax, z2: z + az, floor: y > 2 ? Math.round((y - 0.1) / FLOOR) + 1 : 1 })
     }
     p.list.push({ x, y, z, ry, rx, color })
   }
@@ -338,7 +338,7 @@ export function furnishRooms(worldData, opts = {}) {
     if (!b) continue
     roomIndex += 1
     roomBox = { x: r.x, z: r.z, hw: (r.w || 9.4) / 2 - 0.3, hd: (r.d || 8.8) / 2 - 0.3 }
-    const y = r.f === 0 ? 0.1 : FLOOR + 0.1
+    const y = r.f === 0 ? 0.1 : r.f * FLOOR + 0.1
     const nx = Math.sin(b.yaw)
     const nz = Math.cos(b.yaw)
     const tx = Math.cos(b.yaw)
@@ -379,7 +379,56 @@ export function furnishRooms(worldData, opts = {}) {
     const wallYaw = b.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2)
     put('poster', poX, y + 1.75, poZ, wallYaw, 0, '#ffffff')
 
-    if (r.type === 'class') {
+    if (r.type === 'office' || r.type === 'staff') {
+      // an office: two desks facing each other, a chair each, a shelf
+      for (const v of [-1.7, 1.7]) {
+        const [ox, oz] = at(3.1, v)
+        put('deskTop', ox, y + 0.76, oz, b.yaw)
+        put('deskBox', ox, y + 0.66, oz, b.yaw)
+        for (const [lx, lz] of [[-0.55, -0.24], [0.55, -0.24], [-0.55, 0.24], [0.55, 0.24]]) {
+          put('deskLeg', ox + tx * lx + nx * lz, y + 0.37, oz + tz * lx + nz * lz, b.yaw)
+        }
+        const [cx, cz] = at(2.4, v)
+        put('chairSeat', cx, y + 0.45, cz, chairYaw, 0, '#4a4038')
+        put('chairBack', cx + nx * 0.19, y + 0.68, cz + nz * 0.19, chairYaw, 0, '#4a4038')
+        for (const [lx, lz] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) {
+          put('chairLeg', cx + tx * lx + nx * lz, y + 0.225, cz + tz * lx + nz * lz, chairYaw)
+        }
+      }
+      const [sx, sz] = at(4.9, 3.5)
+      put('shelfUnit', sx, y + 0.93, sz, b.yaw)
+      for (const h of [0.55, 1.05, 1.55]) put('shelfBoard', sx, y + h, sz, b.yaw)
+      const [px, pz] = at(4.6, -3.5)
+      put('poster', px, y + 1.7, pz, b.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 0, '#ffffff')
+    } else if (r.type === 'conference') {
+      // one long table made of four desks in a row, six chairs round it
+      for (let i = 0; i < 4; i++) {
+        const [dx, dz] = at(2.6 + i * 1.2, 0)
+        put('deskTop', dx, y + 0.76, dz, b.yaw)
+        put('deskBox', dx, y + 0.66, dz, b.yaw)
+      }
+      for (const v of [-1.35, 1.35]) {
+        for (const u of [3.2, 5.0]) {
+          const [cx, cz] = at(u, v)
+          put('chairSeat', cx, y + 0.45, cz, chairYaw, 0, '#3b4a5c')
+          put('chairBack', cx + nx * 0.19, y + 0.68, cz + nz * 0.19, chairYaw, 0, '#3b4a5c')
+          for (const [lx, lz] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) {
+            put('chairLeg', cx + tx * lx + nx * lz, y + 0.225, cz + tz * lx + nz * lz, chairYaw)
+          }
+        }
+      }
+      const [kx, kz] = at(6.4, 0)
+      put('cork', kx, y + 1.6, kz, b.yaw + Math.PI)
+    } else if (r.type === 'storage') {
+      // a store room: shelves on three walls and a bin
+      for (const v of [-3.4, 0, 3.4]) {
+        const [sx, sz] = at(5.4, v)
+        put('shelfUnit', sx, y + 0.93, sz, b.yaw)
+        for (const h of [0.55, 1.05, 1.55]) put('shelfBoard', sx, y + h, sz, b.yaw)
+      }
+      const [bx, bz] = at(6.2, 6.6)
+      put('bin', bx, y + 0.28, bz)
+    } else if (r.type === 'class') {
       // three rows of three desks, every one facing the board
       for (let row = 0; row < 3; row++) {
         for (let col = 0; col < 3; col++) {
