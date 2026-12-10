@@ -1224,7 +1224,7 @@ export function buildWorld(scene, opts = {}) {
 
   /* ---------------- the school ---------------- */
   const FLOOR = 4.45
-  // The 1968 building is two storeys. The 2004 addition's two wings, the
+  // The 1967 building is two storeys. The 2004 addition's two wings, the
   // science wing at the north-west and the library wing at the front
   // south-west, are three, so each gets one more floor and a roof at 13.35 m.
   // Their footprints add up to the documented 100,000 sq ft.
@@ -2367,6 +2367,12 @@ export function buildWorld(scene, opts = {}) {
         // carpet only where there is no bank: the stage and the front walkway
         flat(w - 0.5, z.z2 - (frontZ - 0.6), carpetMat, z.cx, (z.z2 + frontZ - 0.6) / 2, y + 0.005)
         box(w - 1.4, 1.1, 5.2, M.wood, z.cx, z.z2 - 3.2, y)
+        // the deep blue cyclorama that hangs behind the stage, as in the school's
+        // own production photos
+        // the stage house is dark, and a narrower blue cyc hangs in the middle
+        // of it, the way it looks in the school's production photos
+        box(w - 2.2, 8.4, 0.12, new THREE.MeshStandardMaterial({ color: '#1c1f24', roughness: 0.96 }), z.cx, z.z2 - 0.5, y)
+
         colliderAt(z.x1 + 0.7, z.z2 - 5.8, z.x2 - 0.7, z.z2 - 0.6, lvl)
         box(w - 2.0, 3.0, 0.14, red, z.cx, z.z2 - 0.25, y + 1.1)
         for (let k = 0; k < 2; k++) box(2.4, 0.38 * (k + 1), 0.55, M.trim, z.cx, z.z2 - 6.1 - k * 0.55, y)
@@ -2432,6 +2438,24 @@ export function buildWorld(scene, opts = {}) {
           colliderAt(z.cx - 1.3, z.cz + oz - 0.5, z.cx + 1.3, z.cz + oz + 0.5, lvl)
           for (const s of [-1, 1]) box(0.5, 0.42, 0.5, chair, z.cx + s * 1.15, z.cz + oz, y)
         }
+        // the Townsley wing is lime green with black and white checker tile at
+        // the reading end, from the school's own photos of the wing
+        const lime = new THREE.MeshStandardMaterial({ color: '#8fd94a', roughness: 0.8 })
+        for (const px of [z.x1 + 0.9, z.x2 - 0.9]) box(0.5, 4.2, 0.8, lime, px, z.cz, y)
+        const ck = document.createElement('canvas')
+        ck.width = ck.height = 96
+        const cg2 = ck.getContext('2d')
+        for (let a = 0; a < 6; a++) {
+          for (let b = 0; b < 6; b++) {
+            cg2.fillStyle = (a + b) % 2 ? '#e9e7e0' : '#23262b'
+            cg2.fillRect(a * 16, b * 16, 16, 16)
+          }
+        }
+        const ckTex = new THREE.CanvasTexture(ck)
+        ckTex.wrapS = ckTex.wrapT = THREE.RepeatWrapping
+        ckTex.repeat.set(8, 6)
+        ckTex.encoding = THREE.sRGBEncoding
+        flat(6, 5, new THREE.MeshStandardMaterial({ map: ckTex, roughness: 0.35 }), z.x2 - 4, z.z1 + 3.2, y + 0.012)
       } else if (z.id === 'pool') {
         // the natatorium: a tiled deck, a six lane basin, blocks and a bench run
         flat(w - 0.8, dd - 0.8, tile, z.cx, z.cz, y + 0.015)
