@@ -264,7 +264,7 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
           <span className="text-[25px] font-semibold text-white/95">{site.name.slice(0, 1).toUpperCase()}</span>
         )}
       </span>
-      <span className="line-clamp-1 w-full text-center text-[12.5px] font-medium text-muted transition-colors group-hover:text-fg">
+      <span className="line-clamp-2 w-full text-center text-[12.5px] font-medium leading-tight text-muted transition-colors group-hover:text-fg">
         {site.name}
       </span>
     </>
@@ -699,7 +699,7 @@ export function Arcade() {
             <h2 id="arcade-apps" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
               Apps
             </h2>
-            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(70px,1fr))] gap-x-2 gap-y-2.5 sm:grid-cols-[repeat(auto-fit,minmax(84px,1fr))] sm:gap-x-2.5 sm:gap-y-3">
+            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(78px,1fr))] gap-x-2.5 gap-y-3 sm:grid-cols-[repeat(auto-fit,minmax(84px,1fr))] sm:gap-x-2.5 sm:gap-y-3">
               {shownApps.map((site) => (
                 <AppTile key={site.id} site={site} onOpen={(next, path) => setGate({ site: next, path })} />
               ))}
