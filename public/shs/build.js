@@ -668,19 +668,28 @@ function fieldTex(pts) {
   return tex(c)
 }
 
-/** Painted two-tone wall: cream above, green wainscot below. */
+/** Painted two-tone wall: cream above, navy wainscot, chair rail and a skirting. */
 function paintTex() {
-  const [c, x] = canvas(64, 256)
-  x.fillStyle = '#efe9da'
-  x.fillRect(0, 0, 64, 256)
-  x.fillStyle = '#1e3355'
-  x.fillRect(0, 196, 64, 60)
-  x.fillStyle = '#d8cfbb'
-  x.fillRect(0, 190, 64, 7)
-  for (let i = 0; i < 240; i++) {
-    x.fillStyle = 'rgba(0,0,0,.03)'
-    x.fillRect(Math.random() * 64, Math.random() * 256, 1, 2)
+  const [c, x] = canvas(256, 512)
+  x.fillStyle = '#f0e8d7'
+  x.fillRect(0, 0, 256, 512)
+  // a trowelled plaster, not a flat fill: long, faint vertical streaks
+  for (let i = 0; i < 700; i++) {
+    x.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.055)' : 'rgba(122,108,88,.05)'
+    x.fillRect(Math.random() * 256, Math.random() * 512, 2 + Math.random() * 3, 10 + Math.random() * 26)
   }
+  // the wainscot: 1 m of a 4.3 m wall, with a chair rail over it
+  x.fillStyle = '#22374f'
+  x.fillRect(0, 392, 256, 120)
+  x.fillStyle = '#d9cfba'
+  x.fillRect(0, 380, 256, 13)
+  x.fillStyle = 'rgba(255,255,255,.10)'
+  x.fillRect(0, 393, 256, 4)
+  // the skirting, a shade darker than the wainscot, at the floor line
+  x.fillStyle = '#16263a'
+  x.fillRect(0, 496, 256, 16)
+  x.fillStyle = 'rgba(0,0,0,.22)'
+  x.fillRect(0, 510, 256, 2)
   return tex(c)
 }
 
@@ -1151,15 +1160,16 @@ export function buildWorld(scene, opts = {}) {
   /* ---------------- the school ---------------- */
   const FLOOR = 4.45
   // The 1968 building is two storeys. The 2004 addition's two wings, the
-  // science wing at the north-west and the library/guidance wing at the
-  // front south-west, are three, so each gets one more floor and a roof at
-  // 13.35 m. Their footprints add up to the documented 100,000 sq ft.
+  // science wing at the north-west and the library wing at the front
+  // south-west, are three, so each gets one more floor and a roof at 13.35 m.
+  // Their footprints add up to the documented 100,000 sq ft.
   const WALL_H = FLOOR * 2
   const WING_H = FLOOR * 3
   const WINGS3 = [
     { id: 'science', pts: [[-2, -61], [-1, -58], [36, -61], [36, -64], [41, -64], [38, -102], [-7, -103], [-6, -96], [-5, -94]] },
     { id: 'library', pts: [[-2, -161], [27, -161], [27, -202], [-4, -199]] },
   ]
+  const inWing3 = (x, z) => WINGS3.some((w) => inPoly(w.pts, x, z))
   const brickMat = M.brick
   brickMat.map.repeat.set(1, 1)
 
@@ -1234,7 +1244,7 @@ export function buildWorld(scene, opts = {}) {
       const wz = bz + nz * 0.32
       winPts.push({ x: wx, z: wz, angle: Math.atan2(nx, nz), y: 2.3 })
       winPts.push({ x: wx, z: wz, angle: Math.atan2(nx, nz), y: 6.1 })
-      if (WINGS3.some((w) => inPoly(w.pts, bx - nx * 0.6, bz - nz * 0.6))) {
+      if (inWing3(bx - nx * 0.6, bz - nz * 0.6)) {
         winPts.push({ x: wx, z: wz, angle: Math.atan2(nx, nz), y: 11.1 })
       }
     }
@@ -1260,6 +1270,8 @@ export function buildWorld(scene, opts = {}) {
   // the two 2004 wings: one more floor of brick over the low roof, windows on
   // the outer faces (from the main loop above), and their own roof at 13.35 m.
   // Their inner faces are the step in the roofline, so they stay blank.
+  const wingRoof = M.roof.clone()
+  wingRoof.side = THREE.DoubleSide
   for (const wing of WINGS3) {
     const pts = wing.pts
     for (let i = 0; i < pts.length; i++) {
@@ -1270,10 +1282,13 @@ export function buildWorld(scene, opts = {}) {
       const m = box(len, FLOOR, 0.5, brickAt(len, FLOOR), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, WALL_H)
       m.rotation.y = Math.atan2(-(b[1] - a[1]), b[0] - a[0])
     }
-    const wingRoof = M.roof.clone()
-    wingRoof.side = THREE.DoubleSide
+    // the wing's own floor at 8.9 m: its third-floor rooms stand on it, and
+    // the low roof has a hole in the same shape
+    const slab = new THREE.Mesh(polysOf(shapeOf(pts)), M.terrazzo)
+    slab.position.y = WALL_H
+    world.add(slab)
     const wr = new THREE.Mesh(polysOf(shapeOf(pts)), wingRoof)
-    wr.position.y = WING_H
+    wr.position.y = WING_H + 0.02
     world.add(wr)
   }
   // courtyard walls: the holes in the outline
@@ -1470,6 +1485,10 @@ export function buildWorld(scene, opts = {}) {
   const inVoid = (x, z) => voids.some((v) => inPoly(v, x, z))
 
   const roofShape = shapeOf(school, DATA.building.holes)
+  // the low roof stops at the two wings: each has its own floor at 8.9 m
+  for (const w of WINGS3) {
+    roofShape.holes.push(new THREE.Path(w.pts.slice().reverse().map(([x, z]) => new THREE.Vector2(x, -z))))
+  }
   // Each flight cuts only the slab it rises through: a stair from the ground
   // is a hole in the 4.45 m floor, a stair from the second floor is a hole in
   // the 8.9 m one. The tall rooms are holes in both.
@@ -1513,13 +1532,31 @@ export function buildWorld(scene, opts = {}) {
   // a plain block wall above the doors: the room paint carries a wainscot,
   // and a stripe of it nine metres up a gym wall reads as a mistake
   const upperWall = new THREE.MeshStandardMaterial({ map: blockTex(), roughness: 0.92 })
+  // each band copies the block texture at its own real block size (0.6 by
+  // 0.2 m); one shared map over a 33 m wall turns the courses into slabs
+  const bandMat = (len, hh) => {
+    const m = new THREE.MeshStandardMaterial({ map: blockTex(), roughness: 0.92 })
+    m.map.repeat.set(Math.max(1, len / 2.56), Math.max(1, hh / 1.2))
+    return m
+  }
   for (const z of tall) {
     const y0 = FLOOR - 0.2
     const h = FLOOR * 2 - y0
-    box(z.x2 - z.x1, h, 0.3, upperWall, z.cx, z.z1, y0)
-    box(z.x2 - z.x1, h, 0.3, upperWall, z.cx, z.z2, y0)
-    box(0.3, h, z.z2 - z.z1, upperWall, z.x1, z.cz, y0)
-    box(0.3, h, z.z2 - z.z1, upperWall, z.x2, z.cz, y0)
+    const along = bandMat(z.x2 - z.x1, h)
+    const across = bandMat(z.z2 - z.z1, h)
+    box(z.x2 - z.x1, h, 0.3, along, z.cx, z.z1, y0)
+    box(z.x2 - z.x1, h, 0.3, along, z.cx, z.z2, y0)
+    box(0.3, h, z.z2 - z.z1, across, z.x1, z.cz, y0)
+    box(0.3, h, z.z2 - z.z1, across, z.x2, z.cz, y0)
+    // a gym and a stage house have a deck, not office ceiling tiles: a plain
+    // panel just under the tiles, so the two-storey room reads as a big room
+    const deck = new THREE.Mesh(
+      new THREE.PlaneGeometry(z.x2 - z.x1 - 0.5, z.z2 - z.z1 - 0.5),
+      new THREE.MeshStandardMaterial({ color: '#c3beb0', roughness: 0.95 }),
+    )
+    deck.rotation.x = Math.PI / 2
+    deck.position.set(z.cx, FLOOR * 2 - 0.16, z.cz)
+    world.add(deck)
     for (const [ax, az, bx, bz] of [[z.x1, z.z1, z.x2, z.z1], [z.x1, z.z2, z.x2, z.z2], [z.x1, z.z1, z.x1, z.z2], [z.x2, z.z1, z.x2, z.z2]]) {
       const len = Math.hypot(bx - ax, bz - az)
       const horiz = Math.abs(bx - ax) > 0.1
@@ -1673,6 +1710,9 @@ export function buildWorld(scene, opts = {}) {
       for (let j = 0; j < rows; j++) {
         if (!cellInside(i, j)) continue
         if (f > 0 && inVoid(cellX(i), cellZ(j))) continue
+        // only the two 2004 wings rise past the low roof: the rest of the
+        // building is two storeys and its roof is the 8.9 m deck
+        if (f === 2 && !inWing3(cellX(i), cellZ(j))) continue
         const x1 = cx0(i)
         const z1 = cz0(j)
         const x2 = x1 + colW(i)
@@ -2192,29 +2232,30 @@ export function buildWorld(scene, opts = {}) {
           colliderAt(z.x2 - 1.25, runZ - runLen / 2, z.x2 - 0.15, runZ + runLen / 2, lvl)
         }
       } else if (z.id === 'auditorium') {
-        // carpet, a stage at the far end, and a raked floor. The back row is
-        // 100 mm above the row in front of it, so every row sees the stage.
+        // a stage at the far end and a raked bank. The back row is 100 mm
+        // above the row in front of it, so every row sees the stage deck.
         const carpetMat = new THREE.MeshStandardMaterial({ color: '#5a2430', roughness: 0.95 })
         carpetMat.color.convertSRGBToLinear()
-        flat(w - 0.5, dd - 0.5, carpetMat, z.cx, z.cz, y + 0.005)
-        box(w - 1.4, 1.1, 5.2, M.wood, z.cx, z.z2 - 3.2, y)
-        colliderAt(z.x1 + 0.7, z.z2 - 5.8, z.x2 - 0.7, z.z2 - 0.6, lvl)
-        box(w - 2.0, 3.0, 0.14, red, z.cx, z.z2 - 0.25, y + 1.1)
-        for (let k = 0; k < 2; k++) box(2.4, 0.38 * (k + 1), 0.55, M.trim, z.cx, z.z2 - 6.1 - k * 0.55, y)
-        // A 970 seat hall. The rows fill the raked bank: about 49 seats to a
-        // row and 15 rows, a little under the listed capacity once the aisles
-        // and the wheelchair places are taken out.
         const rowPitch = 0.92
         const rowRise = 0.1
         const rate = rowRise / rowPitch
         const seatZ0 = z.z1 + 1.6
         const seatZ1 = z.z2 - 7.2
         const rowN = Math.max(8, Math.floor((seatZ1 - seatZ0) / rowPitch) + 1)
-        // row 0 is the back row by the west wall; the front row faces the stage
+        // row 0 is the back row by the rear wall; the front row faces the stage
         const frontZ = seatZ0 + (rowN - 1) * rowPitch
         const rakeBack = z.z1 + 0.2
         const rakeFront = frontZ + 0.7
         const rakeAt = (zz) => Math.max(0, (frontZ - zz) * rate)
+        // carpet only where there is no bank: the stage and the front walkway
+        flat(w - 0.5, z.z2 - (frontZ - 0.6), carpetMat, z.cx, (z.z2 + frontZ - 0.6) / 2, y + 0.005)
+        box(w - 1.4, 1.1, 5.2, M.wood, z.cx, z.z2 - 3.2, y)
+        colliderAt(z.x1 + 0.7, z.z2 - 5.8, z.x2 - 0.7, z.z2 - 0.6, lvl)
+        box(w - 2.0, 3.0, 0.14, red, z.cx, z.z2 - 0.25, y + 1.1)
+        for (let k = 0; k < 2; k++) box(2.4, 0.38 * (k + 1), 0.55, M.trim, z.cx, z.z2 - 6.1 - k * 0.55, y)
+        // The listed hall holds 970. This bank holds about 660: at a real
+        // 0.56 m seat pitch that is all the 33 by 22 m room takes with two
+        // aisles, so the game shows a full hall, not 970 chairs.
         const nSlice = 26
         const sliceD = (rakeFront - rakeBack) / nSlice
         const rakeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), carpetMat, nSlice)
@@ -2229,7 +2270,7 @@ export function buildWorld(scene, opts = {}) {
         rakeMesh.frustumCulled = false
         world.add(rakeMesh)
         // the walk code lifts a player on the same line
-        slopes.push({ x1: z.x1 + 0.3, z1: rakeBack, x2: z.x2 - 0.3, z2: rakeFront, y0: y, rate })
+        slopes.push({ floor: 0, x1: z.x1 + 0.3, z1: rakeBack, x2: z.x2 - 0.3, z2: rakeFront, zRef: frontZ, y0: y, rate })
         const seatSpots = []
         const colN = Math.max(16, Math.floor((w - 3.0) / 0.56))
         // two aisles, a third and two thirds across
@@ -2248,7 +2289,8 @@ export function buildWorld(scene, opts = {}) {
         seatSpots.forEach(([sx, sz, sh], i2) => {
           tf.compose(new THREE.Vector3(sx, y + sh + 0.32, sz), new THREE.Quaternion(), one)
           seatMesh.setMatrixAt(i2, tf)
-          tf.compose(new THREE.Vector3(sx, y + sh + 0.8, sz + 0.25), new THREE.Quaternion(), one)
+          // the backrest is behind the sitter, away from the stage
+          tf.compose(new THREE.Vector3(sx, y + sh + 0.8, sz - 0.25), new THREE.Quaternion(), one)
           backMesh.setMatrixAt(i2, tf)
         })
         for (const m of [seatMesh, backMesh]) {
