@@ -1,12 +1,14 @@
 /**
  * Ad settings.
  *
- * There is no ad-network script here any more. The anti-adblock zones that used
- * to load, and the `/m/` address that served them from Ink's own host so a
- * school blocker could not see them, are gone. A unit that comes back must earn
- * on its own host, with the network's own policy, not by hiding from a filter.
+ * Each tag below is copied from the network's own dashboard, unchanged, and it
+ * loads from the network's own host. Nothing is proxied, renamed or served from
+ * Ink's host, and no address inside a tag is rewritten: a blocker may stop a
+ * tag, and a stopped tag is simply a tag that did not show. That is the honest
+ * setup — the same one any publisher runs.
  *
- * What is left is Ink's own click-through and the (empty) video slot.
+ * What is left beside the tags is Ink's own click-through and the (empty) video
+ * slot.
  */
 
 export type AdNetworkTag = {
@@ -22,16 +24,23 @@ export type AdNetworkTag = {
   perPageView?: boolean
 }
 
-/**
- * No network tags load.
- *
- * This used to hold Monetag's In-Page Push and Vignette and Adsterra's Social
- * Bar, all served from Ink's own host. They were taken out on purpose: they ran
- * past an ad blocker, and a view a blocker refused is not a view that pays.
- * An empty list means the shelf works with the click-through below and nothing
- * else.
- */
-export const AD_NETWORK_TAGS: AdNetworkTag[] = []
+export const AD_NETWORK_TAGS: AdNetworkTag[] = [
+  // Monetag In-Page Push, zone 12406908 on site 3603329 (verified
+  // 01.12.2026). The one Monetag format that pays without taking a click: it
+  // drops a small card in the corner of the page instead of opening a popunder,
+  // so it cannot hijack a Play button.
+  { id: 'monetag-inpage-push', src: 'https://nap5k.com/tag.min.js', zone: '12406908', perPageView: true },
+
+  // Monetag Vignette Banner, zone 12416625 on site 3603329, created in the
+  // dashboard on 04.12.2026. Once per tab on purpose: a publisher who asks for
+  // a vignette on every route earns a warning, not impressions.
+  { id: 'monetag-vignette', src: 'https://n6wxm.com/vignette.min.js', zone: '12416625' },
+
+  // Adsterra Social Bar, unit 32604195 on the approved inkbrowser.dpdns.org
+  // site. A strip along the edge of the page rather than a frame in the layout,
+  // so a blocked or empty response leaves the shelf exactly as it was.
+  { id: 'adsterra-social-bar', src: 'https://bauval.org/14/9e8bc7ccdeeb3b4a2e5e70717594cf6c' },
+]
 
 /**
  * The rewarded video.
@@ -48,6 +57,18 @@ export const ADSTERRA_VIDEO = {
 /** True when a video unit exists, so a reward may be offered at all. */
 export function rewardedVideoOn(): boolean {
   return ADSTERRA_VIDEO.tag.trim().length > 0
+}
+
+/**
+ * Adsterra's in-page native banner for inkbrowser.dpdns.org (site 6241164).
+ *
+ * It takes no `data-zone`, so it does not fit `AD_NETWORK_TAGS`: the script
+ * fills the `<div>` whose id the network chose. That is Adsterra's contract,
+ * copied here as it is given rather than reshaped around.
+ */
+export const ADSTERRA_NATIVE_BANNER = {
+  src: 'https://bauval.org/21/e46077cf0141465eaf127057ef5e3302',
+  containerId: 'container-e46077cf0141465eaf127057ef5e3302',
 }
 
 /**
@@ -68,8 +89,13 @@ export const SPONSORED_OFFER_2_URL = 'https://asiafilm.org/4/25a532a52d05aaef20a
  * Two networks, one click each.
  *
  * A smartlink goes dry for a geo, an hour or a whole day while the other keeps
- * paying. The split happens here — two paths, one per network — because
- * `public/_redirects` answers `/go/*` before the Worker ever sees it.
+ * paying, and splitting the clicks is also how you learn which one pays this
+ * audience better without buying traffic.
+ *
+ * The split happens here — two paths, one per network — rather than inside the
+ * Worker picking between two addresses, because `public/_redirects` answers
+ * `/go/*` before the Worker ever sees it. A path the static rule owns cannot
+ * rotate; two paths can, whether or not the Worker is attached.
  */
 export const SPONSORED_OFFER_PATHS = ['/go/offer', '/go/offer2'] as const
 
