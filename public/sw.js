@@ -28,8 +28,9 @@ const VERSION = '__STET_VERSION__'
 // The cache names stay the same across deploys on purpose. Hashed asset names
 // never change under the same address, so a new build can reuse every chunk it
 // already has and fetch only the ones that changed. With a versioned name, a
-// deploy made every open tab download the whole bundle again — and every one of
-// those requests is a Worker request on the Pages deploy.
+// deploy made every open tab download the whole bundle again. That was
+// bandwidth and install time, not the Workers quota: `_routes.json` keeps
+// /assets and /fonts out of the Worker.
 const SHELL = 'stet-shell'
 const ASSETS = 'stet-assets'
 const OFFLINE_HEADER = 'x-stet-offline'

@@ -69,10 +69,10 @@ const version = digest.digest('hex').slice(0, 12)
 // The install may fetch only what the app needs to boot: the page and its
 // hashed bundle. This used to precache every built file (838 of them, every
 // static page and game), so each new visitor turned one visit into ~840
-// requests. On the Pages deploy each of those is a Worker request, and a few
-// hundred visitors came close to the daily Workers quota. A page opened later
-// is cached by the service worker on that visit, so offline use still works for
-// everything a person actually opens.
+// requests and several dozen megabytes. These are static-asset requests:
+// `_routes.json` keeps them out of the Worker, so they never used the Workers
+// quota. A page opened later is cached by the service worker on that visit, so
+// offline use still works for everything a person actually opens.
 const precache = ['/']
 for (const file of listFiles(client).sort()) {
   // The 62 KaTeX font files are only fetched by a page that shows maths; the
