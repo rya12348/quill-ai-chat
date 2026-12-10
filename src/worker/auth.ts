@@ -260,13 +260,29 @@ export async function createAccountSession(db: D1Database, userId: string): Prom
 }
 
 export async function deleteAccountSession(db: D1Database, token: string): Promise<void> {
-  await db.prepare(`DELETE FROM auth_sessions WHERE token_hash = ?`).bind(await tokenHash(token)).run()
+  const hash = await tokenHash(token)
+  accountCache.delete(hash)
+  await db.prepare(`DELETE FROM auth_sessions WHERE token_hash = ?`).bind(hash).run()
 }
+
+/**
+ * A resolved session, kept for ten seconds inside one isolate.
+ *
+ * Every API call joined auth_sessions to auth_users, so a room polled once a
+ * second cost sixty session reads a minute for one signed-in viewer. Ten
+ * seconds is shorter than anyone notices after signing out, and nothing is
+ * shared between isolates or written to disk.
+ */
+const accountCache = new Map<string, { user: FreebuffUser; until: number }>()
+const ACCOUNT_CACHE_MS = 10_000
 
 /** Resolve an email/password session cookie to the same user shape as the app. */
 export async function accountUser(db: D1Database, request: Request): Promise<FreebuffUser | null> {
   const token = cookieValue(request.headers.get('cookie') ?? undefined, ACCOUNT_COOKIE)
   if (!token) return null
+  const hash = await tokenHash(token)
+  const cached = accountCache.get(hash)
+  if (cached && cached.until > Date.now()) return cached.user
   const row = await db
     .prepare(
       `SELECT u.id, u.email, u.name
@@ -274,15 +290,18 @@ export async function accountUser(db: D1Database, request: Request): Promise<Fre
          JOIN auth_users u ON u.id = s.user_id
         WHERE s.token_hash = ? AND s.expires_at > ?`,
     )
-    .bind(await tokenHash(token), Date.now())
+    .bind(hash, Date.now())
     .first<{ id: string; email: string; name: string }>()
   if (!row) return null
-  return {
+  const user: FreebuffUser = {
     sub: `account:${row.id}`,
     name: row.name || row.email.split('@')[0] || row.email,
     email: row.email,
     email_verified: true,
   }
+  if (accountCache.size > 500) accountCache.clear()
+  accountCache.set(hash, { user, until: Date.now() + ACCOUNT_CACHE_MS })
+  return user
 }
 
 export function isLoopback(request: Request): boolean {

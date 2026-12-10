@@ -24,6 +24,6 @@ what is live.
 <!-- deploy:begin -->
 - live commit: `aad4197cc4c4e446e24426e7b88170baa08b1314-dirty`
 - built: 2026-12-10T12:07:35.406Z
-- checked: 2026-12-10T12:08:09.102Z
+- checked: 2026-12-10T12:08:12.163Z
 - site: https://www.inkbrowser.dpdns.org
 <!-- deploy:end -->

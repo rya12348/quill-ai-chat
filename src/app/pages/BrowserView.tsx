@@ -30,7 +30,7 @@ function requestedSite(params: URLSearchParams): string {
   if (handle) return siteUrlFromCode(handle) ?? ''
   return params.get('url') ?? ''
 }
-const KEEP_ALIVE_MS = 30_000
+const KEEP_ALIVE_MS = 60_000
 // The provider streams a 16:9 screen. Until the page reports its own viewport
 // this is the shape the viewer draws.
 const DEFAULT_ASPECT = 16 / 9

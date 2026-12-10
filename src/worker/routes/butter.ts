@@ -964,8 +964,19 @@ async function seatBots(
 }
 
 async function touch(database: D1Database, code: string, pid: string) {
-  await database.prepare(`UPDATE butter_players SET seen_at = ? WHERE room = ? AND pid = ?`).bind(now(), code, pid).run()
-  await database.prepare(`UPDATE butter_rooms SET updated_at = ? WHERE id = ?`).bind(now(), code).run()
+  const stamp = now()
+  // The table polls once a second while it is watched, and these two UPDATEs
+  // were the round's row writes: a seated player wrote two rows a second for
+  // nothing. A seat is fresh for ninety seconds and a room's own stamp is only
+  // read hours later, so writing each of them on a slow cadence is enough.
+  await database.batch([
+    database
+      .prepare(`UPDATE butter_players SET seen_at = ? WHERE room = ? AND pid = ? AND seen_at < ?`)
+      .bind(stamp, code, pid, stamp - 15_000),
+    database
+      .prepare(`UPDATE butter_rooms SET updated_at = ? WHERE id = ? AND updated_at < ?`)
+      .bind(stamp, code, stamp - 60_000),
+  ])
 }
 
 async function joinRoom(database: D1Database, code: string, name: string) {

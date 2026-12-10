@@ -83,9 +83,6 @@ conversations.get('/:id', async (c) => {
          (SELECT COALESCE(MAX(m.created_at), 0) FROM messages m
           WHERE m.owner_sub = c.owner_sub AND m.conversation_id = c.id
             AND NOT (m.role = 'assistant' AND m.content = '')) AS message_last_at,
-         (SELECT COALESCE(SUM(LENGTH(m.content)), 0) FROM messages m
-          WHERE m.owner_sub = c.owner_sub AND m.conversation_id = c.id
-            AND NOT (m.role = 'assistant' AND m.content = '')) AS message_bytes,
          (SELECT COUNT(*) FROM message_feedback f
           JOIN messages m ON m.id = f.message_id AND m.owner_sub = f.owner_sub
           WHERE m.owner_sub = c.owner_sub AND m.conversation_id = c.id) AS feedback_count,
@@ -145,7 +142,18 @@ conversations.get('/:id', async (c) => {
   // already hides empty assistant rows, so skipping this changes nothing a
   // reader sees; failing it must never fail the read.
   try {
-    await db.batch([
+    // One probe decides whether the thirteen deletes are needed. On a normal
+    // read they match nothing, and every one of them still scanned this
+    // conversation's messages before returning zero rows.
+    const orphaned = await db
+      .prepare(
+        `SELECT 1 AS hit FROM messages
+          WHERE owner_sub = ? AND conversation_id = ? AND role = 'assistant' AND content = ''
+            AND created_at < ? LIMIT 1`,
+      )
+      .bind(owner, conversationId, now() - ORPHAN_AFTER)
+      .first<{ hit: number }>()
+    if (orphaned) await db.batch([
       db
         .prepare(`DELETE FROM message_reasoning WHERE owner_sub = ? AND message_id IN (SELECT id FROM messages WHERE owner_sub = ? AND conversation_id = ? AND role = 'assistant' AND content = '' AND created_at < ?)`)
         .bind(owner, owner, conversationId, now() - ORPHAN_AFTER),

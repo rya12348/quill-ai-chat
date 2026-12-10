@@ -105,7 +105,10 @@ const MAX_IMAGES = 4
 const MAX_ATTACHMENT_CHARS = 24_000
 const MAX_ATTACHMENT_FILE_CHARS = 8_000
 const STATUS_TIMEOUT_MS = 6_000
-const STATUS_POLL_MS = 10_000
+// The bridge starts once per session. Ten seconds was six requests a minute on
+// every Buffy tab, visible or not; a minute still finds the bridge and costs a
+// tenth of that.
+const STATUS_POLL_MS = 60_000
 // Final backstop against a dead stream. The server's bridge grace period is
 // 30s, so leave room for a fallback status to arrive after slow headers.
 const CHAT_IDLE_MS = 60_000
@@ -905,8 +908,11 @@ export function Buffy() {
       }
     }
     void check()
-    // Recover when the bridge starts, without polling over a live turn.
-    const timer = window.setInterval(check, STATUS_POLL_MS)
+    // Recover when the bridge starts, without polling over a live turn, and
+    // never from a hidden tab.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void check()
+    }, STATUS_POLL_MS)
     return () => {
       alive = false
       window.clearInterval(timer)

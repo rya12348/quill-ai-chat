@@ -523,8 +523,10 @@ async function roomSnapshot(c: Context<AppContext>, roomRow: ChatRoomRow) {
   const user = c.get('user')
   const db = c.get('db')
   const at = now()
-  scheduleRoomCleanup(c, at)
-  await purgeExpiredRoomMessages(db, at, roomRow.id, c.env.FILES)
+  // The snapshot query already filters at the retention cutoff, so a read never
+  // shows an expired message. The sweep itself runs once a minute per isolate
+  // from scheduleRoomCleanup; running it here too spent four deletes and an
+  // attachment select on every poll of every table.
   const rows = await db
     .prepare(
       `SELECT m.id, m.room, m.author_sub, m.author_id,
@@ -533,7 +535,7 @@ async function roomSnapshot(c: Context<AppContext>, roomRow: ChatRoomRow) {
        FROM room_messages m
        LEFT JOIN room_profiles p ON p.user_sub = m.author_sub
        LEFT JOIN room_member_names n ON n.room_id = m.room AND n.user_sub = m.author_sub
-       LEFT JOIN auth_users u ON ('account:' || u.id) = m.author_sub
+       LEFT JOIN auth_users u ON u.id = substr(m.author_sub, 9)
        WHERE m.room = ? AND m.created_at > ?
        ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
     )

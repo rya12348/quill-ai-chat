@@ -369,13 +369,16 @@ export function useUnlockRoom() {
   })
 }
 
-export const useModels = () => useQuery({ queryKey: ['models'], queryFn: () => api<{ items: ModelInfo[] }>('/models'), staleTime: 60_000 })
+// The model catalogue changes only on a deploy, so one read per ten minutes is
+// plenty and a focus change no longer spends a Worker request.
+export const useModels = () =>
+  useQuery({ queryKey: ['models'], queryFn: () => api<{ items: ModelInfo[] }>('/models'), staleTime: 600_000, refetchOnWindowFocus: false })
 
 export type ProvidersState = { mode: 'api' | 'public'; items: ProviderHealth[]; probed?: string[]; backedOff?: boolean }
 
 /** Persisted provider health: renders immediately, never probes on read. */
 export const useProviders = () =>
-  useQuery({ queryKey: ['providers'], queryFn: () => api<ProvidersState>('/providers'), staleTime: 30_000, refetchOnWindowFocus: true })
+  useQuery({ queryKey: ['providers'], queryFn: () => api<ProvidersState>('/providers'), staleTime: 300_000, refetchOnWindowFocus: false })
 
 /** A bounded refresh by default; `all` checks every configured provider. */
 export function useProbeProviders() {
@@ -385,12 +388,16 @@ export function useProbeProviders() {
     onSuccess: (state) => client.setQueryData(['providers'], state),
   })
 }
-export const useConversations = () => useQuery({ queryKey: ['conversations'], queryFn: () => api<{ items: Conversation[] }>('/conversations') })
+// The shell mounts this list on every page. Without a stale time it refetched
+// on each mount and on every window focus, for a list that only changes when
+// this tab writes to it (every mutation already updates the cache).
+export const useConversations = () =>
+  useQuery({ queryKey: ['conversations'], queryFn: () => api<{ items: Conversation[] }>('/conversations'), staleTime: 60_000, refetchOnWindowFocus: false })
 export const useArtifacts = () =>
-  useQuery({ queryKey: ['artifacts'], queryFn: () => api<{ items: ArtifactSummary[] }>('/artifacts'), staleTime: 0, refetchOnMount: 'always' })
+  useQuery({ queryKey: ['artifacts'], queryFn: () => api<{ items: ArtifactSummary[] }>('/artifacts'), staleTime: 60_000, refetchOnWindowFocus: false })
 
 export const useReviewSummary = () =>
-  useQuery({ queryKey: ['review-summary'], queryFn: () => api<ReviewSummary>('/review/summary'), staleTime: 15_000, refetchOnWindowFocus: true })
+  useQuery({ queryKey: ['review-summary'], queryFn: () => api<ReviewSummary>('/review/summary'), staleTime: 60_000, refetchOnWindowFocus: false })
 
 export const useReviewQueue = (deck?: string) =>
   useQuery({

@@ -675,7 +675,7 @@ export function Browser() {
       }
     }
     void load(true)
-    const timer = window.setInterval(() => void load(), 20_000)
+    const timer = window.setInterval(() => void load(), 60_000)
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void load()
     }

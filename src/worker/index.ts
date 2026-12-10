@@ -325,17 +325,16 @@ app.get('/api/version', (c) => {
 app.get('/api/health/errors', requireDb, async (c) => {
   c.header('Cache-Control', 'private, no-store')
   const since = Date.now() - 60 * 60 * 1000
-  const total = await c
-    .get('db')
-    .prepare(`SELECT COUNT(*) AS n FROM http_errors WHERE created_at >= ?`)
-    .bind(since)
-    .first<{ n: number }>()
+  // One grouped read answers both the total and the per-route list. Two reads
+  // scanned the same hour of rows for a monitor that only needs the number.
   const rows = await c
     .get('db')
-    .prepare(`SELECT path, COUNT(*) AS count FROM http_errors WHERE created_at >= ? GROUP BY path ORDER BY count DESC LIMIT 5`)
+    .prepare(`SELECT path, COUNT(*) AS count FROM http_errors WHERE created_at >= ? GROUP BY path ORDER BY count DESC`)
     .bind(since)
     .all<{ path: string; count: number }>()
-  return c.json({ ok: true, windowMinutes: 60, errors: Number(total?.n ?? 0), paths: rows.results })
+  const paths = rows.results ?? []
+  const errors = paths.reduce((sum, row) => sum + Number(row.count ?? 0), 0)
+  return c.json({ ok: true, windowMinutes: 60, errors, paths: paths.slice(0, 5) })
 })
 // Liveness above stays cheap. Readiness is for deploys and monitors: it
 // proves the database schema exists and that at least one model lane can run.

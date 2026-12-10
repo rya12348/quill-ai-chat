@@ -6,7 +6,10 @@
  * The worker stores the room in D1, so nothing here needs a socket.
  */
 
-const TICK_MS = 125
+// Eight calls a second per seat was two D1 writes and two Worker requests per
+// seat per tick. A quarter second is still smooth for a shared game and cuts
+// the table's bill by two thirds.
+const TICK_MS = 250
 
 async function call(path, body) {
   const res = await fetch(`/api/duel${path}`, {

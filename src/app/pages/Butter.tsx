@@ -1189,7 +1189,7 @@ export function Butter() {
   useEffect(() => {
     if (code) return
     void refreshRooms()
-    return visibleInterval(() => void refreshRooms(), 5000)
+    return visibleInterval(() => void refreshRooms(), 20_000)
   }, [code, refreshRooms])
 
   // Poll the table. The fuse is a wall-clock deadline, so the tab only has to

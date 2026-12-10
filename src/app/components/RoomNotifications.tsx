@@ -16,7 +16,7 @@ const INCOMING_EVENT = 'ink:room:incoming'
 // One poll carries messages and invitations together. They used to be two
 // requests, every ten and fifteen seconds, and the pair was 85% of the free
 // daily request allowance.
-const POLL_INTERVAL_MS = 15_000
+const POLL_INTERVAL_MS = 30_000
 /**
  * A hidden tab asks far less often. These two polls were the largest single
  * charge on the free daily request allowance: every open Ink tab, visible or
@@ -43,7 +43,7 @@ const HIDDEN_STOP_MS = 3 * 60_000
  * keeps the fast cadence, because that is where a message has to appear while
  * the person is looking at it.
  */
-const AWAY_POLL_INTERVAL_MS = 60_000
+const AWAY_POLL_INTERVAL_MS = 120_000
 /**
  * A tab nobody has touched in this long is treated as hidden.
  *

@@ -317,7 +317,12 @@ duel.post('/sync', async (c) => {
     const winner = ['you', 'them', 'draw'].includes(String(body.winner)) ? String(body.winner) : 'draw'
     await db.prepare(`UPDATE duel_rooms SET winner = ?, status = 'over', updated_at = ? WHERE id = ?`).bind(winner, stamp, code).run()
   } else {
-    await db.prepare(`UPDATE duel_rooms SET updated_at = ? WHERE id = ?`).bind(stamp, code).run()
+    // The only reader of updated_at is the two-hour sweep, so a tick does not
+    // need to rewrite it. Once a minute keeps the room alive just as well.
+    await db
+      .prepare(`UPDATE duel_rooms SET updated_at = ? WHERE id = ? AND updated_at < ?`)
+      .bind(stamp, code, stamp - 60_000)
+      .run()
   }
   const { room, seats } = await sweep(db, code, found)
   if (room.status === 'gone') return c.json({ error: 'That room has closed.' }, 404)
