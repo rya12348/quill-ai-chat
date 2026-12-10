@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/*", "/auth/*", "/join", "/go/*", "/m/*", "/p/*", "/butter", "/butter/*", "/service/*"],
+  "include": ["/api/*", "/auth/*", "/join", "/go/*", "/p/*", "/butter", "/butter/*", "/service/*"],
   "exclude": ["/service/sw.js", "/service/__uv/*"]
 }

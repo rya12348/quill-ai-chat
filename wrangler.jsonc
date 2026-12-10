@@ -9,10 +9,7 @@
     // Only API and auth routes enter the Worker; pages and assets are served
     // directly. Keeping static page loads out of Miniflare's ASSETS binding
     // avoids stale worker environments after config edits.
-    // "/m/*" is an ad tag on Ink's own host (src/worker/ad-proxy.ts): it exists
-    // only in the Worker, so without this the asset server answers it with the
-    // app shell and the tag arrives as HTML.
-    "run_worker_first": ["/api/*", "/auth/*", "/p/*", "/m/*"]
+    "run_worker_first": ["/api/*", "/auth/*", "/p/*"]
   },
   // Local development bindings. Freebuff Sites attaches the real DB binding on
   // deploy (sites_add_storage) and injects the FREEBUFF_* vars.

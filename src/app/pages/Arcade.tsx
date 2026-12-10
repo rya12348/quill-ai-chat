@@ -22,7 +22,7 @@ import { INK_SITES, isStaticAppPath, siteIconFallback, siteIconPath, sitePath, t
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
-import { NativeAdCard, PlayAdStrip } from '../components/AdUnit'
+import { PlayAdStrip } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 import { AppGate } from '../components/AppGate'
 
@@ -184,11 +184,6 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           />
         )}
       </div>
-      {/* The shelf's one paying unit left with the shelf, so the play page
-          carries it too: a session that was all gameplay showed this strip and
-          nothing else. It sits above the strip, so the game keeps the full
-          width and the bar stays the last thing before the edge. */}
-      <NativeAdCard className="shrink-0 border-t border-line bg-bg px-3 pb-1 pt-2" />
       <PlayAdStrip />
     </main>
   )
@@ -706,15 +701,6 @@ export function Arcade() {
             </div>
           </section>
         )}
-
-        {/* Above the fold, and now the native banner rather than the 300×250.
-            Adsterra's statistics for this site: the native unit earned $18.58
-            CPM on 24 impressions while the 300×250 earned $0.00 on 381 and the
-            728×90 $0.00 on 83. The unit that pays is the one that gets the
-            impressions nobody scrolls for. There is one native container per
-            page on purpose — the script fills the element carrying its own id,
-            so a second copy would only fill the first. */}
-        <NativeAdCard />
 
         {/* Ink's own two games. They used to be two full-width cards stacked,
             which pushed the Apps row off the screen, so they are now one compact

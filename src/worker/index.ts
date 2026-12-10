@@ -1,7 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
 
-import { adAsset } from './ad-proxy'
 import { aiConfigured } from './ai'
 import { migrateAttachmentObjects } from './attachment-storage'
 import {
@@ -85,7 +84,7 @@ const APP_CSP = [
 
 // These responses are intentionally embeddable or need their own policy:
 // live-site previews, Poki assets, and the Pyodide runner pages.
-const SECURITY_EXEMPT_PREFIXES = ['/api/web-proxy/', '/api/poki-game/', '/api/poki-play/', '/api/poki-cdn/', '/api/frame-host', '/analysis-runner.html', '/proof-runner.html', '/m/']
+const SECURITY_EXEMPT_PREFIXES = ['/api/web-proxy/', '/api/poki-game/', '/api/poki-play/', '/api/poki-cdn/', '/api/frame-host', '/analysis-runner.html', '/proof-runner.html']
 
 /**
  * True when this request is being served on the host that carries proxied
@@ -665,33 +664,6 @@ app.get('/go/:id', (c) => {
   c.header('Referrer-Policy', 'no-referrer')
   return c.redirect(target, 302)
 })
-
-/**
- * The ad tags, on Ink's own host; see `ad-proxy.ts` for why.
- *
- * An ad unit draws itself in an iframe, so a `/m/` response is often a small
- * document rather than a script. It is why the path is exempt from the document
- * policy above: `X-Frame-Options: DENY` on one would leave the slot empty.
- *
- * The path is not `/ad/`: EasyList carries the plain rule `.org/ad/`, and this
- * host ends in `.org`, so that name was refused whatever it served.
- */
-const adRoute = (c: Context<AppContext>) => {
-  const path = c.req.path.slice('/m/'.length)
-  // The network checks the referrer, and it answers one it has not approved — a
-  // loopback dev server, a preview host — with an empty file. That file is a
-  // 200, so the tag loads, draws nothing and pays nothing. In development the
-  // request therefore speaks for the approved site instead of for itself.
-  const origin = appOrigin(c.env, c.req.raw)
-  const site = origin.startsWith('https://') ? origin : 'https://www.inkbrowser.dpdns.org'
-  const sent = c.req.header('referer') ?? ''
-  return adAsset(c.req.raw, path, sent.startsWith(site) ? sent : `${site}/`)
-}
-
-app.get('/m/*', adRoute)
-// The tag's own report of what the page did: without it the network has served
-// a unit it never counts.
-app.post('/m/*', adRoute)
 
 app.get('/api/web-proxy/:token/diag', requireDb, async (c) => {
   const token = c.req.param('token')
