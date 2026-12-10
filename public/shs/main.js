@@ -242,7 +242,7 @@ scene.traverse((o) => {
 })
 let shadowX = 1e9
 let shadowZ = 1e9
-const { colliders, stairs, campus, campusBox, school, indoor, lobby } = worldData
+const { colliders, stairs, slopes, campus, campusBox, school, indoor, lobby } = worldData
 const EYE = 1.64
 const FLOOR_H = worldData.box.floor
 
@@ -295,8 +295,16 @@ function blocked(x, z, r, floor) {
 }
 
 function move(dx, dz, floor) {
-  if (dx && !blocked(P.x + dx, P.z, 0.36, floor)) P.x += dx
-  if (dz && !blocked(P.x, P.z + dz, 0.36, floor)) P.z += dz
+  // the floor of a stairwell is open: never walk into a drop of more than a
+  // easy step, so a player on an upper floor cannot fall down a shaft
+  if (dx) {
+    const nx = P.x + dx
+    if (!blocked(nx, P.z, 0.36, floor) && groundY(nx, P.z) > P.y - 2.2) P.x = nx
+  }
+  if (dz) {
+    const nz = P.z + dz
+    if (!blocked(P.x, nz, 0.36, floor) && groundY(P.x, nz) > P.y - 2.2) P.z = nz
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -361,7 +369,7 @@ function locationName(x, z, floor) {
     if (zn.floor === floor && x >= zn.x1 && x <= zn.x2 && z >= zn.z1 && z <= zn.z2) return zn.label
   }
   if (inPoly(school, x, z) && !DATA.building.holes.some((h) => inPoly(h, x, z))) {
-    return floor === 2 ? 'SECOND FLOOR' : 'MAIN HALL'
+    return floor === 1 ? 'MAIN HALL' : floor === 2 ? 'SECOND FLOOR' : 'THIRD FLOOR'
   }
   for (const zone of ZONES) if (inPoly(zone.pts, x, z)) return zone.label
   if (DATA.polys.some((p) => p.k === 'track' && inPoly(p.pts, x, z))) return 'HOLDEN FIELD TRACK'
@@ -413,7 +421,7 @@ function buildMap() {
     line.pts.forEach(([x, z], i) => (i ? g.lineTo(mx(x), mz(z)) : g.moveTo(mx(x), mz(z))))
     g.stroke()
   }
-  // stairwells, so the two floors are findable
+  // stairwells, so both floors are findable
   g.fillStyle = '#d8c07a'
   for (const s of stairs) g.fillRect(mx(s.x) - 2, mz(s.z) - 2, 4, 4)
   g.strokeStyle = 'rgba(0,0,0,.3)'
@@ -552,10 +560,18 @@ function groundY(x, z) {
   if (s) {
     const run = s.d - 2.4
     const t = clamp((z - (s.z - run / 2)) / run, 0, 1)
-    return t * FLOOR_H
+    // each flight starts on its own floor: the one from the ground climbs to
+    // 4.45 m, the one from the second floor climbs to 8.9 m
+    return (s.base || 0) + t * FLOOR_H
+  }
+  // a raked room, like the auditorium: the floor climbs toward the back wall
+  if (P.floor === 1) {
+    for (const sl of slopes || []) {
+      if (x > sl.x1 && x < sl.x2 && z > sl.z1 && z < sl.z2) return sl.y0 + (sl.z2 - z) * sl.rate
+    }
   }
   const inside = inPoly(school, x, z) && !DATA.building.holes.some((h) => inPoly(h, x, z))
-  if (inside && P.floor === 2) return FLOOR_H
+  if (inside) return (P.floor - 1) * FLOOR_H
   return 0
 }
 
@@ -599,7 +615,7 @@ function tick(dt) {
   const inStair = stairAt(P.x, P.z)
   P.y = groundY(P.x, P.z)
   if (inStair) {
-    P.floor = P.y > FLOOR_H / 2 ? 2 : 1
+    P.floor = clamp(1 + Math.round(P.y / FLOOR_H), 1, 3)
   } else {
     const inside = inPoly(school, P.x, P.z) && !DATA.building.holes.some((h) => inPoly(h, P.x, P.z))
     if (!inside) P.floor = 1
@@ -670,7 +686,7 @@ function frame(now) {
       hudT = 0.25
       const name = locationName(P.x, P.z, P.floor)
       if ($('where').textContent !== name) $('where').textContent = name
-      $('floor').textContent = inside ? (P.floor === 2 ? 'FLOOR 2' : 'FLOOR 1') : ''
+      $('floor').textContent = inside ? `FLOOR ${P.floor}` : ''
       drawMap()
     }
   }
@@ -771,7 +787,7 @@ window.__shs = {
     P.x = x
     P.z = z
     P.floor = floor
-    P.y = floor === 2 ? FLOOR_H : 0
+    P.y = (floor - 1) * FLOOR_H
   },
   fov: (v) => {
     camera.fov = v
@@ -818,6 +834,7 @@ window.__shs = {
     school: worldData.bboxOf(school),
     floors: FLOOR_H,
     stairs,
+    slopes,
     zones: worldData.zones || [],
     rooms: (worldData.rooms || []).map((r) => ({
       x: +r.x.toFixed(1),
