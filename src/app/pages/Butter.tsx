@@ -1129,6 +1129,11 @@ export function Butter() {
   const [chatOpen] = useState(true)
   const [chatError, setChatError] = useState('')
   const pollMisses = useRef(0)
+  // The table's own phase, read by the poller without restarting its timer.
+  const tableStatus = useRef('')
+  useEffect(() => {
+    tableStatus.current = snap?.status ?? ''
+  }, [snap])
   const [busy, setBusy] = useState(false)
   const [privacy, setPrivacy] = useState<'public' | 'private'>('public')
   // The host's lives setting, the way the shipped lobby's settings screen has
@@ -1189,7 +1194,9 @@ export function Butter() {
   useEffect(() => {
     if (code) return
     void refreshRooms()
-    return visibleInterval(() => void refreshRooms(), 20_000)
+    // A minute, not twenty seconds: the door's room list is a menu, and one
+    // poll a minute on a visible door is a third of the old cost.
+    return visibleInterval(() => void refreshRooms(), 60_000)
   }, [code, refreshRooms])
 
   // Poll the table. The fuse is a wall-clock deadline, so the tab only has to
@@ -1197,6 +1204,21 @@ export function Butter() {
   useEffect(() => {
     if (!code || !pid) return
     let alive = true
+    let timer = 0
+    // A live table answers every two seconds: that is the fastest a turn can
+    // change hands, and it is half the requests of a once-a-second poll. A
+    // lobby, a finished round and a table nobody has touched cost a fifth of
+    // that, and a tab on another window asks nothing at all until it comes
+    // back. One second per open tab was 86,400 requests a day, the free plan's
+    // whole allowance from a single tab left on a desk.
+    const nextDelay = () => {
+      if (pollMisses.current) return Math.min(8_000, 1_000 * 2 ** Math.min(pollMisses.current, 3))
+      return tableStatus.current === 'playing' ? 2_000 : 5_000
+    }
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (alive && document.visibilityState === 'visible') timer = window.setTimeout(() => void pull(), nextDelay())
+    }
     const pull = async () => {
       try {
         const payload = (await call(`/state?code=${code}&pid=${pid}`)) as unknown as Snapshot
@@ -1215,23 +1237,29 @@ export function Butter() {
         }
         setError('')
       } catch (failure) {
-        // A dropped poll is normal on a busy table: try again quickly, and only
-        // tell the player something is wrong once it keeps failing.
+        // A dropped poll is normal on a busy table. A table that keeps failing
+        // backs off instead of retrying in a tight loop: a broken deploy used
+        // to turn every open table into three requests a second, which spent a
+        // day's allowance in an hour.
         pollMisses.current += 1
         if (!alive) return
         if (pollMisses.current >= 3) setError(failure instanceof Error ? failure.message : 'Lost the table — retrying…')
-        window.setTimeout(() => {
-          if (alive) void pull()
-        }, 300)
       }
+      schedule()
     }
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return
+      pollMisses.current = 0
+      window.clearTimeout(timer)
+      void pull()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     void pull()
-    // A tab left open on the couch should not poll a table nobody is watching.
-    const poll = visibleInterval(pull, 1000)
     const beat = window.setInterval(() => frame((n) => n + 1), 80)
     return () => {
       alive = false
-      poll()
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
       window.clearInterval(beat)
     }
   }, [code, pid])

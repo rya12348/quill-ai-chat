@@ -772,10 +772,12 @@ export function ButterDive() {
       }
     }
     refresh()
-    const timer = setInterval(refresh, 30_000)
+    // The "N playing" line is a decoration on the door. It used to ask every
+    // thirty seconds, hiding or not, which is 2,880 requests a day for a tab
+    // nobody was watching. It now loads once with the door and stays as it is;
+    // a reload asks again.
     return () => {
       stop = true
-      clearInterval(timer)
     }
   }, [])
 
