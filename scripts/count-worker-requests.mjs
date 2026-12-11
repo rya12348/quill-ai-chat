@@ -1,0 +1,44 @@
+// Counts Worker requests that one proxied page load costs: cold, then warm.
+//   node scripts/count-worker-requests.mjs [path]                 (production)
+//   COUNT_BASE=http://127.0.0.1:5180 node scripts/count-worker-requests.mjs
+import { access } from 'node:fs/promises'
+const BASE = (process.env.COUNT_BASE || 'https://www.inkbrowser.dpdns.org').replace(/\/$/, '')
+const CHROME = [process.env.CHROME_PATH, 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'].filter(Boolean)
+const chrome = []
+for (const c of CHROME) { try { await access(c); chrome.push(c) } catch {} }
+const { chromium } = await import('playwright-core')
+const browser = await chromium.launch({ headless: true, executablePath: chrome[0] })
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+const target = process.argv[2] || '/proxy?url=https%3A%2F%2Fwww.retrogames.cc%2Fembed%2F26102-fifa-2004-u-rising-sun.html'
+
+async function measure(label, settleMs) {
+  const page = await ctx.newPage()
+  const hits = []
+  const failed = []
+  page.on('request', (r) => { if (r.url().startsWith(BASE + '/api/')) hits.push(r.url()) })
+  page.on('requestfailed', (r) => { if (r.url().startsWith(BASE)) failed.push(r.url()) })
+  await page.goto(BASE + target, { waitUntil: 'domcontentloaded', timeout: 90000 })
+  try {
+    const gate = page.getByText(/continue as guest/i).first()
+    await gate.waitFor({ state: 'visible', timeout: 6000 })
+    await gate.click({ timeout: 4000 })
+  } catch {}
+  await page.waitForTimeout(settleMs)
+  const frames = page.frames().length
+  const text = (await Promise.all(page.frames().map((f) => f.evaluate(() => document.body?.innerText || '').catch(() => '')))).join(' ').replace(/\s+/g, ' ').slice(0, 70)
+  const c = new Map()
+  for (const u of hits) {
+    const p = new URL(u).pathname.replace(/^\/api\/web-proxy\/[^/]+/, '/api/web-proxy/T').replace(/\/[0-9a-z]{5,}$/, '/:id')
+    c.set(p, (c.get(p) ?? 0) + 1)
+  }
+  console.log(`\n=== ${label} — ${hits.length} Worker requests, ${frames} frames, failed ${failed.length}`)
+  console.log('   text:', text || '(empty)')
+  for (const [p, n] of [...c].sort((a, b) => b[1] - a[1]).slice(0, 10)) console.log('  ', n, p.slice(0, 90))
+  await page.close()
+  return hits.length
+}
+
+const cold = await measure('cold', 20000)
+const warm = await measure('warm', 12000)
+console.log('\nTOTAL cold', cold, '| warm', warm)
+await browser.close()

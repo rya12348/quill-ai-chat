@@ -1584,22 +1584,27 @@ var moved=false;
 // is what a Unity game does when its loader never runs. Report every failure
 // and the engine's state a few seconds in, to the parent, which can show it.
 var diagToken=(function(){try{return new URL(proxy).pathname.split('/')[3]||''}catch(error){return ''}})();
-var diagSeen={},diagBeacons=0;
+var diagSeen={},diagQueue=[];
+// One beacon per page, not one per kind. Every beacon is a counted Worker
+// request, so the kinds are queued and sent together: on the first quiet moment
+// after load, and once more when the page goes away.
+function diagFlush(){
+  if(!diagToken||!diagQueue.length)return;
+  var batch=diagQueue.splice(0,diagQueue.length);
+  try{
+    if(navigator.sendBeacon){
+      navigator.sendBeacon(appOrigin+'/api/web-proxy/'+diagToken+'/diag',new Blob([JSON.stringify(batch)],{type:'text/plain'}));
+    }
+  }catch(error){}
+}
+try{window.addEventListener('pagehide',diagFlush);setTimeout(diagFlush,3500)}catch(error){}
 function diag(kind,detail){
   var payload={type:'stet:preview-diagnostic',kind:kind,href:location.href,detail:detail,at:Date.now()};
   // A game frame can block its own main thread, so the message channel and the
   // console may both be unreadable. The Worker keeps the last reports per token
   // and answers them over GET, which works even then.
-  // One beacon per kind per page load, six at most. A page that blocks a dozen
-  // assets used to send a dozen beacons, and every beacon is a Worker request
-  // against the free daily allowance.
-  if(!diagSeen[kind]&&diagBeacons<6){
-    diagSeen[kind]=1;diagBeacons+=1;
-    try{
-      if(diagToken&&navigator.sendBeacon){
-        navigator.sendBeacon(appOrigin+'/api/web-proxy/'+diagToken+'/diag',new Blob([JSON.stringify(payload)],{type:'text/plain'}));
-      }
-    }catch(error){}
+  if(!diagSeen[kind]&&diagQueue.length<8){
+    diagSeen[kind]=1;diagQueue.push(payload);
   }
   try{console.warn('[ink-diag]',kind,JSON.stringify(detail))}catch(error){}
   try{if(window.parent!==window)window.parent.postMessage(payload,'*')}catch(error){}

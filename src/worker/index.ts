@@ -25,7 +25,7 @@ import type { AppContext, Env } from './env'
 import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
-import { fetchSitePage, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
+import { fetchSitePage, fetchSiteRequest, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
 import { account } from './routes/account'
 import { analytics } from './routes/analytics'
 import { analysis } from './routes/analysis'
@@ -623,10 +623,17 @@ app.post('/api/web-proxy/:token/diag', requireDb, async (c) => {
   const db = c.get('db')
   const row = await db.prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
   if (!row) return c.body(null, 404)
-  const body = (await c.req.json().catch(() => null)) as
-    | { kind?: unknown; href?: unknown; detail?: unknown }
-    | null
-  if (!body || typeof body.kind !== 'string') return c.body(null, 204)
+  // A frame sends one batch of the kinds it hit instead of one beacon per kind:
+  // every beacon is a counted Worker request, and a page that blocked five
+  // things used to spend five of them on diagnostics alone.
+  const payload = await c.req.json().catch(() => null)
+  const reports = (Array.isArray(payload) ? payload : [payload])
+    .filter(
+      (item): item is { kind: string; href?: unknown; detail?: unknown } =>
+        Boolean(item) && typeof item === 'object' && typeof (item as { kind?: unknown }).kind === 'string',
+    )
+    .slice(0, 8)
+  if (!reports.length) return c.body(null, 204)
   const at = Date.now()
   // Diagnostics outlive one isolate. A capability visit spans several, and the
   // frame that reports is rarely the one that answers the read, so the report
@@ -640,13 +647,22 @@ app.post('/api/web-proxy/:token/diag', requireDb, async (c) => {
     .bind(
       token,
       at,
-      body.kind.slice(0, 40),
-      String(body.href ?? '').slice(0, 200),
+      reports[0].kind.slice(0, 40),
+      String(reports[0].href ?? '').slice(0, 200),
       // The detail is data the frame produced, never markup the server renders.
-      JSON.stringify(body.detail ?? null).slice(0, 600),
+      JSON.stringify(reports[0].detail ?? null).slice(0, 600),
     )
     .run()
     .catch(() => undefined)
+  // The rest of the batch shares the first report's timestamp; they arrive
+  // together and nothing reads them in order.
+  for (const report of reports.slice(1)) {
+    await db
+      .prepare(`INSERT INTO proxy_diagnostics (token, at, kind, href, detail) VALUES (?, ?, ?, ?, ?)`)
+      .bind(token, at, report.kind.slice(0, 40), String(report.href ?? '').slice(0, 200), JSON.stringify(report.detail ?? null).slice(0, 600))
+      .run()
+      .catch(() => undefined)
+  }
   // This prune used to run on every report, and with no index behind it every
   // run scanned the whole table: 5.7 million rows read in a day, more than D1's
   // entire free allowance, which is what took the site down. Expiring old rows
@@ -978,6 +994,90 @@ const serveGameWorker = async (c: Context) => {
 app.get('/api/web-proxy/sw/v2.js', serveGameWorker)
 app.get('/api/web-proxy/sw.js', serveGameWorker)
 
+/**
+ * Fold a page's own small stylesheets into its document.
+ *
+ * Every file a proxied page loads is one counted Worker request against the
+ * free daily allowance. A stylesheet is already fetched here to be rewritten,
+ * so putting its text in the document costs one subrequest (subrequests are
+ * not counted) and removes one counted request from every visit to the page.
+ * The sheet is taken only when it is small, free of `@import`, and not driven
+ * by an onload handler; anything else is left as a link, exactly as before.
+ */
+const INLINE_CSS_MAX_BYTES = 32_000
+const INLINE_CSS_TOTAL_BYTES = 96_000
+const INLINE_CSS_MAX_SHEETS = 4
+
+async function inlineStylesheets(
+  html: string,
+  finalUrl: string,
+  proxyUrl: string,
+  token: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const tags = [...html.matchAll(/<link\b[^>]*>/gi)]
+    .map((match) => match[0])
+    .filter(
+      (tag) =>
+        /rel\s*=\s*["']?stylesheet/i.test(tag) &&
+        /href\s*=/i.test(tag) &&
+        !/\bonload\s*=/i.test(tag) &&
+        !/\bdisabled\b/i.test(tag),
+    )
+    .slice(0, INLINE_CSS_MAX_SHEETS)
+  if (!tags.length) return html
+  let sitePath = '/'
+  try {
+    sitePath = new URL(finalUrl).pathname
+  } catch {
+    /* a page with no path folds them all the same way */
+  }
+  // A sheet that is slow must not hold the document: it gets two seconds, and
+  // the link stays when it does not make it. The browser would have waited for
+  // that sheet before painting anyway, so this adds no wait of its own.
+  const sheetSignal = AbortSignal.any([signal, AbortSignal.timeout(2_000)])
+  const sheets = await Promise.all(
+    tags.map(async (tag) => {
+      const href = /href\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1] ?? ''
+      if (!href || /^(?:data:|javascript:)/i.test(href)) return null
+      let absolute: string
+      try {
+        absolute = new URL(href, finalUrl).href
+      } catch {
+        return null
+      }
+      if (!/^https?:/i.test(absolute)) return null
+      try {
+        const sheet = await fetchSiteRequest(absolute, new Request(absolute, { method: 'GET', signal: sheetSignal }), token)
+        if (sheet.status !== 200 || !/text\/css/i.test(sheet.contentType)) return null
+        if (sheet.body.byteLength > INLINE_CSS_MAX_BYTES) return null
+        const text = new TextDecoder().decode(sheet.body)
+        if (/@import/i.test(text) || /<\/style/i.test(text)) return null
+        const rewritten = new TextDecoder().decode(
+          rewriteAssetContent(sheet.body, 'text/css', absolute, proxyUrl, sitePath),
+        )
+        const media = /\bmedia\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]
+        return {
+          tag,
+          size: sheet.body.byteLength,
+          style: `<style${media ? ` media="${media}"` : ''}>${rewritten}</style>`,
+        }
+      } catch {
+        return null
+      }
+    }),
+  )
+  let out = html
+  let spent = 0
+  for (const sheet of sheets) {
+    if (!sheet) continue
+    if (spent + sheet.size > INLINE_CSS_TOTAL_BYTES) continue
+    spent += sheet.size
+    out = out.replace(sheet.tag, sheet.style)
+  }
+  return out
+}
+
 app.get('/api/web-proxy/:token', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
@@ -1049,6 +1149,11 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
     // search button back here so the query stays inside the preview.
     if (page.html.includes('__ink_proxy_search__')) {
       page.html = page.html.split('__ink_proxy_search__').join(proxyUrl)
+    }
+    // A stylesheet folded into the document is one fewer counted request on
+    // every visit; a sheet this cannot take keeps its link, unchanged.
+    if (!page.html.includes('data-ink-landing')) {
+      page.html = await inlineStylesheets(page.html, page.finalUrl, proxyUrl, token, c.req.raw.signal)
     }
     // Every page gets the frame bridge, not only Poki. Any iframe a site
     // creates is moved behind the same capability proxy, so a game, map,
