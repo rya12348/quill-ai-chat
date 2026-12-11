@@ -256,6 +256,49 @@ async function cacheFirstGameFile(event, request, url) {
 }
 
 const isApi = (url) => url.pathname.startsWith('/api/')
+
+// The few API answers that belong to nobody: an app icon, the frame host's
+// address and the arcade's play counts. They carry no account data, so they can
+// be kept on the device like a picture or a font, and a kept answer is a Worker
+// request the daily allowance never spends. Everything else under /api stays
+// network-only, for the reason in the header of this file.
+const API_CACHE = 'stet-api'
+const API_KEPT_AT = 'x-ink-kept-at'
+const PUBLIC_API = [
+  { match: (path) => path.startsWith('/api/app-icon/'), ttl: 24 * 3600 * 1000 },
+  { match: (path) => path === '/api/frame-host', ttl: 24 * 3600 * 1000 },
+  { match: (path) => path === '/api/plays', ttl: 60 * 1000 },
+]
+
+/** The TTL for this API read, or 0 when it must go to the network. */
+function publicApiTtl(path) {
+  const rule = PUBLIC_API.find((entry) => entry.match(path))
+  return rule ? rule.ttl : 0
+}
+
+async function cachedApi(event, request, ttl) {
+  const cache = await caches.open(API_CACHE)
+  const held = await cache.match(request)
+  if (held) {
+    const keptAt = Number(held.headers.get(API_KEPT_AT) ?? 0)
+    if (keptAt && Date.now() - keptAt < ttl) return held
+  }
+  try {
+    const response = await fetch(request)
+    if (response.ok) {
+      const copy = new Response(response.clone().body, {
+        status: response.status,
+        headers: new Headers(response.headers),
+      })
+      copy.headers.set(API_KEPT_AT, String(Date.now()))
+      event.waitUntil(cache.put(request, copy).catch(() => {}))
+    }
+    return response
+  } catch (error) {
+    if (held) return held
+    return offlineJson('Not available offline.')
+  }
+}
 const isStatic = (url) => url.pathname.startsWith('/assets/') || /\.(?:css|js|mjs|woff2?|ttf|png|svg|ico|webmanifest|json)$/i.test(url.pathname)
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -436,6 +479,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isApi(url)) {
+    const ttl = publicApiTtl(url.pathname)
+    if (ttl > 0) {
+      event.respondWith(cachedApi(event, request, ttl))
+      return
+    }
     event.respondWith(url.pathname === '/api/health' ? networkOnlyHealth(request) : networkOnlyApi(request))
     return
   }

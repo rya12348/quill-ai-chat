@@ -106,7 +106,10 @@ export const useMe = () =>
     queryKey: ['me'],
     queryFn: () => api<Me>('/me'),
     retry: false,
-    staleTime: 30_000,
+    // Two minutes, not half a minute: a profile that changed in this tab has
+    // already been written into this cache, so the short life only bought one
+    // counted Worker request every time a page was opened again.
+    staleTime: 120_000,
     // Only this tab changes its own profile, and every such change rewrites the
     // cache itself. Coming back to the window used to cost one counted Worker
     // request per tab, all day, for an answer that could not differ.

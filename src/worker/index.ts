@@ -112,9 +112,60 @@ function permissionsPolicy(env: Env, request: Request): string {
   return `camera=(self ${listed}), microphone=(self ${listed}), ${closed}`
 }
 
+/**
+ * One sampled count per path.
+ *
+ * The daily allowance is one number, and the dashboard does not say which path
+ * spent it. This keeps a small, sampled tally so the question "where did the
+ * 100,000 go" has an answer that is not a guess. One request in eight is
+ * counted, into one row per day and path: a few thousand writes a day against
+ * a 100,000 budget, and no row per visitor.
+ */
+const REQUEST_SAMPLE = 1 / 8
+let sampleTableReady = false
+
+/** A path with its per-session ids folded, so rows stay few and readable. */
+function samplePath(path: string): string {
+  return path
+    .replace(/^\/api\/web-proxy\/[0-9a-f]{48}/, '/api/web-proxy/:t')
+    .replace(/^\/api\/poki-game\/[0-9a-f]{48}/, '/api/poki-game/:t')
+    .replace(/^\/api\/web-proxy\/[^/]+/, '/api/web-proxy/:t')
+    .slice(0, 80)
+}
+
+async function countRequestSample(c: Context<AppContext>, path: string): Promise<void> {
+  const db = c.env.DB
+  if (!db) return
+  try {
+    if (!sampleTableReady) {
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS request_sample (day TEXT NOT NULL, path TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, path))`,
+        )
+        .run()
+      sampleTableReady = true
+    }
+    const day = new Date().toISOString().slice(0, 10)
+    await db
+      .prepare(`INSERT INTO request_sample (day, path, n) VALUES (?, ?, 1) ON CONFLICT(day, path) DO UPDATE SET n = n + 1`)
+      .bind(day, samplePath(path))
+      .run()
+  } catch {
+    /* counting is never worth failing a request for */
+  }
+}
+
 app.use('*', async (c, next) => {
   const url = new URL(c.req.url)
   const path = url.pathname
+  if (Math.random() < REQUEST_SAMPLE) {
+    const task = countRequestSample(c, path)
+    try {
+      c.executionCtx.waitUntil(task)
+    } catch {
+      /* no execution context in a test: the count is skipped */
+    }
+  }
   const baseHeaders: Record<string, string> = {
     'X-Content-Type-Options': 'nosniff',
     'X-Permitted-Cross-Domain-Policies': 'none',
