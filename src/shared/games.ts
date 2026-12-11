@@ -90,6 +90,7 @@ const FEATURED = [
   'gta-san-andreas',
   'gta-vice-city',
   'subway-surfers',
+  'fifa-2004',
   'temple-run-2',
   'smash-karts',
   'minecraft',
