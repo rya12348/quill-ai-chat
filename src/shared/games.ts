@@ -91,6 +91,7 @@ const FEATURED = [
   'gta-vice-city',
   'subway-surfers',
   'fifa-2004',
+  'fifa-2010',
   'temple-run-2',
   'smash-karts',
   'minecraft',

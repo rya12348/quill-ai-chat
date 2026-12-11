@@ -29,6 +29,9 @@ export const CLASSICS: ClassicGame[] = [
   // The GBA port in an IodineGBA launcher. The game is chosen by the URL's `#`
   // part, and `Arcade` keeps it by opening the page as a proxy sub-path.
   { slug: "fifa-2004", title: "FIFA 2004", category: 'Sports', url: "https://bobzgames.github.io/GBA/launcher.html#fifa4", cover: '/game-covers/fifa-2004.jpg' },
+  // The Nintendo DS game in an EmulatorJS page. FIFA 2010 never came out on the
+  // Game Boy Advance, so the 2004 tile's launcher above cannot carry it.
+  { slug: "fifa-2010", title: "FIFA 2010", category: 'Sports', url: "https://emulatorgames.onl/nds-fifa-soccer-10", cover: '/game-covers/fifa-2010.jpg' },
   { slug: "minecraft", title: "Minecraft Classic", category: 'Simulation', url: "https://db2.duckmath.org/2026/more/duckcraft/index.html", cover: '/game-covers/minecraft.webp' },
   { slug: "plants-vs-zombies", title: "Plants vs Zombies", category: 'Puzzle', url: "https://classroomlesson.github.io/basic-ruffle-player/html/pvz/index.html", cover: '/game-covers/plants-vs-zombies.webp' },
   { slug: "five-nights-at-freddys", title: "Five Nights at Freddy's", category: 'Horror', url: "https://classroomlesson.github.io/basic-ruffle-player/html/fnaf/index.html", cover: '/game-covers/five-nights-at-freddys.webp' },
