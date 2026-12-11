@@ -86,6 +86,16 @@ export function rewardedVideoOn(): boolean {
 }
 
 /**
+ * Whether a banner unit may sit in the page.
+ *
+ * Off. Every other kind of ad stays: the in-page push card, the vignette, the
+ * social bar, the sponsored click-throughs and the video unit. The banner
+ * component and its script stay in the code, and set this to true to show it
+ * again.
+ */
+export const BANNER_ADS = false
+
+/**
  * Adsterra's in-page native banner for inkbrowser.dpdns.org (site 6241164).
  *
  * It takes no `data-zone`, so it does not fit `AD_NETWORK_TAGS`: the script
