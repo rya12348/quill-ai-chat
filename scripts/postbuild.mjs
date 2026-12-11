@@ -34,12 +34,35 @@ clean(dist)
 // whose hashed assets no longer exist. The hash covers the HTML, the service
 // worker and every emitted asset name and size.
 const client = join(dist, 'client')
+
+// The ad and analytics hosts are one list for the whole proxy. The Worker reads
+// it to drop their tags and to answer their requests; both service workers
+// answer them on the device instead, where a request costs nothing. The list is
+// copied from src/worker/site-proxy.ts here, so the three cannot drift apart and
+// a host added tomorrow is blocked in the browser without a second edit.
+const proxySource = readFileSync(fileURLToPath(new URL('../src/worker/site-proxy.ts', import.meta.url)), 'utf8')
+const trackerLine = /^const AD_HOSTS = (\/.*\/i)$/m.exec(proxySource)
+if (!trackerLine) throw new Error('AD_HOSTS is missing from src/worker/site-proxy.ts')
+// The pattern without its delimiters, so a worker can build the same RegExp from
+// a string and a dev server that never rewrites the file still parses it.
+const trackerPattern = JSON.stringify(trackerLine[1].slice(1, trackerLine[1].lastIndexOf('/')))
+
+// game-sw.js is a plain static file: Vite copies it, and the tracker list is
+// written into the copy, not into the source.
+const gameSwSource = readFileSync(fileURLToPath(new URL('../public/game-sw.js', import.meta.url)), 'utf8')
+if (!gameSwSource.includes('__INK_TRACKERS__')) {
+  throw new Error('the tracker placeholder is missing from public/game-sw.js')
+}
+writeFileSync(join(client, 'game-sw.js'), gameSwSource.replaceAll("'__INK_TRACKERS__'", () => trackerPattern))
 // Always start from the source template. A previous postbuild may have left a
 // substituted sw.js in dist, and Vite can skip copying an older public file
 // over it on a later build.
 const swSource = readFileSync(fileURLToPath(new URL('../public/sw.js', import.meta.url)), 'utf8')
 if (!swSource.includes('__STET_VERSION__') || !swSource.includes('__STET_PRECACHE__')) {
   throw new Error('service worker placeholders are missing from public/sw.js')
+}
+if (!swSource.includes('__INK_TRACKERS__')) {
+  throw new Error('the tracker placeholder is missing from public/sw.js')
 }
 const digest = createHash('sha256')
 digest.update(readFileSync(join(client, 'index.html')))
@@ -89,6 +112,12 @@ if (precache.length > 200) {
 
 const swPath = join(client, 'sw.js')
 const sw = swSource
-writeFileSync(swPath, sw.replaceAll('__STET_VERSION__', version).replace('__STET_PRECACHE__', JSON.stringify(precache)))
+writeFileSync(
+  swPath,
+  sw
+    .replaceAll('__STET_VERSION__', version)
+    .replace('__STET_PRECACHE__', JSON.stringify(precache))
+    .replaceAll("'__INK_TRACKERS__'", () => trackerPattern),
+)
 console.log(`service worker cache version ${version}`)
 console.log(`precached ${precache.length} shell URLs`)

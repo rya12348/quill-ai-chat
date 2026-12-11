@@ -854,7 +854,15 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   // an answer nothing draws. Answer it here instead: an empty body is a valid
   // script, image and stylesheet, and the page already tolerates a failure.
   if (isTrackerTarget(target)) {
-    return c.body(null, 204, { 'cache-control': 'private, max-age=86400', ...capabilityHeaders(c.req.raw) })
+    // An empty answer with no type is refused as a script — "MIME type ('') is
+    // not executable" — and that refusal is logged as a page error. Naming the
+    // type keeps the console as clean as it was before the request was free.
+    const script = c.req.header('sec-fetch-dest') === 'script'
+    return c.body(null, 204, {
+      'cache-control': 'private, max-age=86400',
+      ...(script ? { 'content-type': 'text/javascript; charset=utf-8' } : {}),
+      ...capabilityHeaders(c.req.raw),
+    })
   }
   const proxyOrigin = proxyOriginFor(c.env, c.req.raw)
   const proxyUrl = new URL(webProxyPath(token), proxyOrigin).href
@@ -1101,9 +1109,15 @@ async function inlineStylesheets(
  */
 app.get('/api/web-proxy/:token/alive', requireDb, async (c) => {
   const token = c.req.param('token')
-  if (!isWebProxyToken(token)) return c.body(null, 404, { 'cache-control': 'no-store' })
+  // The frame lives on the frame host, so an app on Ink's own origin asks here
+  // across origins and the browser discards the answer without this. That made
+  // every visit mint a new token, which meant every file of the site had a new
+  // address and the browser's cache could never answer one of them — the
+  // counted requests this check exists to avoid.
+  const headers = { 'cache-control': 'no-store', ...capabilityHeaders(c.req.raw) }
+  if (!isWebProxyToken(token)) return c.body(null, 404, headers)
   const row = await c.get('db').prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
-  return c.body(null, row ? 204 : 404, { 'cache-control': 'no-store' })
+  return c.body(null, row ? 204 : 404, headers)
 })
 
 app.get('/api/web-proxy/:token', requireDb, async (c) => {

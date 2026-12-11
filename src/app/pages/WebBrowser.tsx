@@ -188,7 +188,11 @@ export function WebBrowser() {
       // cache instead of asking the Worker for every one of them again.
       const remembered = rememberedProxyPath(requested)
       if (remembered) {
-        const alive = await fetch(frameUrl(`${remembered}/alive`, frameChoice.origin), {
+        // Asked on this page's own origin, not the frame host's: the frame host
+        // answers across origins only when the request asks it to, and a check
+        // that came back unreadable made every visit a new session — and a new
+        // address for every file of the site, which no cache can help with.
+        const alive = await fetch(`${remembered}/alive`, {
           credentials: 'same-origin',
         }).catch(() => null)
         if (alive?.ok) {

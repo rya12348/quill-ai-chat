@@ -3,7 +3,7 @@
  *
  * A new capability token per visit changed every asset address, so the browser
  * had to fetch every file again: 27 Worker requests on a first visit, 22 on the
- * next one. Keeping the address per browser and site for twelve hours lets the
+ * next one. Keeping the address per browser and site for seven days lets the
  * second visit read those files from the browser's own cache, and keeps a site's
  * login between visits. The Worker still checks the token on every request, so
  * nothing is trusted that the server does not already hold.

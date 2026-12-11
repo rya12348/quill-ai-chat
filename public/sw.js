@@ -49,6 +49,53 @@ const BLOCK_PAGE =
   /\b(?:securly|lightspeed|contentkeeper|goguardian|iboss|fortiguard|barracuda|smoothwall|blocksi|classwize|dnsfilter|linewize)\b|has been blocked|site (?:is )?blocked|blocked by (?:your|the) (?:network|administrator|policy|filter)|access (?:to .{0,120})?denied/i
 const BLOCK_STATUS = new Set([407, 451])
 
+// Ad and analytics hosts, copied at build time from AD_HOSTS in
+// src/worker/site-proxy.ts (scripts/postbuild.mjs does the copy). The Worker
+// answers these requests itself, but every request that reaches the Worker is
+// one of the free plan's hundred thousand a day. An answer from this worker is
+// free, and nothing a person can see depends on it.
+// The pattern's own source, written here at build time. A dev server serves this
+// file as it is, and the text then matches no hostname, which is exactly the
+// behaviour before this was added.
+const TRACKER_SOURCE = '__INK_TRACKERS__'
+const TRACKER_HOSTS = new RegExp(TRACKER_SOURCE, 'i')
+
+/** The site host a proxied address names, or '' when it names none. */
+function proxiedHost(url) {
+  const asset = /^\/api\/web-proxy\/[0-9a-f]{48}\/p\/https?\/([^/?#]+)/.exec(url.pathname)
+  if (asset) return asset[1]
+  if (/^\/api\/web-proxy\/[0-9a-f]{48}\/net$/.test(url.pathname)) {
+    try {
+      return new URL(url.searchParams.get('url') || '').hostname
+    } catch {
+      return ''
+    }
+  }
+  return ''
+}
+
+/** True when this is a request the page makes to an ad or analytics host. */
+function trackerRequest(url) {
+  if (!url.pathname.startsWith('/api/web-proxy/')) return false
+  const host = proxiedHost(url)
+  return Boolean(host) && TRACKER_HOSTS.test(host)
+}
+
+/** An empty answer: a valid script, image and stylesheet, and no request sent. */
+function trackerAnswer(request) {
+  // The type is named so the page does not log a MIME refusal for its own ad
+  // script: strict checking is on, and an empty answer with no type is refused.
+  const type =
+    request.destination === 'script'
+      ? 'text/javascript; charset=utf-8'
+      : request.destination === 'style'
+        ? 'text/css; charset=utf-8'
+        : request.destination === 'image'
+          ? 'image/gif'
+          : 'text/plain; charset=utf-8'
+  return new Response(null, { status: 204, headers: { 'cache-control': 'private, max-age=86400', 'content-type': type } })
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -344,6 +391,12 @@ self.addEventListener('fetch', (event) => {
   // document itself carries the session and stays live, and a range request is
   // a seek inside a media file rather than a file worth keeping.
   if (url.pathname.startsWith('/api/web-proxy/')) {
+    // An ad or analytics request is answered here, before it can spend a Worker
+    // request on an answer nothing draws.
+    if (request.method === 'GET' && trackerRequest(url)) {
+      event.respondWith(trackerAnswer(request))
+      return
+    }
     // Left to the browser's own HTTP cache. It answers without a request, which
     // is what this costs the daily budget, and its life is set by the Worker's
     // cache-control rather than by a cache this worker has to maintain.

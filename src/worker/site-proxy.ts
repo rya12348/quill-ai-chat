@@ -1343,6 +1343,32 @@ export function rewriteGameDocument(html: string, target: string, proxyUrl: stri
   )
 }
 
+/**
+ * Load a page's pictures and frames only as they come near the screen.
+ *
+ * Every file a proxied page asks for is one counted Worker request, and a long
+ * article or a game portal asks for dozens of pictures — and, worse, for the
+ * frames of ads and social widgets parked far below the fold. A frame below the
+ * fold is a whole proxied document plus everything it pulls in. With this, the
+ * browser fetches none of them until the reader scrolls to them, and the page
+ * above the fold looks and behaves exactly as before: it loads what it shows at
+ * once, and everything else on the way to it.
+ *
+ * Only the markup outside inline scripts is touched, and a tag that already says
+ * how it loads is left exactly as the site wrote it.
+ */
+function lazyLoadMedia(html: string): string {
+  return rewriteOutsideInlineScripts(html, (markup) =>
+    markup
+      .replace(/<img\b(?![^>]*\bloading\s*=)[^>]*>/gi, (tag) =>
+        tag.replace(/\s*\/?>$/, (end) => ` loading="lazy" decoding="async"${end.startsWith('/') ? '/>' : '>'}`),
+      )
+      .replace(/<iframe\b(?![^>]*\bloading\s*=)[^>]*>/gi, (tag) =>
+        tag.replace(/\s*\/?>$/, (end) => ` loading="lazy"${end.startsWith('/') ? '/>' : '>'}`),
+      ),
+  )
+}
+
 function addBase(html: string, base: string): string {
   const tag = `<base href="${escapeHtml(base)}">`
   if (/<head(?:\s[^>]*)?>/i.test(html)) return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${tag}`)
@@ -2196,13 +2222,18 @@ function addLoadingState(html: string): string {
  * loader while fifteen ad frames fight over the main thread. The tags are
  * dropped before the page is rewritten; the page's own scripts are untouched.
  */
-const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|google-analytics\.com|adtrafficquality\.google|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com)$/i
+const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|googletagservices\.com|analytics\.google\.com|google-analytics\.com|cloudflareinsights\.com|adtrafficquality\.google|bat\.bing\.com|ct\.pinterest\.com|sc-static\.net|mc\.yandex\.ru|cdn\.segment\.com|api\.segment\.io|cdn\.amplitude\.com|api\.amplitude\.com|mxpnl\.com|heapanalytics\.com|sentry-cdn\.com|nr-data\.net|adsafeprotected\.com|adsymptotic\.com|bidswitch\.net|bluekai\.com|exelator\.com|crwdcntrl\.net|mathtag\.com|yieldlab\.net|liadm\.com|agkn\.com|rlcdn\.com|tapad\.com|zeotap\.com|id5-sync\.com|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com)$/i
 // Consent banners (OneTrust, CookieLaw) are not on this list on purpose: their
 // script is what draws the banner, and a page whose banner never appears can
 // leave the document behind a modal it cannot dismiss.
 
 /**
  * Whether an address is ad or analytics machinery.
+ *
+ * The two service workers answer a request for one of these hosts on the device
+ * instead, which costs no Worker request. Their copy of this pattern is written
+ * from the line below at build time (`scripts/postbuild.mjs`), so the lists
+ * cannot drift apart.
  *
  * The tags are already stripped out of a proxied document. Their runtime
  * beacons are not: a page's own script still calls them, and each call used to
@@ -2543,7 +2574,7 @@ export function renderProxyPage(
       .replace(/<base\b[^>]*>/gi, ''),
     origin,
   )))
-  const withAssets = proxyAssetTags(cleaned, finalUrl, app.href)
+  const withAssets = lazyLoadMedia(proxyAssetTags(cleaned, finalUrl, app.href))
   const based = addBase(withAssets, base)
   const withFullscreen = addFullscreenFallback(based)
   // The isolated preview origin has real storage, cookies and same-origin

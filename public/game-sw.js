@@ -54,6 +54,52 @@ const FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|
 // keepable as its art.
 const VERSIONED_FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|js|mjs|css|json|txt|xml)$/i
 const TOKEN_LENGTH = 48
+// Ad and analytics hosts, copied at build time from AD_HOSTS in
+// src/worker/site-proxy.ts (scripts/postbuild.mjs does the copy). The Worker
+// answers these requests itself, but each one that reaches it is a counted
+// request off the free plan's daily budget; an answer from this worker is free,
+// and nothing a person can see depends on it.
+// The pattern's own source, written here at build time. A dev server serves this
+// file as it is, and the text then matches no hostname, which is exactly the
+// behaviour before this was added.
+const TRACKER_SOURCE = '__INK_TRACKERS__'
+const TRACKER_HOSTS = new RegExp(TRACKER_SOURCE, 'i')
+
+/** The site host a proxied address names, or '' when it names none. */
+function proxiedHost(url) {
+  const asset = /^\/api\/web-proxy\/[0-9a-f]{48}\/p\/https?\/([^/?#]+)/.exec(url.pathname)
+  if (asset) return asset[1]
+  if (/^\/api\/web-proxy\/[0-9a-f]{48}\/net$/.test(url.pathname)) {
+    try {
+      return new URL(url.searchParams.get('url') || '').hostname
+    } catch {
+      return ''
+    }
+  }
+  return ''
+}
+
+/** True when this is a request the page makes to an ad or analytics host. */
+function trackerRequest(url) {
+  if (url.pathname.indexOf('/api/web-proxy/') !== 0) return false
+  const host = proxiedHost(url)
+  return Boolean(host) && TRACKER_HOSTS.test(host)
+}
+
+/** An empty answer: a valid script, image and stylesheet, and no request sent. */
+function trackerAnswer(request) {
+  // The type is named so the page does not log a MIME refusal for its own ad
+  // script: strict checking is on, and an empty answer with no type is refused.
+  const type =
+    request.destination === 'script'
+      ? 'text/javascript; charset=utf-8'
+      : request.destination === 'style'
+        ? 'text/css; charset=utf-8'
+        : request.destination === 'image'
+          ? 'image/gif'
+          : 'text/plain; charset=utf-8'
+  return new Response(null, { status: 204, headers: { 'cache-control': 'private, max-age=86400', 'content-type': type } })
+}
 
 self.addEventListener('install', () => {
   void self.skipWaiting()
@@ -160,6 +206,12 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.get('range')) return
   const url = new URL(request.url)
   if (url.origin !== location.origin) return
+  // An ad or analytics request is answered here, so it never reaches the Worker
+  // at all. An empty 204 is a valid script, image and stylesheet.
+  if (trackerRequest(url)) {
+    event.respondWith(trackerAnswer(request))
+    return
+  }
   if (!keepable(url)) return
   event.respondWith(serve(event, request, keyFor(url)))
 })
