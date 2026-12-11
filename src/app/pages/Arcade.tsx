@@ -87,9 +87,14 @@ const PAGE = 96
 const isHero = (index: number) => index % 12 === 0
 
 /** One keyboard key, drawn like the key itself. */
-function Key({ children }: { children: React.ReactNode }) {
+function Key({ children, strong }: { children: React.ReactNode; strong?: boolean }) {
   return (
-    <kbd className="rounded-[4px] border border-line bg-surface px-1 py-0.5 font-sans text-[10.5px] font-medium text-fg">
+    <kbd
+      className={cx(
+        'rounded-[4px] border px-1 py-0.5 font-sans text-[10.5px] font-medium',
+        strong ? 'border-fg bg-fg text-bg' : 'border-line bg-surface text-fg',
+      )}
+    >
       {children}
     </kbd>
   )
@@ -233,6 +238,11 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
       {consoleKeys && (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[11.5px] leading-none text-muted">
           <span>Click the picture, then use the keys:</span>
+          {/* X leads: a console game prints "A: Select" and only that key
+              answers it. Enter is Start, and Start does nothing on a menu. */}
+          <span className="flex items-center gap-1 font-medium text-fg">
+            <Key strong>X</Key>= A, the key the game calls “A: Select”
+          </span>
           <span className="flex items-center gap-1">
             <Key>↑</Key>
             <Key>↓</Key>
@@ -241,13 +251,10 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
             move
           </span>
           <span className="flex items-center gap-1">
-            <Key>X</Key>= A (select)
-          </span>
-          <span className="flex items-center gap-1">
             <Key>Z</Key>= B (back)
           </span>
           <span className="flex items-center gap-1">
-            <Key>Enter</Key>= Start
+            <Key>Enter</Key>= Start (pause only, it does not choose)
           </span>
           <span className="flex items-center gap-1">
             <Key>Shift</Key>= Select
