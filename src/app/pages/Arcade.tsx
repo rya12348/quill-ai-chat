@@ -86,6 +86,15 @@ const PAGE = 96
 /** Every twelfth tile runs double size, so the grid reads as a mosaic. */
 const isHero = (index: number) => index % 12 === 0
 
+/** One keyboard key, drawn like the key itself. */
+function Key({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="rounded-[4px] border border-line bg-surface px-1 py-0.5 font-sans text-[10.5px] font-medium text-fg">
+      {children}
+    </kbd>
+  )
+}
+
 /**
  * One game, edge to edge.
  *
@@ -179,7 +188,23 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
     } catch {
       // Cross-origin means a real page did load, which is what we want.
     }
+    // A game reads the keyboard from its own window, and a cross-origin frame
+    // only has that window while it holds focus. Without this the first key goes
+    // to Ink and a console game sits on "A: Select" — the player presses X and
+    // nothing answers.
+    try {
+      frameRef.current?.focus()
+    } catch {
+      // A browser may refuse the focus; the click handler below still offers it.
+    }
   }
+
+  /**
+   * The keys an emulated console game expects, said in PC words. A Game Boy
+   * Advance game prints "A: Select" on its title screen; a keyboard has no A, so
+   * the frame's own mapping has to be on screen or the game looks broken.
+   */
+  const consoleKeys = Boolean(game.url)
 
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">
@@ -205,7 +230,42 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           </button>
         </span>
       </div>
-      <div className="relative min-h-0 flex-1">
+      {consoleKeys && (
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[11.5px] leading-none text-muted">
+          <span>Click the picture, then use the keys:</span>
+          <span className="flex items-center gap-1">
+            <Key>↑</Key>
+            <Key>↓</Key>
+            <Key>←</Key>
+            <Key>→</Key>
+            move
+          </span>
+          <span className="flex items-center gap-1">
+            <Key>X</Key>= A (select)
+          </span>
+          <span className="flex items-center gap-1">
+            <Key>Z</Key>= B (back)
+          </span>
+          <span className="flex items-center gap-1">
+            <Key>Enter</Key>= Start
+          </span>
+          <span className="flex items-center gap-1">
+            <Key>Shift</Key>= Select
+          </span>
+        </div>
+      )}
+      <div
+        className="relative min-h-0 flex-1"
+        // A click that lands beside the picture (or on Ink's own chrome) would
+        // otherwise leave the frame without focus and the keys dead.
+        onClick={() => {
+          try {
+            frameRef.current?.focus()
+          } catch {
+            // Nothing to do: the next click inside the picture still works.
+          }
+        }}
+      >
         {!loaded && !error && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-bg">
             <Loader2 className="size-5 animate-spin text-faint" />
