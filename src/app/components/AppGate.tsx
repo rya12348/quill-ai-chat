@@ -1,7 +1,7 @@
 import { ArrowLeft, ChevronRight, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { ADCASH_VIDEO, sponsoredOfferPair } from '../../shared/ads'
+import { ADCASH_VIDEO, REWARDED_VIDEO_OFFER, sponsoredOfferPair } from '../../shared/ads'
 import { siteIconFallback, siteIconPath, type InkSite } from '../../shared/sites'
 import { openSponsoredWindow } from '../lib/sponsored-tab'
 import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
@@ -42,7 +42,7 @@ export function AppGate({
   // The video is the second way in: it pays per view and opens the app when it
   // ends, so a person can reach the app without two sponsored tabs.
   const [watching, setWatching] = useState(false)
-  const video = rewardedVideoReady()
+  const video = REWARDED_VIDEO_OFFER && rewardedVideoReady()
   const icon = site.icon ?? (iconTry === 0 ? siteIconPath(site.url) : siteIconFallback(site.url))
 
   return (

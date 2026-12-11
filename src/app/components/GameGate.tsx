@@ -1,7 +1,7 @@
 import { ArrowLeft, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { ADCASH_VIDEO, sponsoredOfferPath } from '../../shared/ads'
+import { ADCASH_VIDEO, REWARDED_VIDEO_OFFER, sponsoredOfferPath } from '../../shared/ads'
 import { gameThumbUrl, type CatalogGame } from '../../shared/games'
 import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
 
@@ -37,7 +37,7 @@ export function GameGate({
   // A second way in that costs no click: the video pays per view, and the game
   // starts when it ends. Offered only when a video unit exists.
   const [watching, setWatching] = useState(false)
-  const video = rewardedVideoReady()
+  const video = REWARDED_VIDEO_OFFER && rewardedVideoReady()
 
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">

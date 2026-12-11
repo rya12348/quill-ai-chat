@@ -72,6 +72,14 @@ export const ADCASH_VIDEO = {
   minSeconds: 20,
 }
 
+/**
+ * Whether a gate offers "watch a video instead".
+ *
+ * Off. The button, the player and the payout stay in the code; no gate shows
+ * the offer while this is false. Set it to true to put the button back.
+ */
+export const REWARDED_VIDEO_OFFER = false
+
 /** True when a video unit exists, so a reward may be offered at all. */
 export function rewardedVideoOn(): boolean {
   return ADCASH_VIDEO.library.trim().length > 0 && ADCASH_VIDEO.zoneId.trim().length > 0
