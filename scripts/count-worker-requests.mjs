@@ -15,8 +15,11 @@ async function measure(label, settleMs) {
   const page = await ctx.newPage()
   const hits = []
   const failed = []
-  page.on('request', (r) => { if (r.url().startsWith(BASE + '/api/')) hits.push(r.url()) })
-  page.on('requestfailed', (r) => { if (r.url().startsWith(BASE)) failed.push(r.url()) })
+  // The frame host serves the proxied page and its files, so both origins count.
+  const appOrigin = BASE.replace(/^https?:\/\//, '').replace(/^www\./, '')
+  const isWorker = (u) => /^(?:https?:)?\/\/[^/]*/.test(u) && new URL(u).hostname.endsWith(appOrigin) && /\/(?:api|auth)\//.test(new URL(u).pathname)
+  page.on('request', (r) => { if (isWorker(r.url())) hits.push(r.url()) })
+  page.on('requestfailed', (r) => { if (isWorker(r.url())) failed.push(r.url()) })
   await page.goto(BASE + target, { waitUntil: 'domcontentloaded', timeout: 90000 })
   try {
     const gate = page.getByText(/continue as guest/i).first()

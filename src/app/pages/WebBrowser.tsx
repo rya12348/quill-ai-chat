@@ -6,6 +6,7 @@ import { useFrameOrigin } from '../lib/useFrameOrigin'
 import { siteUrlFromCode } from '../../shared/sites'
 import { NativeAdCard, PlayAdStrip } from '../components/AdUnit'
 import { refreshAdTagsForSection } from '../lib/ad-tags'
+import { forgetProxyPath, rememberedProxyPath, rememberProxyPath } from '../lib/proxy-session'
 
 /**
  * The site this tab should open.
@@ -182,6 +183,20 @@ export function WebBrowser() {
     setError('')
     setFrame('')
     try {
+      // An address this browser already holds for this site, if the Worker still
+      // knows it: reusing it lets the browser serve the site's files from its own
+      // cache instead of asking the Worker for every one of them again.
+      const remembered = rememberedProxyPath(requested)
+      if (remembered) {
+        const alive = await fetch(frameUrl(`${remembered}/alive`, frameChoice.origin), {
+          credentials: 'same-origin',
+        }).catch(() => null)
+        if (alive?.ok) {
+          setFrame(frameUrl(remembered, frameChoice.origin))
+          return
+        }
+        forgetProxyPath(requested)
+      }
       const response = await fetch('/api/proxy/session', {
         method: 'POST',
         credentials: 'same-origin',
@@ -196,6 +211,7 @@ export function WebBrowser() {
         setError(body?.message || 'That page could not be opened.')
         return
       }
+      rememberProxyPath(requested, path)
       setFrame(frameUrl(path, frameChoice.origin))
     } catch {
       setError('That page could not be opened.')

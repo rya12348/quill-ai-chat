@@ -1078,6 +1078,21 @@ async function inlineStylesheets(
   return out
 }
 
+/**
+ * A cheap "is this capability still good" check.
+ *
+ * The app keeps a proxied site's address per browser for twelve hours so the
+ * files a visit already fetched come from the browser's cache instead of the
+ * Worker. Before reusing that address the app asks here, which reads one row and
+ * answers no body, rather than opening the site to find out.
+ */
+app.get('/api/web-proxy/:token/alive', requireDb, async (c) => {
+  const token = c.req.param('token')
+  if (!isWebProxyToken(token)) return c.body(null, 404, { 'cache-control': 'no-store' })
+  const row = await c.get('db').prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
+  return c.body(null, row ? 204 : 404, { 'cache-control': 'no-store' })
+})
+
 app.get('/api/web-proxy/:token', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
