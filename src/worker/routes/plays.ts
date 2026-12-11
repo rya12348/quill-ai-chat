@@ -58,7 +58,11 @@ plays.get('/', async (c) => {
   const day = dayKey()
   const [rows, total] = await Promise.all([
     db
-      .prepare(`SELECT code, plays FROM game_plays WHERE day = ? ORDER BY plays DESC, code ASC LIMIT 24`)
+      // Apps are counted in the same table, and a tile only knows its own count
+      // if its row is in this list. A day is bounded by the catalogue plus the
+      // apps, so a few hundred rows is a few kilobytes and every tile that was
+      // opened today is in it.
+      .prepare(`SELECT code, plays FROM game_plays WHERE day = ? ORDER BY plays DESC, code ASC LIMIT 200`)
       .bind(day)
       .all<{ code: string; plays: number }>(),
     db

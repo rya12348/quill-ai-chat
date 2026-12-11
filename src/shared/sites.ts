@@ -78,6 +78,18 @@ export function siteCode(url: string): string {
   return hash.toString(36).padStart(7, '0')
 }
 
+/**
+ * The opaque handle an app's opens are counted under.
+ *
+ * A game is counted by the address it plays (`gameCode`), and an app is counted
+ * the same way so one table answers for both: a proxied app hashes its site, and
+ * an app Ink serves itself hashes its own route. Nothing a network filter reads
+ * is in the number.
+ */
+export function appCode(site: InkSite): string {
+  return siteCode(site.url ?? `app:${site.id}`)
+}
+
 const SITE_BY_CODE: Record<string, string> = {}
 for (const site of INK_SITES) {
   if (site.url) SITE_BY_CODE[siteCode(site.url)] = site.url
