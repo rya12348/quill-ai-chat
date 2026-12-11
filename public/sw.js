@@ -133,7 +133,14 @@ const POKI_FILE = /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|
 // all, so the list above missed exactly the files it then refetched on every
 // visit. The type the host answered with is the better test, and a document or
 // a JSON response is still left live: those can answer differently tomorrow.
-const GAME_TYPE = /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font|octet-stream|gltf-binary|vnd\.unityweb|unity)/i
+const GAME_TYPE =
+  /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font|octet-stream|gltf-binary|vnd\.unityweb|unity)/i
+// A browsed site's scripts and styles used to be left live, because a site can
+// ship a new app.js under the address the old one had. They are kept now, for
+// six hours only: the session token they sit behind lasts no longer than that
+// in practice, and a game's bundle is what a second play kept re-downloading.
+const GAME_CODE = /\.(?:js|mjs|css|json)$/i
+const GAME_CODE_TTL = 6 * 60 * 60 * 1000
 
 // Poki's own files are asked for through the same trick: the game's id and
 // version are in the path, the session token in front of them is not part of
@@ -169,17 +176,19 @@ async function keepGameFile(key, response) {
 
 async function cacheFirstGameFile(event, request, url) {
   const key = gameKeyFor(url)
+  const code = url.pathname.startsWith('/api/web-proxy/') && GAME_CODE.test(url.pathname)
+  const ttl = code ? GAME_CODE_TTL : GAME_TTL
   try {
     const cache = await caches.open(GAME_CACHE)
     const held = await cache.match(key)
     if (held) {
       const keptAt = Number(held.headers.get(GAME_KEPT_AT) ?? 0)
-      if (keptAt && Date.now() - keptAt < GAME_TTL) return held
+      if (keptAt && Date.now() - keptAt < ttl) return held
     }
     const response = await fetch(request)
     const type = (response.headers.get('content-type') || '').toLowerCase()
     const pattern = url.pathname.startsWith('/api/poki-game/') ? POKI_FILE : GAME_FILE
-    if (response.ok && (pattern.test(url.pathname) || GAME_TYPE.test(type))) {
+    if (response.ok && (pattern.test(url.pathname) || GAME_TYPE.test(type) || code)) {
       event.waitUntil(keepGameFile(key, response.clone()).catch(() => {}))
     }
     return response

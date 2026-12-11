@@ -54,6 +54,12 @@ const FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|
 // keepable as its art.
 const VERSIONED_FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|js|mjs|css|json|txt|xml)$/i
 const TOKEN_LENGTH = 48
+// Scripts and styles from a browsed site are kept for six hours and no longer:
+// a site can ship a new app.js under the address the old one had, and a session
+// lives far shorter than that. Without this a game's bundle was fetched through
+// the Worker again on every play, one counted request per file.
+const CODE = /\.(?:js|mjs|css)$/i
+const CODE_TTL = 6 * 60 * 60 * 1000
 
 self.addEventListener('install', () => {
   void self.skipWaiting()
@@ -93,7 +99,7 @@ function keyFor(url) {
 /** True for the addresses that hold a file rather than a page or an answer. */
 function keepable(url) {
   const path = url.pathname
-  if (path.indexOf('/api/web-proxy/') === 0) return path.indexOf('/p/') !== -1 && FILE.test(path)
+  if (path.indexOf('/api/web-proxy/') === 0) return path.indexOf('/p/') !== -1 && (FILE.test(path) || CODE.test(path))
   if (path.indexOf('/api/poki-game/') === 0 || path.indexOf('/api/poki-play/') === 0) return VERSIONED_FILE.test(path)
   if (path.indexOf('/api/poki-cdn/') === 0) return FILE.test(path)
   return false
@@ -121,9 +127,10 @@ async function keep(cache, key, response) {
 async function serve(event, request, key) {
   const cache = await caches.open(CACHE)
   const held = await cache.match(key)
+  const ttl = CODE.test(new URL(request.url).pathname) ? CODE_TTL : TTL
   if (held) {
     const keptAt = Number(held.headers.get(AT)) || 0
-    if (keptAt && Date.now() - keptAt < TTL) return held
+    if (keptAt && Date.now() - keptAt < ttl) return held
   }
   const response = await fetch(request)
   if (response.ok) event.waitUntil(keep(cache, key, response.clone()).catch(() => {}))

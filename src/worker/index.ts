@@ -440,7 +440,13 @@ const ASSET_HEADERS = {
  * echoed back. Vary keeps a cache from reusing one answer for another origin.
  */
 function capabilityHeaders(request: Request): Record<string, string> {
-  const headers: Record<string, string> = { vary: 'origin' }
+  // No `vary: origin` on purpose. These answers are `cache-control: private`,
+  // so no shared cache may keep them, and the only reader is the one browser
+  // that owns the token. Vary did real harm: a plain image or script tag asks
+  // without an Origin header while a fetches with one, so the same file landed
+  // in two cache entries and the browser re-fetched it either way. That turned
+  // every warm visit back into a cold one.
+  const headers: Record<string, string> = {}
   for (const [name, value] of Object.entries(ASSET_HEADERS)) {
     if (name !== 'access-control-allow-origin') headers[name] = value
   }
@@ -483,12 +489,12 @@ const MAX_REWRITE_BYTES = 4_000_000
  * every play and costing forty once. Scripts and stylesheets are rewritten on
  * the way out, so they get an hour rather than a week; documents stay `no-store`.
  */
-const ASSET_CACHE = 'private, max-age=604800'
+const ASSET_CACHE = 'private, max-age=604800, immutable'
 // Three days, not one. The address holds the capability token, so a new preview
 // session gets a new URL and can never read an older copy; the only thing the
 // short life bought was a repeat play of the same game re-downloading its
 // scripts and styles through the Worker, one counted request each.
-const REWRITTEN_CACHE = 'private, max-age=259200'
+const REWRITTEN_CACHE = 'private, max-age=259200, immutable'
 // `application/octet-stream` is in the first list on purpose: a game engine's
 // data files are usually served as a bare binary, not as wasm or an image, and
 // those are the largest things a WebGL game asks for. A day for code, a week for
@@ -501,7 +507,7 @@ const REWRITTEN_ASSET_TYPE = /text\/css|javascript|ecmascript/i
  * manifest or a level: it cannot change under that address. An API answer can,
  * so the allowance is a day and the path must end in a file name.
  */
-const DATA_CACHE = 'private, max-age=86400'
+const DATA_CACHE = 'private, max-age=86400, immutable'
 const DATA_ASSET_TYPE = /^(?:application\/json|text\/plain)/i
 const DATA_ASSET_PATH = /\.[a-z\d]{2,6}$/i
 
@@ -843,6 +849,13 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   const encodablePath = assetPath.replace(/[\s"'<>\\^`{|}]/g, (char) => encodeURIComponent(char))
   const target = normalizeSiteUrl(`${scheme}://${host}${encodablePath}${assetQuery ? `?${assetQuery}` : ''}`)
   if (!target) return c.body('That asset is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
+  // The document route strips ad tags, but a script of theirs that a page loads
+  // anyway still came here, was fetched upstream and spent a counted request on
+  // an answer nothing draws. Answer it here instead: an empty body is a valid
+  // script, image and stylesheet, and the page already tolerates a failure.
+  if (isTrackerTarget(target)) {
+    return c.body(null, 204, { 'cache-control': 'private, max-age=86400', ...capabilityHeaders(c.req.raw) })
+  }
   const proxyOrigin = proxyOriginFor(c.env, c.req.raw)
   const proxyUrl = new URL(webProxyPath(token), proxyOrigin).href
   // The page's own path, so a root-absolute path in its scripts
