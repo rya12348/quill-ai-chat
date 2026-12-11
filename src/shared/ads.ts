@@ -107,17 +107,21 @@ export const SPONSORED_OFFER_2_URL = 'https://asiafilm.org/4/25a532a52d05aaef20a
  * Two networks, not an even split.
  *
  * Adsterra was making about seven times what Monetag made from the same clicks,
- * so most clicks go to Adsterra. Monetag keeps a small share: it is the backup
- * when Adsterra goes dry for a geo or an hour, and it is the only way to notice
- * that it started paying better. Change this one number when the balances say
- * something else.
+ * so nearly every click goes to Adsterra. Monetag keeps one click in twenty,
+ * which is still enough to see whether it started paying better, and its
+ * in-page push card (in `AD_NETWORK_TAGS`) earns without a click at all — so
+ * the small share costs the account almost nothing.
+ *
+ * It was 15% for a while. Monetag had $0.22 against a $5 payout minimum, so a
+ * fifteen-percent share of the clicks paid it about a cent a week. A backup
+ * that takes months to reach a payout is not a backup you can use.
  *
  * The split happens here — two paths, one per network — rather than inside the
  * Worker picking between two addresses, because `public/_redirects` answers
  * `/go/*` before the Worker ever sees it. A path the static rule owns cannot
  * rotate; two paths can, whether or not the Worker is attached.
  */
-export const SPONSORED_OFFER_ADSTERRA_SHARE = 0.85
+export const SPONSORED_OFFER_ADSTERRA_SHARE = 0.95
 
 const MONETAG_OFFER_PATH = '/go/offer'
 /**
