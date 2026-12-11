@@ -109,11 +109,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           setError(body?.message || 'That game could not be opened.')
           return
         }
-        // A fragment never reaches a server, so the session cannot carry it: the
-        // host that names its game in the hash (bobzgames' GBA player reads
-        // `#fifa4`) would open with no game. Put it back on the frame's own URL.
-        const hash = target.includes('#') ? `#${target.slice(target.indexOf('#') + 1)}` : ''
-        setFrame(framedUrl(path, frameChoice.origin) + hash)
+        setFrame(framedUrl(path, frameChoice.origin))
       } catch {
         if (!cancelled) setError('That game could not be opened.')
       }
