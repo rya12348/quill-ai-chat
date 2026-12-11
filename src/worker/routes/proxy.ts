@@ -5,7 +5,7 @@ import { privateJson } from '../auth'
 import { now } from '../db'
 import { RATE_WINDOWS, rateLimit, tooManyRequests } from '../rate-limit'
 import type { AppContext } from '../env'
-import { isWebProxyToken, normalizeSiteUrl, webProxyPath, webProxyToken } from '../site-proxy'
+import { normalizeSiteUrl, webProxyPath, webProxyToken } from '../site-proxy'
 
 export const proxy = new Hono<AppContext>()
 
@@ -43,31 +43,12 @@ proxy.post('/session', async (c) => {
   const page = { finalUrl: target, title: host === 'google.com' ? 'Google' : host }
 
   const db = c.get('db')
+  const token = webProxyToken()
   const createdAt = now()
-  // The same person opening the same site again gets the token they already
-  // have, for twelve hours. The token sits in every asset address, so a fresh
-  // one made the browser fetch every file again on each visit: the same page
-  // cost 27 Worker requests cold and 22 warm. With one address per person and
-  // site, the browser serves those files from its own cache instead, and the
-  // site's own login survives between visits.
-  const reused = await db
-    .prepare(
-      `SELECT token FROM build_embeds
-        WHERE owner_sub = ? AND url = ?
-          AND message_id >= 'proxy-tool:' AND message_id < 'proxy-tool;'
-          AND created_at > ?
-        ORDER BY created_at DESC LIMIT 1`,
-    )
-    .bind(c.get('user').sub, page.finalUrl, createdAt - 12 * 60 * 60 * 1_000)
-    .first<{ token: string }>()
-    .catch(() => null)
-  const token = reused?.token && isWebProxyToken(reused.token) ? reused.token : webProxyToken()
-  if (!reused) {
-    await db
-      .prepare(`INSERT INTO build_embeds (token, message_id, owner_sub, url, created_at) VALUES (?, ?, ?, ?, ?)`)
-      .bind(token, `proxy-tool:${crypto.randomUUID()}`, c.get('user').sub, page.finalUrl, createdAt)
-      .run()
-  }
+  await db
+    .prepare(`INSERT INTO build_embeds (token, message_id, owner_sub, url, created_at) VALUES (?, ?, ?, ?, ?)`)
+    .bind(token, `proxy-tool:${crypto.randomUUID()}`, c.get('user').sub, page.finalUrl, createdAt)
+    .run()
   // Standalone proxy capabilities are not tied to a saved message, so expire
   // them instead of keeping every visited URL valid forever. Build tokens stay
   // attached to their message and are removed with it.
