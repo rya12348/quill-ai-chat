@@ -1,7 +1,7 @@
 import { ArrowLeft, ChevronRight, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { ADSTERRA_VIDEO, sponsoredOfferPair } from '../../shared/ads'
+import { ADCASH_VIDEO, sponsoredOfferPair } from '../../shared/ads'
 import { siteIconFallback, siteIconPath, type InkSite } from '../../shared/sites'
 import { openSponsoredWindow } from '../lib/sponsored-tab'
 import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
@@ -116,7 +116,7 @@ export function AppGate({
                 onClick={() => setWatching(true)}
                 className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-control border border-line text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
               >
-                Watch a {ADSTERRA_VIDEO.minSeconds}-second video instead
+                Watch a {ADCASH_VIDEO.minSeconds}-second video instead
               </button>
             )}
           </div>

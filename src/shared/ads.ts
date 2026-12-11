@@ -48,15 +48,33 @@ export const AD_NETWORK_TAGS: AdNetworkTag[] = [
  * `tag` stays empty, so no reward button appears and nobody meets a video that
  * never starts.
  */
-export const ADSTERRA_VIDEO = {
-  tag: '',
+/**
+ * The rewarded video, from Adcash.
+ *
+ * Zone 12546478 on website 1677820 (www.inkbrowser.dpdns.org), a Video Slider
+ * zone created in the Adcash dashboard on 11.12.2026. Adcash prints two
+ * snippets for it:
+ *
+ *   <script id="aclib" src="//acscdn.com/script/aclib.js"></script>
+ *   <script>aclib.runVideoSlider({ zoneId: '12546478' });</script>
+ *
+ * Adsterra has no video format for this account (its units are Popunder, Native
+ * Banner, Banner, Smartlink and Social Bar), so the video comes from Adcash.
+ * The library loads on the first watch, not with every page: the reward is rare
+ * and a script on every load would cost a request.
+ */
+export const ADCASH_VIDEO = {
+  /** The Adcash library, once per tab. */
+  library: 'https://acscdn.com/script/aclib.js',
+  /** The Video Slider zone. */
+  zoneId: '12546478',
   containerId: 'ink-video-preroll',
   minSeconds: 20,
 }
 
 /** True when a video unit exists, so a reward may be offered at all. */
 export function rewardedVideoOn(): boolean {
-  return ADSTERRA_VIDEO.tag.trim().length > 0
+  return ADCASH_VIDEO.library.trim().length > 0 && ADCASH_VIDEO.zoneId.trim().length > 0
 }
 
 /**

@@ -1,7 +1,7 @@
 import { ArrowLeft, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { ADSTERRA_VIDEO, sponsoredOfferPath } from '../../shared/ads'
+import { ADCASH_VIDEO, sponsoredOfferPath } from '../../shared/ads'
 import { gameThumbUrl, type CatalogGame } from '../../shared/games'
 import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
 
@@ -96,7 +96,7 @@ export function GameGate({
                 onClick={() => setWatching(true)}
                 className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-control border border-line text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
               >
-                Watch a {ADSTERRA_VIDEO.minSeconds}-second video instead
+                Watch a {ADCASH_VIDEO.minSeconds}-second video instead
               </button>
             )}
           </div>

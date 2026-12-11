@@ -2,15 +2,17 @@ import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { ADSTERRA_VIDEO, rewardedVideoOn } from '../../shared/ads'
+import { ADCASH_VIDEO, rewardedVideoOn } from '../../shared/ads'
 
 /**
  * The rewarded video: an ad a person asked for, and the seconds that pay for it.
  *
- * Adsterra's Video pre-roll fills the container when its tag is set. The tag
- * itself reports nothing back to the page, so the reward is counted here: the
- * seconds in `ADSTERRA_VIDEO.minSeconds` start when the video opens, and the
- * person is told how many are left. Closing early keeps the reward.
+ * Adcash's Video Slider plays in its own player over the page when
+ * `aclib.runVideoSlider` runs, so this dialog is the frame around it: the label,
+ * the countdown and the close button. The tag reports nothing back, so the
+ * reward is counted here: the seconds in `ADCASH_VIDEO.minSeconds` start when
+ * the ad opens, and the person is told how many are left. Closing early keeps
+ * the reward.
  *
  * Nothing renders on the site while `tag` is empty — no button, no empty frame.
  * A local run can pass `?reward=demo` to watch a stand-in and check the flow.
@@ -44,28 +46,33 @@ export function RewardedVideo({
   // parent re-renders and hands over a new function.
   const reward = useRef(onReward)
   reward.current = onReward
-  const [left, setLeft] = useState(ADSTERRA_VIDEO.minSeconds)
+  const [left, setLeft] = useState(ADCASH_VIDEO.minSeconds)
 
   useEffect(() => {
     if (DEMO) return
-    const node = holder.current
-    if (!node) return
-    const script = document.createElement('script')
-    script.async = true
-    // Adsterra's own attribute, as on the native card: it keeps their tag out
-    // of other libraries' deferred passes. Copied, not added to.
-    script.dataset.cfasync = 'false'
-    script.src = ADSTERRA_VIDEO.tag
-    node.appendChild(script)
-    return () => {
-      node.replaceChildren()
+    const play = () => {
+      const aclib = (window as { aclib?: { runVideoSlider: (options: { zoneId: string }) => void } }).aclib
+      aclib?.runVideoSlider({ zoneId: ADCASH_VIDEO.zoneId })
     }
+    // One library per tab: a second copy would start the player twice.
+    const existing = document.getElementById('aclib') as HTMLScriptElement | null
+    if (existing) {
+      if ((window as { aclib?: unknown }).aclib) play()
+      else existing.addEventListener('load', play, { once: true })
+      return
+    }
+    const script = document.createElement('script')
+    script.id = 'aclib'
+    script.async = true
+    script.src = ADCASH_VIDEO.library
+    script.addEventListener('load', play, { once: true })
+    document.head.appendChild(script)
   }, [])
 
   useEffect(() => {
     const started = Date.now()
     const timer = window.setInterval(() => {
-      const rest = Math.max(0, ADSTERRA_VIDEO.minSeconds - Math.floor((Date.now() - started) / 1_000))
+      const rest = Math.max(0, ADCASH_VIDEO.minSeconds - Math.floor((Date.now() - started) / 1_000))
       setLeft(rest)
       if (rest === 0) {
         window.clearInterval(timer)
@@ -102,12 +109,12 @@ export function RewardedVideo({
       </div>
       <div
         ref={holder}
-        id={ADSTERRA_VIDEO.containerId}
+        id={ADCASH_VIDEO.containerId}
         className="grid min-h-0 flex-1 place-items-center overflow-hidden rounded-card bg-black text-center"
       >
         {DEMO && (
           <p className="max-w-[320px] px-6 text-[13px] leading-relaxed text-white/60">
-            Test video, {left}s left. A local run loads no real ad; the same dialog shows Adsterra's pre-roll on the site.
+            Test video, {left}s left. A local run loads no real ad; the same dialog runs the Adcash video slider on the site.
           </p>
         )}
       </div>
