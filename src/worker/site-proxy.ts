@@ -2196,7 +2196,7 @@ function addLoadingState(html: string): string {
  * loader while fifteen ad frames fight over the main thread. The tags are
  * dropped before the page is rewritten; the page's own scripts are untouched.
  */
-const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|google-analytics\.com|adtrafficquality\.google|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms)$/i
+const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|google-analytics\.com|adtrafficquality\.google|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com)$/i
 // Consent banners (OneTrust, CookieLaw) are not on this list on purpose: their
 // script is what draws the banner, and a page whose banner never appears can
 // leave the document behind a modal it cannot dismiss.

@@ -54,12 +54,6 @@ const FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|
 // keepable as its art.
 const VERSIONED_FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|js|mjs|css|json|txt|xml)$/i
 const TOKEN_LENGTH = 48
-// Scripts and styles from a browsed site are kept for six hours and no longer:
-// a site can ship a new app.js under the address the old one had, and a session
-// lives far shorter than that. Without this a game's bundle was fetched through
-// the Worker again on every play, one counted request per file.
-const CODE = /\.(?:js|mjs|css)$/i
-const CODE_TTL = 6 * 60 * 60 * 1000
 
 self.addEventListener('install', () => {
   void self.skipWaiting()
@@ -99,7 +93,11 @@ function keyFor(url) {
 /** True for the addresses that hold a file rather than a page or an answer. */
 function keepable(url) {
   const path = url.pathname
-  if (path.indexOf('/api/web-proxy/') === 0) return path.indexOf('/p/') !== -1 && (FILE.test(path) || CODE.test(path))
+  // A browsed site's own files are left to the browser's HTTP cache. It is the
+  // one cache that always answers: the Worker names the file, so the second
+  // visit is served from the device with no request at all, and a file the site
+  // replaced is fetched again when its life runs out.
+  if (path.indexOf('/api/web-proxy/') === 0) return false
   if (path.indexOf('/api/poki-game/') === 0 || path.indexOf('/api/poki-play/') === 0) return VERSIONED_FILE.test(path)
   if (path.indexOf('/api/poki-cdn/') === 0) return FILE.test(path)
   return false
@@ -124,15 +122,34 @@ async function keep(cache, key, response) {
   for (const entry of dated.slice(0, keys.length - TARGET_FILES)) await cache.delete(entry[1])
 }
 
+/**
+ * A script, style, image or font tag asks in `no-cors` mode, so a plain
+ * `fetch(request)` answers with an opaque response: status 0 and no headers.
+ * Nothing can be kept from that, which is why a game's files were still asked
+ * for again on every play. Ask again in `cors` mode — the proxy answers every
+ * address with the calling origin echoed, so the same bytes come back
+ * readable — and keep those.
+ */
+async function readable(request) {
+  let response = await fetch(request)
+  if (response.type !== 'opaque') return response
+  try {
+    const cors = await fetch(new Request(request.url, { mode: 'cors', credentials: 'omit', redirect: 'follow' }))
+    if (cors.type !== 'opaque') return cors
+  } catch {
+    /* a host that refuses cors keeps its opaque answer, and nothing is kept */
+  }
+  return response
+}
+
 async function serve(event, request, key) {
   const cache = await caches.open(CACHE)
   const held = await cache.match(key)
-  const ttl = CODE.test(new URL(request.url).pathname) ? CODE_TTL : TTL
   if (held) {
     const keptAt = Number(held.headers.get(AT)) || 0
-    if (keptAt && Date.now() - keptAt < ttl) return held
+    if (keptAt && Date.now() - keptAt < TTL) return held
   }
-  const response = await fetch(request)
+  const response = await readable(request)
   if (response.ok) event.waitUntil(keep(cache, key, response.clone()).catch(() => {}))
   return response
 }

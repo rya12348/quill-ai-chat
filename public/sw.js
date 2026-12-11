@@ -135,12 +135,6 @@ const POKI_FILE = /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|
 // a JSON response is still left live: those can answer differently tomorrow.
 const GAME_TYPE =
   /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font|octet-stream|gltf-binary|vnd\.unityweb|unity)/i
-// A browsed site's scripts and styles used to be left live, because a site can
-// ship a new app.js under the address the old one had. They are kept now, for
-// six hours only: the session token they sit behind lasts no longer than that
-// in practice, and a game's bundle is what a second play kept re-downloading.
-const GAME_CODE = /\.(?:js|mjs|css|json)$/i
-const GAME_CODE_TTL = 6 * 60 * 60 * 1000
 
 // Poki's own files are asked for through the same trick: the game's id and
 // version are in the path, the session token in front of them is not part of
@@ -174,21 +168,36 @@ async function keepGameFile(key, response) {
   for (const [, request] of dated.slice(0, keys.length - GAME_FILES_TARGET)) await cache.delete(request)
 }
 
+/**
+ * A subresource tag asks in `no-cors` mode, so a plain `fetch(request)` hands
+ * back an opaque response that nothing can be kept from. Ask again in `cors`
+ * mode, which the proxy answers with the calling origin echoed, and keep that.
+ */
+async function readable(request) {
+  let response = await fetch(request)
+  if (response.type !== 'opaque') return response
+  try {
+    const cors = await fetch(new Request(request.url, { mode: 'cors', credentials: 'omit', redirect: 'follow' }))
+    if (cors.type !== 'opaque') return cors
+  } catch {
+    /* a host that refuses cors keeps its opaque answer, and nothing is kept */
+  }
+  return response
+}
+
 async function cacheFirstGameFile(event, request, url) {
   const key = gameKeyFor(url)
-  const code = url.pathname.startsWith('/api/web-proxy/') && GAME_CODE.test(url.pathname)
-  const ttl = code ? GAME_CODE_TTL : GAME_TTL
   try {
     const cache = await caches.open(GAME_CACHE)
     const held = await cache.match(key)
     if (held) {
       const keptAt = Number(held.headers.get(GAME_KEPT_AT) ?? 0)
-      if (keptAt && Date.now() - keptAt < ttl) return held
+      if (keptAt && Date.now() - keptAt < GAME_TTL) return held
     }
-    const response = await fetch(request)
+    const response = await readable(request)
     const type = (response.headers.get('content-type') || '').toLowerCase()
     const pattern = url.pathname.startsWith('/api/poki-game/') ? POKI_FILE : GAME_FILE
-    if (response.ok && (pattern.test(url.pathname) || GAME_TYPE.test(type) || code)) {
+    if (response.ok && (pattern.test(url.pathname) || GAME_TYPE.test(type))) {
       event.waitUntil(keepGameFile(key, response.clone()).catch(() => {}))
     }
     return response
@@ -335,9 +344,9 @@ self.addEventListener('fetch', (event) => {
   // document itself carries the session and stays live, and a range request is
   // a seek inside a media file rather than a file worth keeping.
   if (url.pathname.startsWith('/api/web-proxy/')) {
-    if (request.method === 'GET' && url.pathname.includes('/p/') && !request.headers.get('range')) {
-      event.respondWith(cacheFirstGameFile(event, request, url))
-    }
+    // Left to the browser's own HTTP cache. It answers without a request, which
+    // is what this costs the daily budget, and its life is set by the Worker's
+    // cache-control rather than by a cache this worker has to maintain.
     return
   }
 

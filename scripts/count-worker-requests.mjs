@@ -18,13 +18,28 @@ async function measure(label, settleMs) {
   // The frame host serves the proxied page and its files, so both origins count.
   const appOrigin = BASE.replace(/^https?:\/\//, '').replace(/^www\./, '')
   const isWorker = (u) => /^(?:https?:)?\/\/[^/]*/.test(u) && new URL(u).hostname.endsWith(appOrigin) && /\/(?:api|auth)\//.test(new URL(u).pathname)
-  page.on('request', (r) => { if (isWorker(r.url())) hits.push(r.url()) })
-  page.on('requestfailed', (r) => { if (isWorker(r.url())) failed.push(r.url()) })
+  // A request Playwright reports is not necessarily one the Worker saw: the
+  // browser's disk cache answers many of them, and those cost nothing. Count
+  // only what went to the network, which is what Cloudflare bills.
+  const urls = new Map()
+  const cdp = await ctx.newCDPSession(page)
+  await cdp.send('Network.enable')
+  cdp.on('Network.requestWillBeSent', (e) => urls.set(e.requestId, e.request.url))
+  cdp.on('Network.loadingFailed', (e) => {
+    const u = urls.get(e.requestId)
+    if (u && isWorker(u)) failed.push(u)
+  })
+  cdp.on('Network.responseReceived', (e) => {
+    const u = e.response.url
+    if (!isWorker(u)) return
+    if (e.response.fromDiskCache || e.response.fromServiceWorker || e.response.fromPrefetchCache) return
+    hits.push(u)
+  })
   if (process.env.HDRS) {
     page.on('response', async (r) => {
       if (!/\/api\/web-proxy\/[^/]+\/p\/.*\.(?:css|js)/.test(r.url())) return
       const h = await r.allHeaders().catch(() => ({}))
-      console.log('   hdr', new URL(r.url()).pathname.split('/p/')[1].slice(0, 34), '| cc:', h['cache-control'], '| vary:', h.vary, '| age:', h.age, '| cf:', h['cf-cache-status'])
+      console.log('   hdr', new URL(r.url()).pathname.split('/p/')[1].slice(0, 34), '| cc:', h['cache-control'], '| kept:', h['x-ink-kept'], '| vary:', h.vary, '| age:', h.age, '| cf:', h['cf-cache-status'])
     })
   }
   await page.goto(BASE + target, { waitUntil: 'domcontentloaded', timeout: 90000 })
