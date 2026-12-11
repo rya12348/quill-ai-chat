@@ -26,6 +26,9 @@ export const CLASSICS: ClassicGame[] = [
   { slug: "gta-3", title: "GTA 3", category: 'Action', url: "https://iii.quenq.com/", cover: '/game-covers/gta-3.jpg' },
   { slug: "gta-san-andreas", title: "GTA San Andreas", category: 'Action', url: "https://teozeng.dev/web-gta/", cover: '/game-covers/gta-san-andreas.webp' },
   { slug: "gta-vice-city", title: "GTA Vice City", category: 'Action', url: "https://vc.quenq.com/", cover: '/game-covers/gta-vice-city.jpg' },
+  // The GBA port in an IodineGBA launcher. The game is chosen by the URL's `#`
+  // part, and `Arcade` keeps it by opening the page as a proxy sub-path.
+  { slug: "fifa-2004", title: "FIFA 2004", category: 'Sports', url: "https://bobzgames.github.io/GBA/launcher.html#fifa4", cover: '/game-covers/fifa-2004.jpg' },
   { slug: "minecraft", title: "Minecraft Classic", category: 'Simulation', url: "https://db2.duckmath.org/2026/more/duckcraft/index.html", cover: '/game-covers/minecraft.webp' },
   { slug: "plants-vs-zombies", title: "Plants vs Zombies", category: 'Puzzle', url: "https://classroomlesson.github.io/basic-ruffle-player/html/pvz/index.html", cover: '/game-covers/plants-vs-zombies.webp' },
   { slug: "five-nights-at-freddys", title: "Five Nights at Freddy's", category: 'Horror', url: "https://classroomlesson.github.io/basic-ruffle-player/html/fnaf/index.html", cover: '/game-covers/five-nights-at-freddys.webp' },

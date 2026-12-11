@@ -18,7 +18,15 @@ import {
   type CatalogGame,
 } from '../../shared/games'
 import { useFrameOrigin } from '../lib/useFrameOrigin'
-import { INK_SITES, isStaticAppPath, siteIconFallback, siteIconPath, sitePath, type InkSite } from '../../shared/sites'
+import {
+  appCode,
+  INK_SITES,
+  isStaticAppPath,
+  siteIconFallback,
+  siteIconPath,
+  sitePath,
+  type InkSite,
+} from '../../shared/sites'
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
 import { AdSlot } from '../components/AdSlot'
@@ -34,6 +42,42 @@ function framedUrl(path: string, contentOrigin: string | undefined): string {
   } catch {
     return path
   }
+}
+
+/**
+ * One count for the shelf's "playing today" numbers, for a game or an app.
+ *
+ * Fire and forget: a refused count is not a reason to stop a game or an app.
+ */
+function countStart(code: string): void {
+  void fetch('/api/plays', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code }),
+    keepalive: true,
+  }).catch(() => undefined)
+}
+
+/**
+ * A page that picks its game from the URL's `#` part needs its fragment kept.
+ *
+ * The session's document is served at `/api/web-proxy/<token>`, and that
+ * document's own script replaces its address before a launcher reads it, so a
+ * fragment put on it is gone by the time the page runs (`#fifa4` arrived empty
+ * and the player answered "Invalid game request!"). A `/p/` sub-path is a plain
+ * file request served as-is: the fragment survives there.
+ */
+function keepFragment(path: string, target: string): string {
+  let url: URL
+  try {
+    url = new URL(target)
+  } catch {
+    return path
+  }
+  if (!url.hash) return path
+  const search = url.search ? `?q=${encodeURIComponent(url.search.slice(1))}` : ''
+  return `${path}/p/${url.protocol.replace(':', '')}/${url.host}${url.pathname}${search}${url.hash}`
 }
 
 /** Tiles rendered at a time. The whole catalogue at once would stall a Chromebook. */
@@ -109,7 +153,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           setError(body?.message || 'That game could not be opened.')
           return
         }
-        setFrame(framedUrl(path, frameChoice.origin))
+        setFrame(framedUrl(keepFragment(path, target), frameChoice.origin))
       } catch {
         if (!cancelled) setError('That game could not be opened.')
       }
@@ -232,7 +276,15 @@ function useNearViewport<T extends HTMLElement>(margin = '150px') {
 }
 
 /** One app tile: the icon, then the name under it, the way a home screen does it. */
-function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path: string) => void }) {
+function AppTile({
+  site,
+  onOpen,
+  plays,
+}: {
+  site: InkSite
+  onOpen: (site: InkSite, path: string) => void
+  plays?: number
+}) {
   // Zero asks for the built file (a static asset: the CDN answers it, the Worker
   // is never run), one asks the Worker for a host the build did not cover, two
   // shows the monogram. A shelf used to spend one counted request per tile here.
@@ -268,6 +320,13 @@ function AppTile({ site, onOpen }: { site: InkSite; onOpen: (site: InkSite, path
       <span className="line-clamp-2 w-full text-center text-[12.5px] font-medium leading-tight text-muted transition-colors group-hover:text-fg">
         {site.name}
       </span>
+      {/* An app nobody opened today says nothing, so it shows no count at all. */}
+      {plays ? (
+        <span className="inline-flex items-center gap-1 text-[10.5px] font-medium leading-none text-faint">
+          <Flame className="size-2.5" />
+          {plays} today
+        </span>
+      ) : null}
     </>
   )
 
@@ -381,7 +440,7 @@ function Tile({
  * Omegle is the app people open first, and the row at the top of the page is
  * where they look for it. The tile opens the gate, like the small app tiles do.
  */
-function AppBanner({ site, onOpen }: { site: InkSite; onOpen: () => void }) {
+function AppBanner({ site, onOpen, plays }: { site: InkSite; onOpen: () => void; plays?: number }) {
   const icon = site.icon ?? siteIconPath(site.url ?? '')
   return (
     <button
@@ -417,6 +476,14 @@ function AppBanner({ site, onOpen }: { site: InkSite; onOpen: () => void }) {
           App
         </span>
       </span>
+      {/* The same badge a top game carries, so "how many people are here" reads
+          the same on an app as on a game. */}
+      {plays ? (
+        <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+          <Flame className="size-2.5" />
+          {plays} today
+        </span>
+      ) : null}
     </button>
   )
 }
@@ -609,6 +676,8 @@ export function Arcade() {
         site={gate.site}
         onOpen={() => {
           const path = gate.path
+          // Opening the app is what counts, the same as a game's start.
+          countStart(appCode(gate.site))
           setGate(null)
           // A page the host serves itself is a document, not a route, so the
           // browser has to ask for it rather than the router.
@@ -626,15 +695,7 @@ export function Arcade() {
         game={playing}
         onStart={() => {
           setStarted(true)
-          // One count for the shelf's "playing today" numbers. Fire and forget:
-          // a refused count is not a reason to stop a game.
-          void fetch('/api/plays', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ code: gameCode(playing) }),
-            keepalive: true,
-          }).catch(() => undefined)
+          countStart(gameCode(playing))
           // The game has taken over the screen, which is one page view the
           // shelf would otherwise never get: without this a long session paid a
           // single impression, on the way in.
@@ -685,7 +746,11 @@ export function Arcade() {
             </h2>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {topApp && (
-                <AppBanner site={topApp} onOpen={() => setGate({ site: topApp, path: sitePath(topApp) })} />
+                <AppBanner
+                  site={topApp}
+                  plays={counts.get(appCode(topApp))}
+                  onOpen={() => setGate({ site: topApp, path: sitePath(topApp) })}
+                />
               )}
               {TOP_GAMES.map((game) => (
                 <Tile key={game.slug} game={game} top plays={counts.get(gameCode(game))} />
@@ -703,7 +768,12 @@ export function Arcade() {
             </h2>
             <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(78px,1fr))] gap-x-2.5 gap-y-3 sm:grid-cols-[repeat(auto-fit,minmax(84px,1fr))] sm:gap-x-2.5 sm:gap-y-3">
               {shownApps.map((site) => (
-                <AppTile key={site.id} site={site} onOpen={(next, path) => setGate({ site: next, path })} />
+                <AppTile
+                  key={site.id}
+                  site={site}
+                  plays={counts.get(appCode(site))}
+                  onOpen={(next, path) => setGate({ site: next, path })}
+                />
               ))}
             </div>
           </section>
@@ -838,7 +908,7 @@ export function Arcade() {
                 Playing today
               </h2>
               <span className="text-[11.5px] text-faint">
-                {(live?.plays ?? 0).toLocaleString()} {(live?.plays ?? 0) === 1 ? 'start' : 'starts'}
+                {(live?.plays ?? 0).toLocaleString()} {(live?.plays ?? 0) === 1 ? 'play' : 'plays'}
               </span>
             </div>
             <div className="scrollbar-thin mt-2 flex gap-2 overflow-x-auto pb-1">
