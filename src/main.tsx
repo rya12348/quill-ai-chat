@@ -63,8 +63,33 @@ if (import.meta.env.PROD && !codespaces && canUseServiceWorker) {
      */
     const controlledBefore = Boolean(navigator.serviceWorker.controller)
     let reloading = false
+    /**
+     * One automatic reload per five minutes in this tab.
+     *
+     * The listener below fires once per page load, so a worker that keeps taking
+     * control turned into an update loop: load, claim, reload, load. Each lap is
+     * a full app boot — a dozen counted Worker requests — and one school day of
+     * laps is what exhausted the daily allowance. A tab that is already on the
+     * newest build loses nothing by waiting: the next focus check picks it up.
+     */
+    const RELOAD_KEY = 'ink.auto-reload'
+    const mayReload = () => {
+      let last = 0
+      try {
+        last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0)
+      } catch {
+        last = 0
+      }
+      if (Number.isFinite(last) && Date.now() - last < 5 * 60_000) return false
+      try {
+        sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+      } catch {
+        // Storage can be blocked; the in-page flag still stops a double reload.
+      }
+      return true
+    }
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!controlledBefore || reloading) return
+      if (!controlledBefore || reloading || !mayReload()) return
       reloading = true
       window.location.reload()
     })

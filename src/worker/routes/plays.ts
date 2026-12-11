@@ -70,9 +70,10 @@ plays.get('/', async (c) => {
       .bind(day)
       .first<{ plays: number }>(),
   ])
-  // Half a minute: the shelf is the same for everyone, and a count that lags by
-  // a few seconds is still a live count.
-  c.header('Cache-Control', 'public, max-age=30')
+  // Five minutes: the shelf is the same for everyone, and a count that lags by
+  // a few seconds is still a live count. The browser, not the Worker, answers a
+  // repeat read, and every repeat read is one counted request.
+  c.header('Cache-Control', 'public, max-age=300')
   return c.json({
     day,
     plays: Number(total?.plays ?? 0),

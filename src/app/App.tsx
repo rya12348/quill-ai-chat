@@ -156,9 +156,12 @@ function GuestEntry() {
     } catch {
       last = 0
     }
-    if (now - last < 60_000) {
+    if (now - last < 300_000) {
       // Asked once already in this tab and still signed out: let the person
-      // choose, rather than reloading in a loop.
+      // choose, rather than reloading in a loop. A failed hand-out on a school
+      // network used to retry every minute, and every retry was a counted
+      // request; five minutes is still faster than a person can be helped by a
+      // reload and costs a fifth of the requests.
       setFailed(true)
       return
     }
