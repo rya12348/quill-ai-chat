@@ -86,6 +86,16 @@ export function rewardedVideoOn(): boolean {
 }
 
 /**
+ * Whether the networks' own banner units may load at all.
+ *
+ * Off. These are the units that drop something over the page: the in-page push
+ * card, the vignette banner and the social bar. Every tag stays in
+ * `AD_NETWORK_TAGS` and every loader stays in place; set this to true to load
+ * them again. The sponsored click-throughs and the video unit are unaffected.
+ */
+export const NETWORK_BANNERS = false
+
+/**
  * Whether a banner unit may sit in the page.
  *
  * Off. Every other kind of ad stays: the in-page push card, the vignette, the

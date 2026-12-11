@@ -1,4 +1,12 @@
-import { AD_NETWORK_TAGS, type AdNetworkTag } from '../../shared/ads'
+import { AD_NETWORK_TAGS, NETWORK_BANNERS, type AdNetworkTag } from '../../shared/ads'
+
+/**
+ * The tags this build may load.
+ *
+ * The list above is unchanged; the switch decides whether any of it runs, so a
+ * site with no overlay banners keeps every loader and every address in place.
+ */
+const TAGS: AdNetworkTag[] = NETWORK_BANNERS ? AD_NETWORK_TAGS : []
 
 /**
  * Loads the networks' tags, once per tab.
@@ -146,7 +154,7 @@ export function installAdTags(): void {
   // The shelf and the games are never framed, but a preview or an embed must
   // not carry the network into somebody else's document.
   if (window.top !== window.self) return
-  if (AD_NETWORK_TAGS.length === 0) return
+  if (TAGS.length === 0) return
   if (installed) return
 
   installed = true
@@ -155,7 +163,7 @@ export function installAdTags(): void {
   clearBlocked()
   markLoaded()
   markLoadedAt()
-  for (const tag of AD_NETWORK_TAGS) appendTag(tag)
+  for (const tag of TAGS) appendTag(tag)
 }
 
 /** Takes this tag's element out, so re-attaching it cannot stack two runs. */
@@ -175,7 +183,7 @@ function askForAnotherCard(minGapMs: number): void {
   if (window.top !== window.self) return
   if (document.visibilityState !== 'visible') return
 
-  const repeatable = AD_NETWORK_TAGS.filter((tag) => tag.perPageView)
+  const repeatable = TAGS.filter((tag) => tag.perPageView)
   if (repeatable.length === 0) return
 
   // A route change during the first load is not a second page view.
