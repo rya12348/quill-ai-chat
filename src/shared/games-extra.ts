@@ -140,4 +140,9 @@ export const CLASSICS: ClassicGame[] = [
   { slug: "head-soccer", title: "Head Soccer", category: 'Sports', url: "https://classroomlesson.github.io/basic-ruffle-player/html/head_soccer/index.html", cover: '/game-covers/head-soccer.jpg' },
   { slug: "baseball-bros", title: "Baseball Bros", category: 'Sports', url: "https://classroomlesson.github.io/basic-ruffle-player/html/baseball_bros/index.html", cover: '/game-covers/baseball-bros.jpg' },
   { slug: "football-bros", title: "Football Bros", category: 'Sports', url: "https://classroomlesson.github.io/basic-ruffle-player/html/football_bros/index.html", cover: '/game-covers/football-bros.jpg' },
+  // The Game Boy Advance version of FIFA Football 2004, in an IodineGBA player
+  // that reads the game's name from the URL's hash (`#fifa4`) and loads its own
+  // copy from `Binaries/fifa4.gba`. The PC and PS2 releases need an install, so
+  // this is the only version a tab can play.
+  { slug: "fifa-2004", title: "FIFA 2004", category: 'Sports', url: "https://bobzgames.github.io/GBA/launcher.html#fifa4", cover: '/game-covers/fifa-2004.jpg' },
 ]
