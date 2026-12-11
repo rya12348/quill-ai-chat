@@ -2,9 +2,9 @@
 #
 # Both paths are on Ink's own origin so the network's address never appears in
 # the page, in history, or in a link a classroom filter can read. The page picks
-# between them per click (`sponsoredOfferPath()` in src/shared/ads.ts), so half
-# the clicks go to each network and neither can be left holding all of them
-# while it is dry.
+# between them per click (`sponsoredOfferPath()` in src/shared/ads.ts): most clicks
+# go to the network that pays more, and the other keeps a small share so it is
+# still a working backup when one goes dry.
 #
 # These rules are why the split is two paths and not one path with a choice
 # inside: a static redirect cannot rotate, and it answers before the Worker, so

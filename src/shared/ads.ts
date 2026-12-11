@@ -104,31 +104,41 @@ export const SPONSORED_OFFER_URL = 'https://uplcm.com/4/12398553'
 export const SPONSORED_OFFER_2_URL = 'https://asiafilm.org/4/25a532a52d05aaef20a1023c3b332bbe'
 
 /**
- * Two networks, one click each.
+ * Two networks, not an even split.
  *
- * A smartlink goes dry for a geo, an hour or a whole day while the other keeps
- * paying, and splitting the clicks is also how you learn which one pays this
- * audience better without buying traffic.
+ * Adsterra was making about seven times what Monetag made from the same clicks,
+ * so most clicks go to Adsterra. Monetag keeps a small share: it is the backup
+ * when Adsterra goes dry for a geo or an hour, and it is the only way to notice
+ * that it started paying better. Change this one number when the balances say
+ * something else.
  *
  * The split happens here — two paths, one per network — rather than inside the
  * Worker picking between two addresses, because `public/_redirects` answers
  * `/go/*` before the Worker ever sees it. A path the static rule owns cannot
  * rotate; two paths can, whether or not the Worker is attached.
  */
-export const SPONSORED_OFFER_PATHS = ['/go/offer', '/go/offer2'] as const
+export const SPONSORED_OFFER_ADSTERRA_SHARE = 0.85
+
+const MONETAG_OFFER_PATH = '/go/offer'
+const ADSTERRA_OFFER_PATH = '/go/offer2'
+
+export const SPONSORED_OFFER_PATHS = [MONETAG_OFFER_PATH, ADSTERRA_OFFER_PATH] as const
 
 /** Whichever network this click goes to. Random, no state, no request. */
 export function sponsoredOfferPath(): string {
-  return SPONSORED_OFFER_PATHS[Math.floor(Math.random() * SPONSORED_OFFER_PATHS.length)]
+  return Math.random() < SPONSORED_OFFER_ADSTERRA_SHARE ? ADSTERRA_OFFER_PATH : MONETAG_OFFER_PATH
 }
 
 /**
  * Both click-throughs in the order a two-step gate spends them.
  *
- * The pair is chosen once per sheet so the two networks split the clicks and the
- * links do not change under a finger already moving towards them.
+ * The first press is the one everybody makes, so it goes to the network that
+ * pays more. The second still goes to the other one, so it keeps getting traffic
+ * and its numbers stay readable. The pair is chosen once per sheet so the links
+ * do not change under a finger already moving towards them.
  */
 export function sponsoredOfferPair(): [string, string] {
-  const [first, second] = SPONSORED_OFFER_PATHS
-  return Math.random() < 0.5 ? [first, second] : [second, first]
+  return Math.random() < SPONSORED_OFFER_ADSTERRA_SHARE
+    ? [ADSTERRA_OFFER_PATH, MONETAG_OFFER_PATH]
+    : [MONETAG_OFFER_PATH, ADSTERRA_OFFER_PATH]
 }
