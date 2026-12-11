@@ -28,13 +28,15 @@
  * same $0.00 unit with extra scrolling.
  *
  * The game itself is still behind the Play press and the sponsor link is
- * `/go/offer` on this origin, so a crawler and a bounced visit cost nothing.
+ * `/go/offer2` (Adsterra) on this origin, so a crawler and a bounced visit cost
+ * nothing. The static page cannot rotate between the two networks, so it takes
+ * the one that pays more.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, SPONSORED_OFFER_PATH } from '../src/shared/ads'
+import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, ADSTERRA_OFFER_PATH } from '../src/shared/ads'
 import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
 
 /**
@@ -262,7 +264,7 @@ function page(game: CatalogGame): string {
       <div class="ad">
         <span>Sponsored</span>
         <div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>
-        <a class="offer" href="${SPONSORED_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
+        <a class="offer" href="${ADSTERRA_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
       </div>
       <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>
     ${PAGE_VIEW_TAG_SCRIPT}

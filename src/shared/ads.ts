@@ -120,7 +120,14 @@ export const SPONSORED_OFFER_2_URL = 'https://asiafilm.org/4/25a532a52d05aaef20a
 export const SPONSORED_OFFER_ADSTERRA_SHARE = 0.85
 
 const MONETAG_OFFER_PATH = '/go/offer'
-const ADSTERRA_OFFER_PATH = '/go/offer2'
+/**
+ * Adsterra's direct link.
+ *
+ * Exported for the places that cannot rotate: a generated `/play/` page is a
+ * static file, so its sponsor link takes the network that pays more rather than
+ * a coin toss it can never make.
+ */
+export const ADSTERRA_OFFER_PATH = '/go/offer2'
 
 export const SPONSORED_OFFER_PATHS = [MONETAG_OFFER_PATH, ADSTERRA_OFFER_PATH] as const
 
