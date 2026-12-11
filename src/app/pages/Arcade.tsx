@@ -531,7 +531,8 @@ export function Arcade() {
       }
     }
     void load()
-    const timer = window.setInterval(() => void load(), 60_000)
+    // Five minutes: the number is a count of today's plays, not a live score.
+    const timer = window.setInterval(() => void load(), 300_000)
     return () => {
       cancelled = true
       window.clearInterval(timer)

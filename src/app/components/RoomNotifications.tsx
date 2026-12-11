@@ -25,7 +25,7 @@ const POLL_INTERVAL_MS = 30_000
  * spent the whole 100,000 allowance. A hidden tab now asks once a minute, which
  * still brings a background notification inside a minute.
  */
-const HIDDEN_POLL_INTERVAL_MS = 60_000
+const HIDDEN_POLL_INTERVAL_MS = 120_000
 /**
  * A hidden tab stops asking altogether.
  *

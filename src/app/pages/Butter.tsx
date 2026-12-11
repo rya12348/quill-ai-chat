@@ -1196,7 +1196,7 @@ export function Butter() {
     void refreshRooms()
     // A minute, not twenty seconds: the door's room list is a menu, and one
     // poll a minute on a visible door is a third of the old cost.
-    return visibleInterval(() => void refreshRooms(), 60_000)
+    return visibleInterval(() => void refreshRooms(), 120_000)
   }, [code, refreshRooms])
 
   // Poll the table. The fuse is a wall-clock deadline, so the tab only has to

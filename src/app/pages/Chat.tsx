@@ -130,14 +130,13 @@ export function Chat() {
   // idle, poll the saved conversation with an ETag so another tab or device
   // appears without a manual browser reload. Pause the timer offline; the app's
   // reconnect probe refreshes active queries when the server answers again.
-  // A chat nobody has touched for five minutes stops asking as well: the timer
-  // is twelve seconds, which is five requests a minute against the free daily
-  // allowance for a page with nobody in front of it. The reply is still saved
-  // by the turn itself; this poll only picks up another device's change, and
-  // its revision check answers 304 without reading a message. Any input resumes
-  // it, and returning to the tab refetches at once.
+  // A chat nobody has touched for five minutes stops asking as well. The timer
+  // is twenty-five seconds: a 304 is cheap to answer but it is still a counted
+  // Worker request, and this poll only picks up another device's change. The
+  // reply is still saved by the turn itself. Any input resumes the poll, and
+  // returning to the tab refetches at once, so nothing waits for the timer.
   const awayFromChat = useIdle()
-  const page = useConversation(id, { refetchInterval: 12_000, paused: Boolean(turn) || offline || awayFromChat })
+  const page = useConversation(id, { refetchInterval: 25_000, paused: Boolean(turn) || offline || awayFromChat })
   const { data: projectData } = useProjects()
   const projects = projectData?.items ?? []
   const setConversationModel = useSetConversationModel()
