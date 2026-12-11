@@ -20,6 +20,12 @@ export type ClassicGame = {
   url: string
   /** Baked cover under `public/`. */
   cover: string
+  /**
+   * The PC keys the page's own emulator maps to its buttons, when that map is
+   * not the GBA launcher's. `Arcade` prints these under the picture, because a
+   * console game says "A: Select" and a keyboard has no A.
+   */
+  keys?: { a: string; b: string; start: string; select: string }
 }
 
 export const CLASSICS: ClassicGame[] = [
@@ -30,8 +36,17 @@ export const CLASSICS: ClassicGame[] = [
   // part, and `Arcade` keeps it by opening the page as a proxy sub-path.
   { slug: "fifa-2004", title: "FIFA 2004", category: 'Sports', url: "https://bobzgames.github.io/GBA/launcher.html#fifa4", cover: '/game-covers/fifa-2004.jpg' },
   // The Nintendo DS game in an EmulatorJS page. FIFA 2010 never came out on the
-  // Game Boy Advance, so the 2004 tile's launcher above cannot carry it.
-  { slug: "fifa-2010", title: "FIFA 2010", category: 'Sports', url: "https://emulatorgames.onl/nds-fifa-soccer-10", cover: '/game-covers/fifa-2010.jpg' },
+  // Game Boy Advance, so the 2004 tile's launcher above cannot carry it. This
+  // page keeps EmulatorJS's own map: Z is A and X is B, the reverse of the GBA
+  // launcher, so the keys under the picture have to say so.
+  {
+    slug: "fifa-2010",
+    title: "FIFA 2010",
+    category: 'Sports',
+    url: "https://emulatorgames.onl/nds-fifa-soccer-10",
+    cover: '/game-covers/fifa-2010.jpg',
+    keys: { a: 'Z', b: 'X', start: 'Enter', select: 'V' },
+  },
   { slug: "minecraft", title: "Minecraft Classic", category: 'Simulation', url: "https://db2.duckmath.org/2026/more/duckcraft/index.html", cover: '/game-covers/minecraft.webp' },
   { slug: "plants-vs-zombies", title: "Plants vs Zombies", category: 'Puzzle', url: "https://classroomlesson.github.io/basic-ruffle-player/html/pvz/index.html", cover: '/game-covers/plants-vs-zombies.webp' },
   { slug: "five-nights-at-freddys", title: "Five Nights at Freddy's", category: 'Horror', url: "https://classroomlesson.github.io/basic-ruffle-player/html/fnaf/index.html", cover: '/game-covers/five-nights-at-freddys.webp' },

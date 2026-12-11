@@ -210,6 +210,9 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
    * the frame's own mapping has to be on screen or the game looks broken.
    */
   const consoleKeys = Boolean(game.url)
+  // The GBA launcher keeps X as A and Z as B; an EmulatorJS page (the DS game)
+  // has them the other way round and says so in its own entry.
+  const keys = game.keys ?? { a: 'X', b: 'Z', start: 'Enter', select: 'Shift' }
 
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">
@@ -238,10 +241,10 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
       {consoleKeys && (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[11.5px] leading-none text-muted">
           <span>Click the picture, then use the keys:</span>
-          {/* X leads: a console game prints "A: Select" and only that key
+          {/* A leads: a console game prints "A: Select" and only that key
               answers it. Enter is Start, and Start does nothing on a menu. */}
           <span className="flex items-center gap-1 font-medium text-fg">
-            <Key strong>X</Key>= A, the key the game calls “A: Select”
+            <Key strong>{keys.a}</Key>= A, the key the game calls “A: Select”
           </span>
           <span className="flex items-center gap-1">
             <Key>↑</Key>
@@ -251,13 +254,13 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
             move
           </span>
           <span className="flex items-center gap-1">
-            <Key>Z</Key>= B (back)
+            <Key>{keys.b}</Key>= B (back)
           </span>
           <span className="flex items-center gap-1">
-            <Key>Enter</Key>= Start (pause only, it does not choose)
+            <Key>{keys.start}</Key>= Start (pause only, it does not choose)
           </span>
           <span className="flex items-center gap-1">
-            <Key>Shift</Key>= Select
+            <Key>{keys.select}</Key>= Select
           </span>
         </div>
       )}

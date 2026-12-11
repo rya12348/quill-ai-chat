@@ -29,7 +29,7 @@
  * six variations of one game. Everything after it is spread so sequels of the
  * same game are never stacked on top of each other.
  */
-import { CLASSICS } from './games-extra'
+import { CLASSICS, type ClassicGame } from './games-extra'
 import { GAMES, type ShelfGame } from './games.generated'
 import { siteCode } from './sites'
 
@@ -37,7 +37,7 @@ import { siteCode } from './sites'
  * A tile's game. Poki entries carry only their slug; a classic (see
  * `games-extra.ts`) also carries the page it plays and its baked cover.
  */
-export type CatalogGame = ShelfGame & { url?: string; cover?: string }
+export type CatalogGame = ShelfGame & { url?: string; cover?: string; keys?: ClassicGame['keys'] }
 
 /** Order the filter row renders in; anything unknown sorts after these. */
 export const GAME_CATEGORY_ORDER = [
