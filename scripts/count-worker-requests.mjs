@@ -20,6 +20,13 @@ async function measure(label, settleMs) {
   const isWorker = (u) => /^(?:https?:)?\/\/[^/]*/.test(u) && new URL(u).hostname.endsWith(appOrigin) && /\/(?:api|auth)\//.test(new URL(u).pathname)
   page.on('request', (r) => { if (isWorker(r.url())) hits.push(r.url()) })
   page.on('requestfailed', (r) => { if (isWorker(r.url())) failed.push(r.url()) })
+  if (process.env.HDRS) {
+    page.on('response', async (r) => {
+      if (!/\/api\/web-proxy\/[^/]+\/p\/.*\.(?:css|js)/.test(r.url())) return
+      const h = await r.allHeaders().catch(() => ({}))
+      console.log('   hdr', new URL(r.url()).pathname.split('/p/')[1].slice(0, 34), '| cc:', h['cache-control'], '| vary:', h.vary, '| age:', h.age, '| cf:', h['cf-cache-status'])
+    })
+  }
   await page.goto(BASE + target, { waitUntil: 'domcontentloaded', timeout: 90000 })
   try {
     const gate = page.getByText(/continue as guest/i).first()
