@@ -49,6 +49,7 @@ import {
   type PendingAttachment,
 } from '../lib/attachments'
 import { connectRoom, type RoomRealtimeStatus } from '../lib/realtime'
+import { setRoomRealtimeConnected } from '../lib/realtime-status'
 
 const timeFormatter = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const fullTimeFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -240,7 +241,11 @@ export function Room() {
   const selectedId = params.get('room')?.trim() || defaultRoomId
   const activeRoom = roomsQuery.data?.items.find((room) => room.id === selectedId)
   const [status, setStatus] = useState<RoomRealtimeStatus>('connecting')
-  const roomQuery = useRoom(selectedId, status === 'connected' ? 60_000 : 8_000)
+  // A live socket already paints every new message and reaction, so the
+  // snapshot is only a repair read: five minutes while connected, and twenty
+  // seconds while the socket is down. A minute and eight seconds were 1,440 and
+  // up to 10,800 counted Worker requests a day for one open room.
+  const roomQuery = useRoom(selectedId, status === 'connected' ? 300_000 : 20_000)
   const selectedName = roomQuery.data?.name ?? activeRoom?.name ?? (selectedId === ROOM_ID ? ROOM_NAME : 'Room')
   const send = useSendRoomMessage(selectedId)
   const setReaction = useSetRoomMessageReaction(selectedId)
@@ -390,6 +395,9 @@ export function Room() {
       room: selectedId,
       onStatus: (next) => {
         if (next !== 'closed') setStatus(next)
+        // The app-wide notifier asks the Worker less often while this socket
+        // carries the messages itself.
+        setRoomRealtimeConnected(selectedId, next === 'connected')
       },
       onEvent: (event) => {
         if (event.type === 'ready') {
@@ -433,7 +441,10 @@ export function Room() {
         }
       },
     })
-    return () => connection.close()
+    return () => {
+      connection.close()
+      setRoomRealtimeConnected(selectedId, false)
+    }
   }, [appendForRoom, noteIncoming, refetchRoom, roomsQuery.data?.defaultRoomId, roomsQuery.refetch, selectRoom, selectedId, selectedName, viewerId, viewerRoom])
 
   // Drop a message exactly when its retention window closes, even if no

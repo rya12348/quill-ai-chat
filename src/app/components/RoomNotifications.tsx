@@ -11,12 +11,13 @@ import { addAttention, clearAttention, setAttentionCount, setInviteAttention } f
 import { cx } from '../lib/cx'
 import { ensureBrowserNotificationPermission, getNotificationSettings, useNotificationSettings } from '../lib/notifications'
 import { startNotificationTabs, waitForVisibleNotificationTab, withNotificationClaim } from '../lib/notification-tabs'
+import { isRoomRealtimeConnected } from '../lib/realtime-status'
 
 const INCOMING_EVENT = 'ink:room:incoming'
 // One poll carries messages and invitations together. They used to be two
 // requests, every ten and fifteen seconds, and the pair was 85% of the free
 // daily request allowance.
-const POLL_INTERVAL_MS = 30_000
+const POLL_INTERVAL_MS = 60_000
 /**
  * A hidden tab asks far less often. These two polls were the largest single
  * charge on the free daily request allowance: every open Ink tab, visible or
@@ -45,6 +46,15 @@ const HIDDEN_STOP_MS = 3 * 60_000
  */
 const AWAY_POLL_INTERVAL_MS = 120_000
 /**
+ * How often a room page asks while its own socket is connected.
+ *
+ * The socket already delivers every message in the open room, so this poll only
+ * has to catch invitations and other rooms. A minute was 1,440 requests a day
+ * for a tab whose messages were never waiting on it; five minutes still brings
+ * an invitation inside a room without a reload.
+ */
+const CONNECTED_ROOM_POLL_MS = 300_000
+/**
  * A tab nobody has touched in this long is treated as hidden.
  *
  * A screen left open on a game, or a Chromebook closed without sleeping, still
@@ -65,7 +75,7 @@ const IDLE_AFTER_MS = 10 * 60_000
  */
 function pollOnDelay(
   task: () => Promise<void>,
-  options: { visibleMs: number; hiddenMs: number; firstMs: number },
+  options: { visibleMs: number | (() => number); hiddenMs: number; firstMs: number },
 ): () => void {
   let cancelled = false
   let running = false
@@ -77,8 +87,9 @@ function pollOnDelay(
   let lastInput = Date.now()
   const quiet = () => document.visibilityState !== 'visible' || Date.now() - lastInput > IDLE_AFTER_MS
   const stopped = () => document.visibilityState !== 'visible' && hiddenSince > 0 && Date.now() - hiddenSince > HIDDEN_STOP_MS
+  const visibleMs = () => (typeof options.visibleMs === 'function' ? options.visibleMs() : options.visibleMs)
   const delay = () =>
-    Math.min(300_000, (quiet() ? options.hiddenMs : options.visibleMs) * 2 ** Math.min(failures, 3))
+    Math.min(300_000, (quiet() ? options.hiddenMs : visibleMs()) * 2 ** Math.min(failures, 3))
   const schedule = (ms: number) => {
     window.clearTimeout(timer)
     timer = window.setTimeout(() => void run(), ms)
@@ -422,7 +433,16 @@ export function RoomNotifications() {
       {
         // A room or an open chat is where a notice is the product; everywhere
         // else it is a toast, and a minute late costs nothing.
-        visibleMs: chatSurface ? POLL_INTERVAL_MS : AWAY_POLL_INTERVAL_MS,
+        visibleMs: () => {
+          // An open room with a live socket needs nothing from this poll but its
+          // invitations, and the room page says when that socket is up.
+          if (chatSurface) {
+            const openRoom = roomFromLocation(locationRef.current) ?? ROOM_ID
+            if (isRoomRealtimeConnected(openRoom)) return CONNECTED_ROOM_POLL_MS
+            return POLL_INTERVAL_MS
+          }
+          return AWAY_POLL_INTERVAL_MS
+        },
         hiddenMs: HIDDEN_POLL_INTERVAL_MS,
         firstMs: 1_200,
       },

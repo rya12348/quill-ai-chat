@@ -32,6 +32,12 @@ const ASSET_CACHE = 'ink-proxy-assets-v2'
 // every other file.
 const CACHEABLE_FILE =
   /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|txt|xml)$/i
+// Many game servers serve a file with no extension, or with the type in the
+// header alone. A file is kept when its own type says it is code, a style, a
+// font, a picture, a sound or a binary blob, whatever its address ends in.
+// Documents are never kept: they carry the session.
+const CACHEABLE_TYPE =
+  /^(?:text\/(?:javascript|ecmascript|css)|application\/(?:javascript|ecmascript|x-javascript|wasm|json|octet-stream|vnd\.unityweb)|font\/|image\/|audio\/|model\/)/i
 
 // Kept for two weeks, twelve megabytes a file, four hundred files, oldest
 // dropped first. Without the caps a game's textures would eventually fill the
@@ -588,13 +594,13 @@ async function handleRequest(event) {
 
   if (!uv.route(event)) return fetch(event.request)
   const target = targetOf(event.request.url)
-  const cacheable =
-    target &&
-    event.request.method === 'GET' &&
-    event.request.mode !== 'navigate' &&
-    CACHEABLE_FILE.test(target.pathname)
-  if (cacheable) {
-    const held = await caches.match(event.request, { cacheName: ASSET_CACHE })
+  const cacheable = target && event.request.method === 'GET' && event.request.mode !== 'navigate'
+  // One cache entry per file, not per address. Games add a version or a random
+  // number to a file's address on every load ("game.js?v=2841") to defeat a
+  // cache; asking for the same bytes again is one counted Worker request.
+  const cacheKey = cacheable ? new Request(event.request.url.split('?')[0]) : undefined
+  if (cacheKey) {
+    const held = await caches.match(cacheKey, { cacheName: ASSET_CACHE })
     if (held && stillHeld(held)) {
       stats.cached += 1
       return held
@@ -615,8 +621,14 @@ async function handleRequest(event) {
       event.request.referrer,
       event.request.url,
     )
-    if (cacheable && final.ok && !(final.headers.get('content-type') || '').startsWith('text/html')) {
-      event.waitUntil(keepFile(event.request, final.clone()).catch(() => undefined))
+    const keptType = final.headers.get('content-type') || ''
+    if (
+      cacheKey &&
+      final.ok &&
+      !keptType.startsWith('text/html') &&
+      (CACHEABLE_FILE.test(target.pathname) || CACHEABLE_TYPE.test(keptType))
+    ) {
+      event.waitUntil(keepFile(cacheKey, final.clone()).catch(() => undefined))
     }
     return final
   } catch (error) {

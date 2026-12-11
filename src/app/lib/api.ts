@@ -107,7 +107,10 @@ export const useMe = () =>
     queryFn: () => api<Me>('/me'),
     retry: false,
     staleTime: 30_000,
-    refetchOnWindowFocus: true,
+    // Only this tab changes its own profile, and every such change rewrites the
+    // cache itself. Coming back to the window used to cost one counted Worker
+    // request per tab, all day, for an answer that could not differ.
+    refetchOnWindowFocus: false,
   })
 
 /** Private rooms come first, then public rooms; General stays the main room. */
@@ -125,7 +128,10 @@ export const useRooms = () =>
     // instead. Three minutes of staleness costs nothing anyone can see, and the
     // minute it used to spend was one request per open tab, all day.
     refetchInterval: 300_000,
-    refetchOnWindowFocus: true,
+    // A new room reaches this tab through realtime, the activity poll and every
+    // mutation of this tab. A focus refetch was one more counted Worker request
+    // per window switch for a list that was already right.
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   })
 
@@ -150,7 +156,9 @@ export function useRoom(roomId: string, refetchInterval = 300_000) {
     // background as well spent the free daily request allowance on a room
     // nobody was looking at.
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    // The room page already refreshes the snapshot when the tab comes back, so
+    // a focus refetch here was the same request made twice.
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   })
 }

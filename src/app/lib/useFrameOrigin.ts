@@ -5,8 +5,10 @@ import { contentOriginCandidates } from '../../shared/proxy-origin'
 /** How long a frame host has to answer before it counts as blocked. */
 const PROBE_TIMEOUT = 2500
 
-/** Where the frame loaded last time, remembered for this tab. */
+/** Where the frame loaded last time, remembered for the rest of the day. */
 const CACHE_KEY = 'ink:frame-origin'
+/** The probe is one counted Worker request, so it runs once a day at most. */
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 
 export type FrameOriginChoice = {
   /** The origin frames load from, or undefined to keep them on Ink's own origin. */
@@ -42,9 +44,11 @@ async function reachable(origin: string): Promise<boolean> {
 
 function cached(): FrameOriginChoice | null {
   try {
-    const value = window.sessionStorage.getItem(CACHE_KEY)
-    if (value === 'app') return { origin: undefined, ready: true }
-    if (value) return { origin: value, ready: true }
+    const held = JSON.parse(window.localStorage.getItem(CACHE_KEY) ?? 'null') as
+      | { origin?: unknown; at?: unknown }
+      | null
+    if (!held || typeof held.at !== 'number' || Date.now() - held.at > CACHE_TTL_MS) return null
+    return typeof held.origin === 'string' && held.origin ? { origin: held.origin, ready: true } : { origin: undefined, ready: true }
   } catch {
     // A browser that refuses storage probes again.
   }
@@ -53,7 +57,7 @@ function cached(): FrameOriginChoice | null {
 
 function remember(origin: string | undefined): void {
   try {
-    window.sessionStorage.setItem(CACHE_KEY, origin ?? 'app')
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ origin: origin ?? '', at: Date.now() }))
   } catch {
     // Remembering is only an optimisation.
   }

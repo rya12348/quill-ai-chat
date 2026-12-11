@@ -106,9 +106,11 @@ const MAX_ATTACHMENT_CHARS = 24_000
 const MAX_ATTACHMENT_FILE_CHARS = 8_000
 const STATUS_TIMEOUT_MS = 6_000
 // The bridge starts once per session. Ten seconds was six requests a minute on
-// every Buffy tab, visible or not; a minute still finds the bridge and costs a
-// tenth of that.
-const STATUS_POLL_MS = 60_000
+// every Buffy tab, visible or not. A minute still found the bridge, but it was
+// 1,440 counted Worker requests a day for an answer that changes only when the
+// person starts or stops the bridge. Five minutes finds it just as well, and a
+// first message from the person checks again at once.
+const STATUS_POLL_MS = 300_000
 // Final backstop against a dead stream. The server's bridge grace period is
 // 30s, so leave room for a fallback status to arrive after slow headers.
 const CHAT_IDLE_MS = 60_000

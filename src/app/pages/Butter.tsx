@@ -1194,9 +1194,10 @@ export function Butter() {
   useEffect(() => {
     if (code) return
     void refreshRooms()
-    // A minute, not twenty seconds: the door's room list is a menu, and one
-    // poll a minute on a visible door is a third of the old cost.
-    return visibleInterval(() => void refreshRooms(), 120_000)
+    // Five minutes, not twenty seconds: the door's room list is a menu that
+    // changes only when somebody opens a table. A visible door costs twelve
+    // requests an hour instead of a hundred and eighty.
+    return visibleInterval(() => void refreshRooms(), 300_000)
   }, [code, refreshRooms])
 
   // Poll the table. The fuse is a wall-clock deadline, so the tab only has to
@@ -1205,15 +1206,19 @@ export function Butter() {
     if (!code || !pid) return
     let alive = true
     let timer = 0
-    // A live table answers every two seconds: that is the fastest a turn can
-    // change hands, and it is half the requests of a once-a-second poll. A
-    // lobby, a finished round and a table nobody has touched cost a fifth of
-    // that, and a tab on another window asks nothing at all until it comes
-    // back. One second per open tab was 86,400 requests a day, the free plan's
-    // whole allowance from a single tab left on a desk.
+    // A live table answers every three seconds. A turn can only change hands
+    // when somebody answers, and that answer returns the new table at once, so
+    // the poll is only a fallback for the other players. A lobby, a finished
+    // round and a table nobody has touched cost a sixth of that, and a tab on
+    // another window asks nothing at all until it comes back. One second per
+    // open tab was 86,400 requests a day, the free plan's whole allowance from
+    // a single tab left on a desk.
     const nextDelay = () => {
-      if (pollMisses.current) return Math.min(8_000, 1_000 * 2 ** Math.min(pollMisses.current, 3))
-      return tableStatus.current === 'playing' ? 2_000 : 5_000
+      // A table that keeps failing is a server already in trouble. Wait up to
+      // twenty seconds instead of eight before asking again; coming back to the
+      // tab still polls at once.
+      if (pollMisses.current) return Math.min(20_000, 1_000 * 2 ** Math.min(pollMisses.current, 4))
+      return tableStatus.current === 'playing' ? 3_000 : 5_000
     }
     const schedule = () => {
       window.clearTimeout(timer)

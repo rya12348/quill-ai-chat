@@ -496,6 +496,23 @@ const REWRITTEN_CACHE = 'private, max-age=259200'
 const CACHEABLE_ASSET_TYPE =
   /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font|octet-stream|gltf-binary|vnd\.unityweb)/i
 const REWRITTEN_ASSET_TYPE = /text\/css|javascript|ecmascript/i
+/**
+ * A JSON or text file that names itself in the address is game data, a
+ * manifest or a level: it cannot change under that address. An API answer can,
+ * so the allowance is a day and the path must end in a file name.
+ */
+const DATA_CACHE = 'private, max-age=86400'
+const DATA_ASSET_TYPE = /^(?:application\/json|text\/plain)/i
+const DATA_ASSET_PATH = /\.[a-z\d]{2,6}$/i
+
+/** True when the address being proxied names a file, not an endpoint. */
+function namedFile(url: string): boolean {
+  try {
+    return DATA_ASSET_PATH.test(new URL(url).pathname)
+  } catch {
+    return false
+  }
+}
 
 function streamHeaders(upstream: Headers): Record<string, string> {
   const out: Record<string, string> = {}
@@ -748,7 +765,9 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
           ? ASSET_CACHE
           : REWRITTEN_ASSET_TYPE.test(type)
             ? REWRITTEN_CACHE
-            : 'private, no-store'
+            : DATA_ASSET_TYPE.test(type) && namedFile(target)
+              ? DATA_CACHE
+              : 'private, no-store'
     return new Response(result.stream, {
       status: result.status,
       headers: {
@@ -852,6 +871,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
     if (result.status === 200 && !ranged) {
       if (CACHEABLE_ASSET_TYPE.test(type)) headers['cache-control'] = ASSET_CACHE
       else if (REWRITTEN_ASSET_TYPE.test(type)) headers['cache-control'] = REWRITTEN_CACHE
+      else if (DATA_ASSET_TYPE.test(type) && namedFile(target)) headers['cache-control'] = DATA_CACHE
     }
     return new Response(result.stream, { status: result.status, headers })
   } catch (error) {
