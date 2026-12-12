@@ -2018,9 +2018,9 @@ patchProperty(window.HTMLImageElement,'src');
 // root-relative paths here, and a srcset left alone resolved against this
 // proxy's origin, where nothing serves it: every image on the page 404'd.
 function rewriteSrcset(value){
-  return String(value).split(/,(\s+)/).map(function(part){
-    if(!part||/^\s+$/.test(part))return part;
-    var match=/^(\s*)(\S+)([\s\S]*)$/.exec(part);
+  return String(value).split(/,(\\s+)/).map(function(part){
+    if(!part||/^\\s+$/.test(part))return part;
+    var match=/^(\\s*)(\\S+)([\\s\\S]*)$/.exec(part);
     if(!match)return part;
     var raw=match[2];
     if(!raw||/^(?:data:|blob:|javascript:|#)/i.test(raw))return part;
@@ -2561,7 +2561,7 @@ var nativeFetch=window.fetch;
 // from this frame — the visitor's own address, real TLS — is the only way the
 // call can succeed. It fires only on a proxied answer that looks like a
 // challenge, so ordinary proxied traffic never splits.
-var challengeProbe=/^text\/html/i;
+var challengeProbe=/^text\\/html/i;
 function answerLooksLikeChallenge(response){
   var type=response.headers&&response.headers.get?String(response.headers.get('content-type')||''):'';
   if(!challengeProbe.test(type))return false;
