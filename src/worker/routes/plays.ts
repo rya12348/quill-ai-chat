@@ -73,7 +73,9 @@ plays.get('/', async (c) => {
   // Five minutes: the shelf is the same for everyone, and a count that lags by
   // a few seconds is still a live count. The browser, not the Worker, answers a
   // repeat read, and every repeat read is one counted request.
-  c.header('Cache-Control', 'public, max-age=300')
+  // A play count can be a quarter of an hour old without anyone noticing, and
+  // the shelf is read on every visit to the arcade.
+  c.header('Cache-Control', 'public, max-age=900')
   return c.json({
     day,
     plays: Number(total?.plays ?? 0),

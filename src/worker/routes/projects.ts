@@ -37,7 +37,7 @@ projects.get('/', async (c) => {
     )
     .bind(c.get('user').sub, MAX_PROJECTS)
     .all()
-  return privateJson(c, { items: (rows.results as Record<string, unknown>[]).map(mapProjectWithInstructions) }, 200, 60)
+  return privateJson(c, { items: (rows.results as Record<string, unknown>[]).map(mapProjectWithInstructions) }, 200, 120)
 })
 
 projects.post('/', async (c) => {

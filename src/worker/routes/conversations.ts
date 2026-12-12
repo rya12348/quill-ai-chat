@@ -50,7 +50,7 @@ conversations.get('/', async (c) => {
   // One minute of browser cache: the shell reads the list on every load, and a
   // reload loop is the same answer over and over. A new chat shows on the next
   // read the person makes within the minute, not a moment later.
-  return privateJson(c, { items: (rows.results as Record<string, unknown>[]).map(mapConversation) }, 200, 60)
+  return privateJson(c, { items: (rows.results as Record<string, unknown>[]).map(mapConversation) }, 200, 120)
 })
 
 // A reply row is created empty when generation starts (routes/chat.ts) and

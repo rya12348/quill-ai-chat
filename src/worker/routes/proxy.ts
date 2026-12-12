@@ -43,12 +43,32 @@ proxy.post('/session', async (c) => {
   const page = { finalUrl: target, title: host === 'google.com' ? 'Google' : host }
 
   const db = c.get('db')
-  const token = webProxyToken()
   const createdAt = now()
-  await db
-    .prepare(`INSERT INTO build_embeds (token, message_id, owner_sub, url, created_at) VALUES (?, ?, ?, ?, ?)`)
-    .bind(token, `proxy-tool:${crypto.randomUUID()}`, c.get('user').sub, page.finalUrl, createdAt)
-    .run()
+  // One capability per person and site for a week. Every file a site loads
+  // carries the token in its address, so a fresh token on every visit gave the
+  // same texture a new address and the browser's cache could never answer: a
+  // replay of a game downloaded it all again, one counted Worker request per
+  // file. Reusing the token keeps those addresses the same, and the cache
+  // headers already on the file routes then do the work. Six days sits inside
+  // the seven-day cleanup below, so a reused row is never one about to vanish.
+  const owner = c.get('user').sub
+  const existing = await db
+    .prepare(
+      `SELECT token FROM build_embeds
+        WHERE owner_sub = ? AND url = ?
+          AND message_id >= 'proxy-tool:' AND message_id < 'proxy-tool;'
+          AND created_at > ?
+        ORDER BY created_at DESC LIMIT 1`,
+    )
+    .bind(owner, page.finalUrl, createdAt - 6 * 24 * 60 * 60 * 1_000)
+    .first<{ token: string }>()
+  const token = existing?.token ?? webProxyToken()
+  if (!existing) {
+    await db
+      .prepare(`INSERT INTO build_embeds (token, message_id, owner_sub, url, created_at) VALUES (?, ?, ?, ?, ?)`)
+      .bind(token, `proxy-tool:${crypto.randomUUID()}`, owner, page.finalUrl, createdAt)
+      .run()
+  }
   // Standalone proxy capabilities are not tied to a saved message, so expire
   // them instead of keeping every visited URL valid forever. Build tokens stay
   // attached to their message and are removed with it.
