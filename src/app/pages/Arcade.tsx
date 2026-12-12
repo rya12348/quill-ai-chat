@@ -20,6 +20,7 @@ import {
   type CatalogGame,
 } from '../../shared/games'
 import { useMe } from '../lib/api'
+import { visibleInterval } from '../lib/visible-poll'
 import { useFrameOrigin } from '../lib/useFrameOrigin'
 import {
   appCode,
@@ -37,6 +38,14 @@ import { NativeAdCard } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 import { AppGate } from '../components/AppGate'
 import { Dialog } from '../components/ui'
+
+/**
+ * Where the shelf keeps its own published-page list for this tab.
+ *
+ * One read per ten minutes instead of one per open. Publishing a page clears
+ * this key, so a fresh page is on the shelf at once and nobody waits for it.
+ */
+const PAGES_KEY = 'ink:arcade-pages:v1'
 
 /** A proxy capability path, moved onto the frame origin. */
 function framedUrl(path: string, contentOrigin: string | undefined): string {
@@ -718,10 +727,12 @@ export function Arcade() {
     }
     void load()
     // Five minutes: the number is a count of today's plays, not a live score.
-    const timer = window.setInterval(() => void load(), 300_000)
+    // It also runs only while the shelf is on screen. A tab left open overnight
+    // used to spend a counted Worker request every five minutes until morning.
+    const stop = visibleInterval(() => void load(), 300_000)
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      stop()
     }
   }, [playing])
 
@@ -792,14 +803,12 @@ export function Arcade() {
   const [mine, setMine] = useState<{ id: string; title: string; url: string }[]>([])
   useEffect(() => {
     let cancelled = false
-    void (async () => {
-      try {
-        const response = await fetch('/api/pages', { credentials: 'same-origin' })
-        if (!response.ok) return
-        const body = (await response.json()) as { pages?: unknown }
-        if (cancelled || !Array.isArray(body.pages)) return
-        setMine(
-          body.pages
+    // One read per tab, kept for ten minutes. The shelf opens often in a
+    // session, and every open was a counted Worker request for a list that only
+    // changes when this tab publishes — which clears the stored copy.
+    const rows = (value: unknown) =>
+      Array.isArray(value)
+        ? value
             .map((entry) => {
               const row = entry as { id?: unknown; title?: unknown; url?: unknown }
               return {
@@ -808,8 +817,35 @@ export function Arcade() {
                 url: String(row.url ?? ''),
               }
             })
-            .filter((page) => page.id && page.url.startsWith('/p/')),
-        )
+            .filter((page) => page.id && page.url.startsWith('/p/'))
+        : []
+    try {
+      const kept = window.sessionStorage.getItem(PAGES_KEY)
+      if (kept) {
+        const stored = JSON.parse(kept) as { at?: unknown; pages?: unknown }
+        const at = Number(stored.at ?? 0)
+        if (Number.isFinite(at) && Date.now() - at < 600_000) {
+          setMine(rows(stored.pages))
+          return () => {
+            cancelled = true
+          }
+        }
+      }
+    } catch {
+      // No usable stored list: the request below fills it.
+    }
+    void (async () => {
+      try {
+        const response = await fetch('/api/pages', { credentials: 'same-origin' })
+        if (!response.ok) return
+        const body = (await response.json()) as { pages?: unknown }
+        if (cancelled || !Array.isArray(body.pages)) return
+        setMine(rows(body.pages))
+        try {
+          window.sessionStorage.setItem(PAGES_KEY, JSON.stringify({ at: Date.now(), pages: body.pages }))
+        } catch {
+          // Storage is optional; the list is already on screen.
+        }
       } catch {
         // Offline, or no pages of your own: the section stays out of the way.
       }

@@ -106,10 +106,11 @@ export const useMe = () =>
     queryKey: ['me'],
     queryFn: () => api<Me>('/me'),
     retry: false,
-    // Two minutes, not half a minute: a profile that changed in this tab has
-    // already been written into this cache, so the short life only bought one
-    // counted Worker request every time a page was opened again.
-    staleTime: 120_000,
+    // Ten minutes, not two: a profile that changed in this tab has already been
+    // written into this cache, so a short life only bought one counted Worker
+    // request every time a page was opened again. The shell, the shelf, chat and
+    // settings all read this one key, so a reload is the only thing it costs.
+    staleTime: 600_000,
     // Only this tab changes its own profile, and every such change rewrites the
     // cache itself. Coming back to the window used to cost one counted Worker
     // request per tab, all day, for an answer that could not differ.
@@ -519,7 +520,17 @@ export function useUpdateProjectInstructions() {
     onSuccess: () => void client.invalidateQueries({ queryKey: ['projects'] }),
   })
 }
-export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: () => api<{ items: Project[] }>('/projects'), staleTime: 30_000 })
+export const useProjects = () =>
+  useQuery({
+    queryKey: ['projects'],
+    queryFn: () => api<{ items: Project[] }>('/projects'),
+    // Every mutation of this tab writes the list back into the cache, so a
+    // longer life costs nothing anyone can see. The focus refetch was the one
+    // this hook was missing: every window switch was another counted Worker
+    // request for a list that could not have changed.
+    staleTime: 300_000,
+    refetchOnWindowFocus: false,
+  })
 
 export function useCreateProject() {
   const client = useQueryClient()
