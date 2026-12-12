@@ -1751,6 +1751,11 @@ function allowFrame(frame){
 }
 function fix(frame){
   if(!frame||frame.tagName!=='IFRAME')return;
+  // A Monetag ad unit names itself container-<hex id>. Its frame parks itself
+  // over the page's own buttons and swallows every tap — on the movie site
+  // that was the Play button — and the ad network's own scripts never answer
+  // inside the proxy anyway. Remove the frame instead of re-homing it.
+  if(/^container-[0-9a-f]{12,}$/i.test(frame.id||'')){frame.remove();return}
   allowFrame(frame);
   var raw=frame.getAttribute('src')||'';
   if(!raw||/^(?:about:|data:|blob:|javascript:)/i.test(raw))return;
@@ -2293,6 +2298,10 @@ function stripAdMarkup(html: string): string {
     // proxy ever sees a request: the connection is opened to the real host from
     // the page's own preface. They are pure hints, so they go.
     .replace(/<link\b[^>]*\brel\s*=\s*["']?(?:dns-prefetch|preconnect|prefetch|prerender)["']?[^>]*>/gi, '')
+    // The ad network's own marker: its loader reads this to decide the page is
+    // live. The site's bundle carries the loader itself, so the loader also
+    // gets swept at runtime (see the frame fix in the network shim).
+    .replace(/<meta\b[^>]*\bname\s*=\s*["']?monetag["']?[^>]*>/gi, '')
     .replace(/<(script|iframe)\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>[\s\S]*?<\/\1\s*>/gi, (tag, _name, dq, sq, bare) => {
       const src = dq ?? sq ?? bare ?? ''
       return isAdSource(src) ? '' : tag
