@@ -76,6 +76,12 @@ const TOKEN_LENGTH = 48
 // behaviour before this was added.
 const TRACKER_SOURCE = '__INK_TRACKERS__'
 const TRACKER_HOSTS = new RegExp(TRACKER_SOURCE, 'i')
+// A site's own logging paths, copied at build time from TELEMETRY in
+// src/worker/site-proxy.ts. A video page pings the same logging address every
+// few seconds — one YouTube visit asked `att/log` eleven times — and each one
+// was a counted Worker request. Nothing a person can see depends on them.
+const TELEMETRY_SOURCE = '__INK_TELEMETRY__'
+const TELEMETRY_HOSTS = new RegExp(TELEMETRY_SOURCE, 'i')
 
 /** The site host a proxied address names, or '' when it names none. */
 function proxiedHost(url) {
@@ -91,11 +97,28 @@ function proxiedHost(url) {
   return ''
 }
 
-/** True when this is a request the page makes to an ad or analytics host. */
+/** The site path a proxied address names, or '' when it names none. */
+function proxiedPath(url) {
+  if (url.pathname.slice(-4) === '/net') {
+    try {
+      return new URL(url.searchParams.get('url') || '').pathname
+    } catch {
+      return ''
+    }
+  }
+  const asset = /^\/api\/web-proxy\/[0-9a-f]{48}\/p\/https?\/[^/?#]+(\/[^?#]*)/.exec(url.pathname)
+  return asset ? asset[1] : ''
+}
+
+/** True when this is a request the page makes to an ad, analytics or logging host. */
 function trackerRequest(url) {
   if (url.pathname.indexOf('/api/web-proxy/') !== 0) return false
   const host = proxiedHost(url)
-  return Boolean(host) && TRACKER_HOSTS.test(host)
+  if (!host) return false
+  if (TRACKER_HOSTS.test(host)) return true
+  // The site's own logging path, not its whole host: a video's own page lives
+  // on the same host the pings go to.
+  return TELEMETRY_HOSTS.test(host + proxiedPath(url))
 }
 
 /** An empty answer: a valid script, image and stylesheet, and no request sent. */
@@ -217,6 +240,13 @@ async function readable(request) {
   return response
 }
 
+/**
+ * One fetch per address, even when a page asks for the same address twice at
+ * once. YouTube asks for one icon font again while the first answer is still
+ * travelling, and each of those was a counted Worker request of its own.
+ */
+const INFLIGHT = new Map()
+
 async function serve(event, request, url) {
   const key = keyFor(url)
   // A Poki release names its version in the path, so its code is as immovable
@@ -229,9 +259,28 @@ async function serve(event, request, url) {
     const life = Number(held.headers.get(TTL_HEADER)) || TTL
     if (keptAt && Date.now() - keptAt < life) return held
   }
-  const response = await readable(request)
-  if (response.ok) event.waitUntil(keep(cache, key, response.clone(), ttl).catch(() => {}))
-  return response
+  const pending = INFLIGHT.get(key)
+  if (pending) {
+    try {
+      const shared = await pending
+      if (shared) return shared.clone()
+    } catch {
+      /* the shared fetch failed; this caller makes its own */
+    }
+  }
+  const job = (async () => {
+    const response = await readable(request)
+    if (response.ok) event.waitUntil(keep(cache, key, response.clone(), ttl).catch(() => {}))
+    // Every caller takes a clone, so this answer is never consumed here and the
+    // second caller still has something to read.
+    return response
+  })()
+  INFLIGHT.set(key, job)
+  try {
+    return (await job).clone()
+  } finally {
+    INFLIGHT.delete(key)
+  }
 }
 
 self.addEventListener('fetch', (event) => {

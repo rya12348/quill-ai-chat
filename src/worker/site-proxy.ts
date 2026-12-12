@@ -2241,9 +2241,22 @@ const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadser
  * on the answer, so the runtime route answers these itself instead of fetching
  * them — the free plan's daily budget is not spent on telemetry.
  */
+/**
+ * A site's own logging endpoints, host and path together.
+ *
+ * A video site fires a ping every few seconds while it plays, always to the
+ * same address: one YouTube page asked its `att/log` endpoint eleven times in a
+ * single visit, and every one of those was a counted Worker request. Nothing a
+ * person can see depends on the answer, so the proxy answers these itself. The
+ * host is part of the rule, so a logging path on some other site is left alone.
+ */
+const TELEMETRY = /(?:^|\.)(?:youtube\.com|youtube-nocookie\.com|youtubei\.googleapis\.com|ytimg\.com)\/(?:youtubei\/v1\/(?:att\/log|log_event|log_interaction)|ptracking|pcs\/activeview|qoe|generate_204)$/i
+
 export function isTrackerTarget(target: string): boolean {
   try {
-    return AD_HOSTS.test(new URL(target).hostname)
+    const url = new URL(target)
+    if (AD_HOSTS.test(url.hostname)) return true
+    return TELEMETRY.test(`${url.hostname}${url.pathname}`)
   } catch {
     return false
   }
