@@ -89,6 +89,7 @@ const FEATURED = [
   'retro-bowl',
   'gta-san-andreas',
   'gta-vice-city',
+  'gta-3',
   'subway-surfers',
   'fifa-2004',
   'fifa-2010',
@@ -164,7 +165,7 @@ const BY_SLUG = new Map(EVERY_GAME.map((game) => [game.slug, game]))
  * of the page, and the grid leaves them out while it is shown, so no game
  * appears twice. `FEATURED` starts with the same three.
  */
-export const TOP_SLUGS = ['retro-bowl', 'gta-san-andreas', 'gta-vice-city']
+export const TOP_SLUGS = ['retro-bowl', 'gta-3', 'gta-san-andreas', 'gta-vice-city']
 
 export const TOP_GAMES: CatalogGame[] = TOP_SLUGS.map((slug) => BY_SLUG.get(slug)).filter(
   (game): game is CatalogGame => Boolean(game),

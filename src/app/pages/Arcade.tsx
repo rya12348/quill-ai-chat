@@ -839,7 +839,7 @@ export function Arcade() {
             <h2 id="arcade-top" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
               Top games
             </h2>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
               {topApp && (
                 <AppBanner
                   site={topApp}
