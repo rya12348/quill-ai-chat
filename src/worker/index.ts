@@ -43,6 +43,7 @@ import { localAuth } from './routes/local-auth'
 import { conversations } from './routes/conversations'
 import { messages } from './routes/messages'
 import { pages, pageView } from './routes/pages'
+import { player } from './routes/player'
 import { plays } from './routes/plays'
 import { proof } from './routes/proof'
 import { projects } from './routes/projects'
@@ -941,6 +942,36 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
     const ranged = Boolean(result.headers.get('content-range'))
     if (rewritable && !ranged && result.stream && (length === 0 || length <= MAX_REWRITE_BYTES)) {
       const body = await new Response(result.stream).arrayBuffer()
+      // A subpage a proxied site navigates to (a "Play" button that loads the
+      // player page) arrives here as text/html. rewriteAssetContent passes HTML
+      // through untouched — it is an asset rewriter — so that document went out
+      // raw: its root-relative images resolved against the proxy's own origin
+      // and 404'd, its absolute links pointed at the real domain, and none of
+      // the runtime shims were installed. A document gets the same render the
+      // capability root gives its own page.
+      if (/text\/html/.test(result.contentType.toLowerCase())) {
+        const documentNavigation =
+          isCodespacesRequest(c.env, c.req.raw) || c.req.header('sec-fetch-dest')?.toLowerCase() === 'iframe'
+        const pageHtml = installFrameBridge(new TextDecoder().decode(body), {
+          proxyUrl,
+          siteOrigin: new URL(target).origin,
+          gameStartUrl: new URL(`/api/poki-game/start/${token}`, proxyOrigin).href,
+          gameHosts: ['games.poki.com'],
+          parentNavigation: documentNavigation,
+        })
+        return new Response(
+          renderProxyPage(pageHtml, target, proxyUrl, documentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)),
+          {
+            status: result.status,
+            headers: {
+              ...capabilityHeaders(c.req.raw),
+              ...proxyPageHeaders(c.req.raw),
+              'content-type': 'text/html; charset=utf-8',
+              'cache-control': 'private, no-store',
+            },
+          },
+        )
+      }
       return new Response(rewriteAssetContent(body, result.contentType, target, proxyUrl, sitePath), {
         status: result.status,
         headers: {
@@ -1553,6 +1584,8 @@ app.all('/api/krillion/*', async (c) => {
 app.route('/api/traffic', traffic)
 // Public, because the shelf counts a game before anybody has signed in.
 app.route('/api/plays', plays)
+// Streaks and the boards, keyed to the anonymous visitor like the traffic counts.
+app.route('/api/player', player)
 // The published page itself: a short random address, no auth, its own policy.
 app.route('/p', pageView)
 // Mounted before the party router: the dive is public and needs no database,
