@@ -618,6 +618,34 @@ const SCHEMA = [
     created_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS published_pages_owner ON published_pages(owner_sub, created_at DESC)`,
+  // One row per counted person, the way traffic_people is one row per person.
+  // Streaks roll here on the server so a clock change or a second tab cannot
+  // double-count a day, and the leaderboard reads at most this table's top 20
+  // instead of summing history. The visitor is the hashed traffic cookie, so a
+  // row holds no account, address or name a person did not choose themselves.
+  `CREATE TABLE IF NOT EXISTS player_stats (
+    visitor_hash TEXT PRIMARY KEY,
+    name TEXT,
+    current_streak INTEGER NOT NULL DEFAULT 0,
+    best_streak INTEGER NOT NULL DEFAULT 0,
+    last_day TEXT NOT NULL DEFAULT '',
+    days INTEGER NOT NULL DEFAULT 0,
+    total_plays INTEGER NOT NULL DEFAULT 0,
+    total_seconds INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS player_stats_plays ON player_stats(total_plays DESC)`,
+  `CREATE INDEX IF NOT EXISTS player_stats_seconds ON player_stats(total_seconds DESC)`,
+  `CREATE INDEX IF NOT EXISTS player_stats_streak ON player_stats(best_streak DESC)`,
+  // Per-person per-day counters, so one day of inflated beacons is capped by a
+  // read of one row instead of by trusting the client. Bounded by people × days.
+  `CREATE TABLE IF NOT EXISTS player_days (
+    day TEXT NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    plays INTEGER NOT NULL DEFAULT 0,
+    seconds INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, visitor_hash)
+  )`,
 ]
 
 let ready: Promise<void> | undefined

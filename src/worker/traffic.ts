@@ -21,7 +21,7 @@ function base64Url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-function dayKey(at = Date.now()): string {
+export function dayKey(at = Date.now()): string {
   return new Date(at).toISOString().slice(0, 10)
 }
 
@@ -36,7 +36,7 @@ function isBot(request: Request): boolean {
  * privacy addresses and time. The cookie survives those changes; only its
  * hash is persisted.
  */
-async function visitorHash(visitorId: string): Promise<string> {
+export async function visitorHash(visitorId: string): Promise<string> {
   const source = `visitor:${visitorId}\nstet-traffic-v2`
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
   return base64Url(new Uint8Array(digest)).slice(0, 32)
@@ -204,5 +204,3 @@ export async function ensureTrafficRollups(db: D1Database): Promise<void> {
     db.prepare(`INSERT OR IGNORE INTO traffic_meta (key, value) VALUES ('rollup_backfill', ?)`).bind(String(Date.now())),
   ])
 }
-
-export { dayKey }

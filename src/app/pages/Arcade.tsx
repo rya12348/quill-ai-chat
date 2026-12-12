@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { sponsoredOfferPath } from '../../shared/ads'
 import { refreshAdTagsForGameStart } from '../lib/ad-tags'
+import { getPlayerStats, onPlayerStats, trackPlayerPlay, type PlayerStats } from '../lib/player'
 import {
   CATALOG,
   GAME_CATEGORY_ORDER,
@@ -57,6 +58,9 @@ function countStart(code: string): void {
     body: JSON.stringify({ code }),
     keepalive: true,
   }).catch(() => undefined)
+  // The same start, counted to the person: plays on the boards, and today as
+  // a played day on the streak.
+  trackPlayerPlay()
 }
 
 /**
@@ -559,6 +563,26 @@ function AppBanner({ site, onOpen, plays }: { site: InkSite; onOpen: () => void;
 }
 
 /**
+ * The streak, on the shelf's cover: the one number that turns a visit into a
+ * habit. It reads whatever the presence heartbeat last heard, so it is right
+ * by the time the page paints and never asks for a second request.
+ */
+function StreakChip() {
+  const [stats, setStats] = useState<PlayerStats>(getPlayerStats())
+  useEffect(() => onPlayerStats(setStats), [])
+  const streak = stats.currentStreak
+  return (
+    <Link
+      to="/leaderboard"
+      className="pointer-events-auto mt-3 inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface/80 px-3 text-[12.5px] font-semibold text-fg backdrop-blur transition-colors hover:bg-surface-2"
+    >
+      <Flame className={cx('size-3.5', streak > 0 ? 'text-accent' : 'text-faint')} />
+      {streak > 0 ? `${streak}-day streak` : 'Start a streak'}
+    </Link>
+  )
+}
+
+/**
  * Ink's home: everything it opens, in one place.
  *
  * Apps go through Ink's proxy (`/proxy?s=<handle>`); games go through Ink's own
@@ -793,6 +817,7 @@ export function Arcade() {
           <p className="mt-1 text-[13px] text-muted">
             {apps.length} apps · {CATALOG.length.toLocaleString()} games
           </p>
+          <StreakChip />
           <label className="pointer-events-auto relative mt-5 block w-full max-w-[440px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
             <input

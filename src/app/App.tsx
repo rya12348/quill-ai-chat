@@ -18,6 +18,7 @@ import { Shell } from './components/Shell'
 import { Spinner, ToastProvider } from './components/ui'
 import { ApiError, useMe } from './lib/api'
 import { refreshAdTags } from './lib/ad-tags'
+import { usePlayerPresence } from './lib/player'
 import { usePageTraffic } from './lib/traffic'
 import { Analytics } from './pages/Analytics'
 import { Arcade } from './pages/Arcade'
@@ -31,6 +32,7 @@ import { Chat } from './pages/Chat'
 import { Daily } from './pages/Daily'
 import { RealOrFake } from './pages/Fake'
 import { Join } from './pages/Join'
+import { Leaderboard } from './pages/Leaderboard'
 import { Wheel } from './pages/Wheel'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
@@ -111,6 +113,12 @@ function GamesRedirect() {
 /** Counts SPA page views; the static asset server cannot see them. */
 function PageTraffic() {
   usePageTraffic()
+  return null
+}
+
+/** Marks the day and counts visible time for streaks and the boards. */
+function PlayerPresence() {
+  usePlayerPresence()
   return null
 }
 
@@ -285,6 +293,7 @@ function Gate() {
           <Route path="buffy/code" element={<BuffyCode />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="library" element={<Library />} />
+          <Route path="leaderboard" element={<Leaderboard />} />
           {/* One address to hand out that lists every address Ink answers on. */}
           <Route path="links" element={<Links />} />
           {/* The shelf lives on the home page now; old /games links keep their handle. */}
@@ -340,6 +349,7 @@ export function App() {
         <AppErrorBoundary>
           <BrowserRouter>
             <PageTraffic />
+            <PlayerPresence />
             <PageViewAds />
             <ConnectionRecovery />
             <OfflineBanner />
