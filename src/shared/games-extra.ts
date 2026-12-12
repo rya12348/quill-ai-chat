@@ -26,6 +26,12 @@ export type ClassicGame = {
    * console game says "A: Select" and a keyboard has no A.
    */
   keys?: { a: string; b: string; start: string; select: string }
+  /**
+   * Set on a game that runs a console's ROM in an emulator, so its buttons are
+   * on the keyboard and the person needs the map. A PC game (GTA, Minecraft,
+   * PvZ) keeps its own controls, and printing "X = A" over it would be wrong.
+   */
+  consoleKeys?: boolean
 }
 
 export const CLASSICS: ClassicGame[] = [
@@ -34,7 +40,7 @@ export const CLASSICS: ClassicGame[] = [
   { slug: "gta-vice-city", title: "GTA Vice City", category: 'Action', url: "https://vc.quenq.com/", cover: '/game-covers/gta-vice-city.jpg' },
   // The GBA port in an IodineGBA launcher. The game is chosen by the URL's `#`
   // part, and `Arcade` keeps it by opening the page as a proxy sub-path.
-  { slug: "fifa-2004", title: "FIFA 2004", category: 'Sports', url: "https://bobzgames.github.io/GBA/launcher.html#fifa4", cover: '/game-covers/fifa-2004.jpg' },
+  { slug: "fifa-2004", title: "FIFA 2004", category: 'Sports', url: "https://bobzgames.github.io/GBA/launcher.html#fifa4", cover: '/game-covers/fifa-2004.jpg', consoleKeys: true },
   // The Nintendo DS game in an EmulatorJS page. FIFA 2010 never came out on the
   // Game Boy Advance, so the 2004 tile's launcher above cannot carry it. This
   // page keeps EmulatorJS's own map: Z is A and X is B, the reverse of the GBA
@@ -46,6 +52,7 @@ export const CLASSICS: ClassicGame[] = [
     url: "https://emulatorgames.onl/nds-fifa-soccer-10",
     cover: '/game-covers/fifa-2010.jpg',
     keys: { a: 'Z', b: 'X', start: 'Enter', select: 'V' },
+    consoleKeys: true,
   },
   { slug: "minecraft", title: "Minecraft Classic", category: 'Simulation', url: "https://db2.duckmath.org/2026/more/duckcraft/index.html", cover: '/game-covers/minecraft.webp' },
   { slug: "plants-vs-zombies", title: "Plants vs Zombies", category: 'Puzzle', url: "https://classroomlesson.github.io/basic-ruffle-player/html/pvz/index.html", cover: '/game-covers/plants-vs-zombies.webp' },

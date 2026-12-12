@@ -37,7 +37,12 @@ import { siteCode } from './sites'
  * A tile's game. Poki entries carry only their slug; a classic (see
  * `games-extra.ts`) also carries the page it plays and its baked cover.
  */
-export type CatalogGame = ShelfGame & { url?: string; cover?: string; keys?: ClassicGame['keys'] }
+export type CatalogGame = ShelfGame & {
+  url?: string
+  cover?: string
+  keys?: ClassicGame['keys']
+  consoleKeys?: ClassicGame['consoleKeys']
+}
 
 /** Order the filter row renders in; anything unknown sorts after these. */
 export const GAME_CATEGORY_ORDER = [

@@ -208,8 +208,12 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
    * The keys an emulated console game expects, said in PC words. A Game Boy
    * Advance game prints "A: Select" on its title screen; a keyboard has no A, so
    * the frame's own mapping has to be on screen or the game looks broken.
+   *
+   * Only the games that run a console's ROM say so in their entry. GTA, Minecraft
+   * and the rest are PC games with their own controls, and the console map over
+   * them would name keys that do nothing.
    */
-  const consoleKeys = Boolean(game.url)
+  const consoleKeys = game.consoleKeys === true
   // The GBA launcher keeps X as A and Z as B; an EmulatorJS page (the DS game)
   // has them the other way round and says so in its own entry.
   const keys = game.keys ?? { a: 'X', b: 'Z', start: 'Enter', select: 'Shift' }
