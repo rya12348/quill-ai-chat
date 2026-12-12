@@ -1903,6 +1903,35 @@ function patchProperty(ctor,prop){
 }
 patchProperty(window.HTMLScriptElement,'src');
 patchProperty(window.HTMLImageElement,'src');
+// A srcset holds several comma-separated candidates; only a comma followed by
+// whitespace is a separator (a CDN resize path can carry a comma inside the
+// URL itself). Sites that build their image tags at runtime — a Next.js app
+// hydrating its poster grid from its route payload — put the site's own
+// root-relative paths here, and a srcset left alone resolved against this
+// proxy's origin, where nothing serves it: every image on the page 404'd.
+function rewriteSrcset(value){
+  return String(value).split(/,(\s+)/).map(function(part){
+    if(!part||/^\s+$/.test(part))return part;
+    var match=/^(\s*)(\S+)([\s\S]*)$/.exec(part);
+    if(!match)return part;
+    var raw=match[2];
+    if(!raw||/^(?:data:|blob:|javascript:|#)/i.test(raw))return part;
+    var next=rewriteAsset(raw);
+    return next==null?part:match[1]+next+match[3];
+  }).join('');
+}
+function patchSrcsetProperty(ctor,prop){
+  try{
+    var desc=Object.getOwnPropertyDescriptor(ctor.prototype,prop);
+    if(!desc||!desc.set)return;
+    Object.defineProperty(ctor.prototype,prop,{configurable:true,enumerable:desc.enumerable,get:desc.get,set:function(value){
+      var next=rewriteSrcset(value);
+      return desc.set.call(this,next);
+    }});
+  }catch(error){}
+}
+patchSrcsetProperty(window.HTMLImageElement,'srcset');
+patchSrcsetProperty(window.HTMLSourceElement,'srcset');
 // A frame is the frame bridge's job (installFrameBridge): it points the child
 // at the document route, where it gets its own shims and keeps the content
 // host's real origin a camera chat needs. Rewriting it to an asset path here
@@ -1937,6 +1966,7 @@ function rewriteTree(node){
       var next=rewriteAsset(node.getAttribute(attr));
       if(next!=null)nativeSetAttribute.call(node,attr,next);
     });
+    if((node.tagName==='IMG'||node.tagName==='SOURCE')&&node.hasAttribute&&node.hasAttribute('srcset'))nativeSetAttribute.call(node,'srcset',rewriteSrcset(node.getAttribute('srcset')));
   }
   if(node.querySelectorAll){
     var list=node.querySelectorAll('img[src],script[src],link[href],video[src],audio[src],source[src],embed[src],[data-src]');
