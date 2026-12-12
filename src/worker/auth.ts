@@ -476,7 +476,16 @@ export const requireUser: MiddlewareHandler<AppContext> = async (c, next) => {
   return c.json({ error: 'Sign in required.' }, 401)
 }
 
-export function privateJson<T>(c: Context<AppContext>, body: T, status = 200) {
-  c.header('Cache-Control', 'private, no-store')
+/**
+ * A JSON answer only this browser may keep.
+ *
+ * `maxAge` is for a read that a reload may ask for again: a session that reloads
+ * three times in ten seconds used to spend three counted requests on the same
+ * answer, and the free plan's allowance ran out by the afternoon. The browser
+ * now answers the repeat instead. A write, and anything that must be exact the
+ * moment it is read, stays `no-store`.
+ */
+export function privateJson<T>(c: Context<AppContext>, body: T, status = 200, maxAge = 0) {
+  c.header('Cache-Control', maxAge > 0 ? `private, max-age=${maxAge}` : 'private, no-store')
   return c.json(body as never, status as never)
 }

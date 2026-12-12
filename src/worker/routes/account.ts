@@ -96,7 +96,10 @@ account.get('/me', async (c) => {
       },
     },
   }
-  return privateJson(c, body)
+  // A reload asks again within seconds. Thirty seconds is short enough that a
+  // sign-in or a spent allowance shows up while the person is still looking at
+  // the page, and long enough that a reload loop costs no request at all.
+  return privateJson(c, body, 200, 30)
 })
 
 account.get('/models', async (c) => {

@@ -45,6 +45,8 @@ pages.get('/', async (c) => {
     )
     .bind(c.get('user').sub, MAX_PAGES)
     .all<{ id: string; title: string; created_at: number }>()
+  // The app shell reads this on every load. A minute of grace for a page that
+  // was just published is invisible, and a reload answers from the device.
   return privateJson(c, {
     pages: (rows.results ?? []).map((row) => ({
       id: String(row.id),
@@ -52,7 +54,7 @@ pages.get('/', async (c) => {
       url: `/p/${row.id}`,
       createdAt: Number(row.created_at ?? 0),
     })),
-  })
+  }, 200, 60)
 })
 
 pages.post('/', async (c) => {
