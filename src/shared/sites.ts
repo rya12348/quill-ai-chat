@@ -24,6 +24,10 @@ export type InkSite = {
 
 export const INK_SITES: InkSite[] = [
   { id: 'unblocker', name: 'Unblocker', app: '/proxy', color: '#4285F4' },
+  // The tile Operator asked for by name. Its player is an ordinary
+  // self-hosted page (no DRM, no key system), and the proxy's document
+  // render now carries it: subpage documents get the full render and the
+  // runtime shims rewrite its hydrated srcset images.
   { id: 'movies', name: 'Movies', url: 'https://movy.sx/', color: '#FA541C', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },

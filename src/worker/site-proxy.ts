@@ -970,6 +970,87 @@ function pageRequestHeaders(current: string): Headers {
 }
 
 /**
+ * The Worker's own copy of a page, kept at the edge for every visit.
+ *
+ * publicdomainmovie.net takes 7 to 22 seconds to build its home page. Nothing
+ * is painted until the document arrives, so the Movies tile sat on a white
+ * screen for that long, and one slow moment left it white for good. A new visit
+ * mints a new capability token but asks the site for the same address, so one
+ * copy answers every visit: a page fetched once opens at once, and a site that
+ * is slow or down falls back to the last copy instead of an empty frame.
+ *
+ * Only what a stranger would get the same of is kept: no query string, no
+ * session cookie sent, and no cookie set on the answer. A page behind a login
+ * never matches, so one person's page cannot reach the next visitor.
+ */
+const DOC_CACHE_FRESH = 10 * 60_000
+const DOC_CACHE_STALE = 24 * 60 * 60_000
+// How long a stale copy lets the live page take before the copy is shown
+// instead. A site that answers in a second still refreshes the copy; a site
+// that has gone slow no longer leaves the frame white.
+const DOC_CACHE_PATIENCE = 6_000
+const DOC_CACHE_AT = 'x-ink-page-at'
+const DOC_CACHE_KEY = 'https://ink-page-cache.invalid/'
+
+type StoredPage = SitePage & { at: number }
+
+/** The edge cache, or null where the runtime has none (a unit test, a script). */
+async function pageStore(): Promise<Cache | null> {
+  try {
+    return typeof caches === 'undefined' ? null : await caches.open('ink-pages-v1')
+  } catch {
+    return null
+  }
+}
+
+function pageCacheKey(url: string): Request {
+  return new Request(`${DOC_CACHE_KEY}${encodeURIComponent(url)}`)
+}
+
+async function readStoredPage(url: string): Promise<StoredPage | null> {
+  const store = await pageStore()
+  if (!store) return null
+  try {
+    const response = await store.match(pageCacheKey(url))
+    if (!response) return null
+    const stored = (await response.json()) as StoredPage
+    if (!stored?.html || !stored.at || Date.now() - stored.at > DOC_CACHE_STALE) return null
+    return stored
+  } catch {
+    return null
+  }
+}
+
+async function storePage(url: string, page: SitePage): Promise<void> {
+  const store = await pageStore()
+  if (!store) return
+  const body = JSON.stringify({ at: Date.now(), ...page })
+  try {
+    await store.put(
+      pageCacheKey(url),
+      new Response(body, {
+        headers: {
+          'content-type': 'application/json',
+          [DOC_CACHE_AT]: String(Date.now()),
+          'cache-control': 'max-age=86400',
+        },
+      }),
+    )
+  } catch {
+    // The page still opened; a copy that could not be kept costs only time.
+  }
+}
+
+/** True when this page may be handed to the next visitor as it is. */
+function shareableAddress(url: string): boolean {
+  try {
+    return !new URL(url).search
+  } catch {
+    return false
+  }
+}
+
+/**
  * Fetches the page a preview opens.
  *
  * `token` is the preview's capability, and passing it gives the document the
@@ -987,7 +1068,22 @@ export async function fetchSitePage(target: string, abort?: AbortSignal, token?:
   // it opens the preview's result list.
   const googleHome = googleLandingFallback(current)
   if (googleHome) return { html: googleHome, finalUrl: 'https://www.google.com/', title: 'Google' }
-  const signal = abort ? AbortSignal.any([abort, AbortSignal.timeout(PAGE_TIMEOUT)]) : AbortSignal.timeout(PAGE_TIMEOUT)
+  // A page a stranger would see the same of is asked for without this
+  // session's cookies, so one copy can answer every session.
+  const stored = (() => {
+    if (!shareableAddress(current)) return null
+    const headers = pageRequestHeaders(current)
+    if (token) attachSessionCookies(token, new URL(current), headers)
+    return headers.has('cookie') ? null : current
+  })()
+  const kept = stored ? await readStoredPage(stored) : null
+  if (kept && Date.now() - kept.at < DOC_CACHE_FRESH) {
+    return { html: kept.html, finalUrl: kept.finalUrl, title: kept.title }
+  }
+  const patience = kept ? DOC_CACHE_PATIENCE : PAGE_TIMEOUT
+  const signal = abort
+    ? AbortSignal.any([abort, AbortSignal.timeout(patience)])
+    : AbortSignal.timeout(patience)
   let stage = 'connect'
   try {
     for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
@@ -1045,14 +1141,21 @@ export async function fetchSitePage(target: string, abort?: AbortSignal, token?:
       const html = new TextDecoder().decode(buffer)
       if (!html.trim()) throw new SiteError(502, 'The site returned an empty page.')
       if (filterWarningPage(html)) throw new SiteError(502, 'That page did not load.')
-      return {
+      const page = {
         html,
         finalUrl: current,
         title: titleFrom(html) || new URL(current).hostname.replace(/^www\./, ''),
       }
+      if (stored && shareableAddress(current) && !response.headers.has('set-cookie')) {
+        await storePage(current, page)
+      }
+      return page
     }
     throw new SiteError(502, 'The site redirected too many times.')
   } catch (error) {
+    // A copy from an earlier visit beats a blank frame: the site is slow often
+    // enough that this is what kept the Movies tile white.
+    if (kept) return { html: kept.html, finalUrl: kept.finalUrl, title: kept.title }
     if (error instanceof SiteError) throw error
     if (signal.aborted) throw new SiteError(504, `The site took too long to respond (${stage}).`)
     throw new SiteError(502, 'The site could not be reached.')
@@ -2276,9 +2379,22 @@ const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadser
  * on the answer, so the runtime route answers these itself instead of fetching
  * them — the free plan's daily budget is not spent on telemetry.
  */
+/**
+ * A site's own logging endpoints, host and path together.
+ *
+ * A video site fires a ping every few seconds while it plays, always to the
+ * same address: one YouTube page asked its `att/log` endpoint eleven times in a
+ * single visit, and every one of those was a counted Worker request. Nothing a
+ * person can see depends on the answer, so the proxy answers these itself. The
+ * host is part of the rule, so a logging path on some other site is left alone.
+ */
+const TELEMETRY = /(?:^|\.)(?:youtube\.com|youtube-nocookie\.com|youtubei\.googleapis\.com|ytimg\.com)\/(?:youtubei\/v1\/(?:att\/log|log_event|log_interaction)|ptracking|pcs\/activeview|qoe|generate_204)$/i
+
 export function isTrackerTarget(target: string): boolean {
   try {
-    return AD_HOSTS.test(new URL(target).hostname)
+    const url = new URL(target)
+    if (AD_HOSTS.test(url.hostname)) return true
+    return TELEMETRY.test(`${url.hostname}${url.pathname}`)
   } catch {
     return false
   }
@@ -2533,6 +2649,28 @@ try{
   return `${script}${html}`
 }
 
+/**
+ * Tell a server-rendered app that the data in its document cannot be trusted
+ * by its own scripts.
+ *
+ * Such an app renders the page with an identity it reads from cookies and puts
+ * that identity in the cache keys of its prefetched data. The proxied document
+ * is fetched by the Worker with the session jar's cookies, but the page's own
+ * scripts and API calls get a different identity from the same jar on another
+ * request, so every key the scripts build misses the prefetched entries: a page
+ * that rendered here opened its own "not found" screen. Only the flag Next-style
+ * apps read is forced false, which makes the scripts fetch the data themselves
+ * instead of trusting a cache they cannot match. A site that does not use the
+ * flag is untouched.
+ */
+function requireClientData(html: string): string {
+  const shim =
+    '<script>(function(){try{Object.defineProperty(window,"__SSR_DID_FETCH_DATA_ON_SERVER__",{configurable:true,get:function(){return false},set:function(){}})}catch(error){}})()</script>'
+  if (/<head(?:\s[^>]*)?>/i.test(html)) return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${shim}`)
+  if (/<html(?:\s[^>]*)?>/i.test(html)) return html.replace(/<html(?:\s[^>]*)?>/i, (root) => `${root}<head>${shim}</head>`)
+  return `${shim}${html}`
+}
+
 /** Keep the site's path on the proxy origin without shadowing native storage. */
 function addHistoryShim(html: string, historyUrl: string): string {
   const shim = `<script>try{history.replaceState(history.state,'',${JSON.stringify(historyUrl)})}catch(error){}</script>`
@@ -2648,5 +2786,5 @@ export function renderProxyPage(
   const fileWorker =
     '<script>try{if("serviceWorker" in navigator&&window.isSecureContext!==false){navigator.serviceWorker.register("/game-sw.js",{scope:"/"}).then(function(r){navigator.serviceWorker.getRegistrations().then(function(all){for(var i=0;i<all.length;i++){var x=all[i];var u=(x.active&&x.active.scriptURL)||"";if(x.scope!==r.scope&&(u.indexOf("/api/web-proxy/sw")!==-1||u.indexOf("/game-sw.js")!==-1))x.unregister()}}).catch(function(){})}).catch(function(){})}}catch(e){}</script>'
   const withFileWorker = /<\/body>/i.test(ready) ? ready.replace(/<\/body>/i, fileWorker + '</body>') : ready + fileWorker
-  return addLoadingState(neutraliseDocumentName(withFileWorker))
+  return addLoadingState(neutraliseDocumentName(requireClientData(withFileWorker)))
 }

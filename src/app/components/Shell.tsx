@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { BRAND } from '../../shared/config'
+import { deviceId, playerName } from '../../shared/daily-board'
 import { isGamesHost } from '../../shared/games-host'
 import type { Conversation } from '../../shared/types'
 import { isLocalTunnelHost } from '../../shared/traffic'
@@ -148,6 +149,10 @@ export function Shell() {
 
 function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: () => void }) {
   const { data: me } = useMe()
+  // The same name the leaderboard shows: the account's name, or a guest's made
+  // name. Two names for one person read as two people.
+  const [device] = useState(() => deviceId())
+  const player = playerName(device, me && me.capabilities.auth !== 'guest' ? me.user.name : '')
   const { data } = useConversations()
   const turn = useTurn()
   const [query, setQuery] = useState('')
@@ -395,9 +400,9 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
       )}
       <div className="mt-auto border-t border-line p-2">
         <NavLink to="/settings" className={({ isActive }) => cx('flex h-10 items-center gap-2.5 rounded-control px-2 transition-colors', isActive ? 'bg-surface shadow-card' : 'hover:bg-surface')}>
-          {me && <Avatar name={me.user.name ?? me.user.email ?? 'You'} src={me.user.picture} size={28} />}
+          {me && <Avatar name={player} src={me.user.picture} size={28} />}
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14.5px] font-medium">{me?.user.name ?? 'Account'}</span>
+            <span className="block truncate text-[14.5px] font-medium">{me ? player : 'Account'}</span>
             <span className="block truncate text-[13px] text-faint">
               {me ? `${me.usage.used} of ${me.usage.limit} replies today` : ''}
             </span>

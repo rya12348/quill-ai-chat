@@ -1,8 +1,10 @@
-import { ArrowLeft, Flame, Loader2, Maximize2, Search, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Flame, Loader2, Maximize2, Search, Shuffle, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { sponsoredOfferPath } from '../../shared/ads'
+import { deviceId, playerName } from '../../shared/daily-board'
+import { homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
 import { refreshAdTagsForGameStart } from '../lib/ad-tags'
 import { getPlayerStats, onPlayerStats, trackPlayerPlay, type PlayerStats } from '../lib/player'
 import {
@@ -18,6 +20,8 @@ import {
   TOP_SLUGS,
   type CatalogGame,
 } from '../../shared/games'
+import { useMe } from '../lib/api'
+import { visibleInterval } from '../lib/visible-poll'
 import { useFrameOrigin } from '../lib/useFrameOrigin'
 import {
   appCode,
@@ -34,6 +38,15 @@ import { AdSlot } from '../components/AdSlot'
 import { NativeAdCard } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 import { AppGate } from '../components/AppGate'
+import { Dialog } from '../components/ui'
+
+/**
+ * Where the shelf keeps its own published-page list for this tab.
+ *
+ * One read per ten minutes instead of one per open. Publishing a page clears
+ * this key, so a fresh page is on the shelf at once and nobody waits for it.
+ */
+const PAGES_KEY = 'ink:arcade-pages:v1'
 
 /** A proxy capability path, moved onto the frame origin. */
 function framedUrl(path: string, contentOrigin: string | undefined): string {
@@ -48,14 +61,21 @@ function framedUrl(path: string, contentOrigin: string | undefined): string {
 /**
  * One count for the shelf's "playing today" numbers, for a game or an app.
  *
+ * The same request carries the device and its name, so the leaderboard needs no
+ * second call. It also stamps today on the device's streak, which is why the
+ * home page can show the run without asking the Worker.
+ *
  * Fire and forget: a refused count is not a reason to stop a game or an app.
+ * The name is the same one the sidebar shows, so a row here is recognisable.
  */
-function countStart(code: string): void {
+function countStart(code: string, player: string): void {
+  const device = deviceId()
+  markPlayed()
   void fetch('/api/plays', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, device, name: player }),
     keepalive: true,
   }).catch(() => undefined)
   // The same start, counted to the person: plays on the boards, and today as
@@ -212,8 +232,12 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
    * The keys an emulated console game expects, said in PC words. A Game Boy
    * Advance game prints "A: Select" on its title screen; a keyboard has no A, so
    * the frame's own mapping has to be on screen or the game looks broken.
+   *
+   * Only the games that run a console's ROM say so in their entry. GTA, Minecraft
+   * and the rest are PC games with their own controls, and the console map over
+   * them would name keys that do nothing.
    */
-  const consoleKeys = Boolean(game.url)
+  const consoleKeys = game.consoleKeys === true
   // The GBA launcher keeps X as A and Z as B; an EmulatorJS page (the DS game)
   // has them the other way round and says so in its own entry.
   const keys = game.keys ?? { a: 'X', b: 'Z', start: 'Enter', select: 'Shift' }
@@ -600,6 +624,11 @@ export function Arcade() {
   const [query, setQuery] = useState('')
   const [visible, setVisible] = useState(PAGE)
   const [started, setStarted] = useState(false)
+  // One name on the shelf and in the sidebar: the account's, or a guest's made
+  // name. It is what a game start sends to the leaderboard.
+  const { data: me } = useMe()
+  const [device] = useState(() => deviceId())
+  const player = playerName(device, me && me.capabilities.auth !== 'guest' ? me.user.name : '')
 
   const code = params.get('s')
   const playing = code ? gameFromCode(code) : undefined
@@ -669,14 +698,27 @@ export function Arcade() {
    * A number that is a minute old is still a live number, and the route is one
    * bounded read, so it refreshes once a minute instead of on every scroll.
    */
-  const [live, setLive] = useState<{ plays: number; games: { code: string; plays: number }[] } | null>(null)
+  const [live, setLive] = useState<{
+    plays: number
+    games: { code: string; plays: number }[]
+    players: HomePlayer[]
+  } | null>(null)
+  // The streak is read from this device, so it is right before any request
+  // returns. A game start stamps today through `countStart`.
+  const [streak, setStreak] = useState(() => homeStreak())
+  // The full board opens from the strip; three names fit on the shelf, and the
+  // rest is one tap away.
+  const [boardOpen, setBoardOpen] = useState(false)
+  const [boardSort, setBoardSort] = useState<'plays' | 'streak'>('plays')
   useEffect(() => {
+    // A game is open: the shelf is not on screen, and its numbers can wait.
+    if (playing) return
     let cancelled = false
     const load = async () => {
       try {
         const response = await fetch('/api/plays', { credentials: 'same-origin' })
         if (!response.ok) return
-        const body = (await response.json()) as { plays?: unknown; games?: unknown }
+        const body = (await response.json()) as { plays?: unknown; games?: unknown; players?: unknown }
         if (cancelled) return
         const counted = Array.isArray(body.games)
           ? body.games
@@ -686,19 +728,45 @@ export function Arcade() {
               })
               .filter((entry) => entry.code && Number.isFinite(entry.plays) && entry.plays > 0)
           : []
-        setLive({ plays: Number(body.plays ?? 0), games: counted })
+        const players = Array.isArray(body.players)
+          ? body.players
+              .map((entry) => {
+                const row = entry as { name?: unknown; plays?: unknown; streak?: unknown }
+                return {
+                  name: String(row.name ?? ''),
+                  plays: Number(row.plays ?? 0),
+                  streak: Number(row.streak ?? 0),
+                }
+              })
+              .filter((entry) => entry.name && Number.isFinite(entry.plays) && entry.plays > 0)
+          : []
+        setLive({ plays: Number(body.plays ?? 0), games: counted, players })
       } catch {
         // A shelf without numbers is still a shelf: leave the counts out.
       }
     }
     void load()
     // Five minutes: the number is a count of today's plays, not a live score.
-    const timer = window.setInterval(() => void load(), 300_000)
+    // It also runs only while the shelf is on screen. A tab left open overnight
+    // used to spend a counted Worker request every five minutes until morning.
+    const stop = visibleInterval(() => void load(), 300_000)
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      stop()
     }
-  }, [])
+  }, [playing])
+
+  // The panel's list, sorted by the board that is open. A play is the only
+  // score, so the second order (and the tie-break) is the streak.
+  const boardRows = useMemo(() => {
+    const rows = [...(live?.players ?? [])]
+    rows.sort((a, b) =>
+      boardSort === 'plays'
+        ? b.plays - a.plays || b.streak - a.streak
+        : b.streak - a.streak || b.plays - a.plays,
+    )
+    return rows
+  }, [live, boardSort])
 
   const counts = useMemo(() => {
     const map = new Map<string, number>()
@@ -721,14 +789,12 @@ export function Arcade() {
   const [mine, setMine] = useState<{ id: string; title: string; url: string }[]>([])
   useEffect(() => {
     let cancelled = false
-    void (async () => {
-      try {
-        const response = await fetch('/api/pages', { credentials: 'same-origin' })
-        if (!response.ok) return
-        const body = (await response.json()) as { pages?: unknown }
-        if (cancelled || !Array.isArray(body.pages)) return
-        setMine(
-          body.pages
+    // One read per tab, kept for ten minutes. The shelf opens often in a
+    // session, and every open was a counted Worker request for a list that only
+    // changes when this tab publishes — which clears the stored copy.
+    const rows = (value: unknown) =>
+      Array.isArray(value)
+        ? value
             .map((entry) => {
               const row = entry as { id?: unknown; title?: unknown; url?: unknown }
               return {
@@ -737,8 +803,35 @@ export function Arcade() {
                 url: String(row.url ?? ''),
               }
             })
-            .filter((page) => page.id && page.url.startsWith('/p/')),
-        )
+            .filter((page) => page.id && page.url.startsWith('/p/'))
+        : []
+    try {
+      const kept = window.sessionStorage.getItem(PAGES_KEY)
+      if (kept) {
+        const stored = JSON.parse(kept) as { at?: unknown; pages?: unknown }
+        const at = Number(stored.at ?? 0)
+        if (Number.isFinite(at) && Date.now() - at < 600_000) {
+          setMine(rows(stored.pages))
+          return () => {
+            cancelled = true
+          }
+        }
+      }
+    } catch {
+      // No usable stored list: the request below fills it.
+    }
+    void (async () => {
+      try {
+        const response = await fetch('/api/pages', { credentials: 'same-origin' })
+        if (!response.ok) return
+        const body = (await response.json()) as { pages?: unknown }
+        if (cancelled || !Array.isArray(body.pages)) return
+        setMine(rows(body.pages))
+        try {
+          window.sessionStorage.setItem(PAGES_KEY, JSON.stringify({ at: Date.now(), pages: body.pages }))
+        } catch {
+          // Storage is optional; the list is already on screen.
+        }
       } catch {
         // Offline, or no pages of your own: the section stays out of the way.
       }
@@ -771,7 +864,8 @@ export function Arcade() {
         onOpen={() => {
           const path = gate.path
           // Opening the app is what counts, the same as a game's start.
-          countStart(appCode(gate.site))
+          countStart(appCode(gate.site), player)
+          setStreak(homeStreak())
           setGate(null)
           // A page the host serves itself is a document, not a route, so the
           // browser has to ask for it rather than the router.
@@ -789,7 +883,8 @@ export function Arcade() {
         game={playing}
         onStart={() => {
           setStarted(true)
-          countStart(gameCode(playing))
+          countStart(gameCode(playing), player)
+          setStreak(homeStreak())
           // The game has taken over the screen, which is one page view the
           // shelf would otherwise never get: without this a long session paid a
           // single impression, on the way in.
@@ -832,13 +927,142 @@ export function Arcade() {
       </section>
 
       <div className="mx-auto w-full max-w-[1680px] px-2 pb-16 pt-5 md:px-4">
-        {/* The three games people ask for by name, at full size and above the
-            fold. The rest of the catalogue follows below. */}
+        {/* The habit strip: the reader's run of days, and who played the most
+            today. One request already carries both, so this costs nothing. */}
+        <section className="flex flex-col gap-2 px-1 sm:flex-row" aria-label="Streaks and top players">
+          <div className="flex shrink-0 items-center gap-2.5 rounded-tile border border-line bg-surface px-3 py-2">
+            <Flame className={cx('size-4 shrink-0', streak.playedToday ? 'text-accent' : 'text-faint')} />
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">Your streak</p>
+              <p className="text-[13px] font-semibold text-fg">
+                {streak.streak > 0
+                  ? `${streak.streak} ${streak.streak === 1 ? 'day' : 'days'} in a row`
+                  : 'No streak yet'}
+              </p>
+              <p className="truncate text-[11px] text-muted">
+                {streak.playedToday
+                  ? 'Played today. Come back tomorrow to grow it.'
+                  : streak.streak > 0
+                    ? 'Play any game today to keep it.'
+                    : 'Play any game today to start one.'}
+              </p>
+              <p className="truncate text-[11px] text-faint">Playing as {player}</p>
+            </div>
+          </div>
+          {/* Three names on the shelf. The whole strip opens the full board. */}
+          <button
+            type="button"
+            onClick={() => setBoardOpen(true)}
+            aria-haspopup="dialog"
+            className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto rounded-tile border border-line bg-surface px-3 py-2 text-left transition-colors hover:border-line-strong hover:bg-surface-2"
+          >
+            <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">
+              Top today
+            </span>
+            {(live?.players.length ?? 0) > 0 ? (
+              <span className="flex shrink-0 items-center gap-3">
+                {(live?.players ?? []).slice(0, 3).map((row, index) => (
+                  <span key={`${index}:${row.name}`} className="flex shrink-0 items-center gap-1.5 text-[12px]">
+                    <span className="text-[11px] font-semibold tabular-nums text-faint">{index + 1}</span>
+                    <span className="font-semibold text-fg">{row.name}</span>
+                    <span className="tabular-nums text-muted">
+                      {row.plays} {row.plays === 1 ? 'play' : 'plays'}
+                    </span>
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span className="shrink-0 text-[11.5px] text-muted">No plays yet today. Be the first.</span>
+            )}
+            <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-2 text-[11.5px] font-semibold text-muted">
+              All
+              <ChevronRight className="size-3.5" />
+            </span>
+          </button>
+        </section>
+
+        <Dialog
+          open={boardOpen}
+          onClose={() => setBoardOpen(false)}
+          title="Leaderboard"
+          description={`Everyone who played today · ${(live?.players ?? []).reduce((sum, row) => sum + row.plays, 0)} plays`}
+          width={520}
+        >
+          <div className="flex gap-1 rounded-control border border-line bg-surface-2 p-1" role="tablist" aria-label="Leaderboard order">
+            {(
+              [
+                ['plays', 'Most plays'],
+                ['streak', 'Longest streak'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={boardSort === key}
+                onClick={() => setBoardSort(key)}
+                className={cx(
+                  'h-7 flex-1 rounded-[7px] text-[12px] font-semibold transition-colors',
+                  boardSort === key ? 'bg-fg text-bg' : 'text-muted hover:bg-surface hover:text-fg',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {boardRows.length > 0 ? (
+            <ol className="mt-3 overflow-hidden rounded-tile border border-line">
+              {boardRows.map((row, index) => (
+                <li
+                  key={`${index}:${row.name}`}
+                  className={cx(
+                    'flex items-center gap-3 border-b border-line px-3 py-2 last:border-b-0',
+                    row.name === player && 'bg-surface-2',
+                  )}
+                >
+                  <span className="w-5 shrink-0 text-[12px] font-semibold tabular-nums text-faint">{index + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] font-semibold text-fg">
+                      {row.name}
+                      {row.name === player ? (
+                        <span className="ml-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-faint">you</span>
+                      ) : null}
+                    </span>
+                    <span className="block text-[11px] text-muted">
+                      {row.streak > 0 ? `${row.streak}-day run` : 'no run yet'}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[13px] font-semibold tabular-nums text-fg">
+                    {boardSort === 'plays'
+                      ? `${row.plays} ${row.plays === 1 ? 'play' : 'plays'}`
+                      : `${row.streak}d`}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-3 text-[13px] text-muted">
+              Nobody has played today. Start a game and the first row is yours.
+            </p>
+          )}
+
+          <p className="mt-2 text-[11.5px] text-faint">
+            A play is a game or app started today. Nothing counts time. The list is open to everyone, and
+            the top three names also sit on the shelf.
+          </p>
+        </Dialog>
+
+        {/* The games people ask for by name, at full size and above the fold.
+            The rest of the catalogue follows below. */}
         {showingTop && TOP_GAMES.length > 0 && (
           <section className="px-1" aria-labelledby="arcade-top">
             <h2 id="arcade-top" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
               Top games
             </h2>
+
+            {/* One row on a wide screen: the app banner and the four games. */}
+
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
               {topApp && (
                 <AppBanner

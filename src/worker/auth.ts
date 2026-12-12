@@ -105,6 +105,11 @@ const PUBLIC_ORIGINS = new Set([
   'https://inkgames.us.ci',
   'https://inkgames.cc.cd',
   'https://inkgames.ccwu.cc',
+  // The mirror: a Worker that forwards every request to this deployment on a
+  // hostname of its own (`deploy/mirror/worker.mjs`). It sits on the same code
+  // and the same D1, and it sends its own address as `x-forwarded-host`, so it
+  // has to sign in and accept its own mutations like any other address.
+  'https://ink-mirror.cadoffryan.workers.dev',
 ])
 
 // Hostnames are added to the free domain at the DNS level, so a host is

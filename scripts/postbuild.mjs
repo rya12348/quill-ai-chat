@@ -46,6 +46,11 @@ if (!trackerLine) throw new Error('AD_HOSTS is missing from src/worker/site-prox
 // The pattern without its delimiters, so a worker can build the same RegExp from
 // a string and a dev server that never rewrites the file still parses it.
 const trackerPattern = JSON.stringify(trackerLine[1].slice(1, trackerLine[1].lastIndexOf('/')))
+// The same for the site logging paths: host and path together, so the content
+// host's worker can answer them without a Worker request.
+const telemetryLine = /^const TELEMETRY = (\/.*\/i)$/m.exec(proxySource)
+if (!telemetryLine) throw new Error('TELEMETRY is missing from src/worker/site-proxy.ts')
+const telemetryPattern = JSON.stringify(telemetryLine[1].slice(1, telemetryLine[1].lastIndexOf('/')))
 
 // game-sw.js is a plain static file: Vite copies it, and the tracker list is
 // written into the copy, not into the source.
@@ -53,7 +58,10 @@ const gameSwSource = readFileSync(fileURLToPath(new URL('../public/game-sw.js', 
 if (!gameSwSource.includes('__INK_TRACKERS__')) {
   throw new Error('the tracker placeholder is missing from public/game-sw.js')
 }
-writeFileSync(join(client, 'game-sw.js'), gameSwSource.replaceAll("'__INK_TRACKERS__'", () => trackerPattern))
+writeFileSync(
+  join(client, 'game-sw.js'),
+  gameSwSource.replaceAll("'__INK_TRACKERS__'", () => trackerPattern).replaceAll("'__INK_TELEMETRY__'", () => telemetryPattern),
+)
 // Always start from the source template. A previous postbuild may have left a
 // substituted sw.js in dist, and Vite can skip copying an older public file
 // over it on a later build.

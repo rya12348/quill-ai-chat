@@ -493,6 +493,14 @@ function BuildNote({ build }: { build: BuildInfo }) {
         return
       }
       setPublished({ url })
+      // The shelf caches its own page list for ten minutes (see `PAGES_KEY` in
+      // `pages/Arcade.tsx`). A page just published must be on it at once, so the
+      // stored copy goes before the next look.
+      try {
+        window.sessionStorage.removeItem('ink:arcade-pages:v1')
+      } catch {
+        // Storage can be unavailable; the shelf still fetches after ten minutes.
+      }
     } catch {
       setPublishError('That page could not be published.')
     } finally {

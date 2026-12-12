@@ -30,6 +30,7 @@ import { Buffy } from './pages/Buffy'
 import { BuffyCode } from './pages/BuffyCode'
 import { Chat } from './pages/Chat'
 import { Daily } from './pages/Daily'
+import { DailyBoard } from './pages/DailyBoard'
 import { RealOrFake } from './pages/Fake'
 import { Join } from './pages/Join'
 import { Leaderboard } from './pages/Leaderboard'
@@ -278,6 +279,8 @@ function Gate() {
             }
           />
           <Route path="daily/fake" element={<RealOrFake />} />
+          {/* The board: everyone's name, today's count and streak in one list. */}
+          <Route path="daily/board" element={<DailyBoard />} />
           <Route path="daily/join" element={<Join />} />
           <Route path="daily/wheel" element={<Wheel />} />
           <Route
