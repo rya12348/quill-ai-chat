@@ -2552,14 +2552,49 @@ function uncredentialed(init){
   return next;
 }
 var nativeFetch=window.fetch;
+// A site's own API can refuse the proxy's server-side fetch while answering
+// the same call from the visitor's browser: the gateway goes out from a
+// datacenter address with a non-browser TLS signature, and a service in
+// front of the API (Cloudflare's, here) answers that with a challenge page
+// instead of the JSON the player asked for. When a proxied call comes back as
+// an HTML challenge rather than what the page asked for, one direct retry
+// from this frame — the visitor's own address, real TLS — is the only way the
+// call can succeed. It fires only on a proxied answer that looks like a
+// challenge, so ordinary proxied traffic never splits.
+var challengeProbe=/^text\/html/i;
+function answerLooksLikeChallenge(response){
+  var type=response.headers&&response.headers.get?String(response.headers.get('content-type')||''):'';
+  if(!challengeProbe.test(type))return false;
+  return response.status===403||response.status===503||response.status===429||response.status===200;
+}
+function proxiedFetch(input,init){
+  var native=function(){return nativeFetch.apply(this,arguments)};
+  try{
+    var raw=typeof input==='string'||input instanceof URL?String(input):(input&&typeof input.url==='string'?input.url:null);
+    var next=raw==null?null:proxied(raw);
+    if(next==null||next===raw)return native.apply(this,arguments);
+    var call=function(){
+      return input instanceof Request
+        ?nativeFetch.call(this,new Request(next,input),uncredentialed(init))
+        :nativeFetch.call(this,next,uncredentialed(init));
+    };
+    return call.call(this).then(function(response){
+      if(!answerLooksLikeChallenge(response))return response;
+      try{return response.clone().text().then(function(body){
+        // A challenge page is small; a proxied answer that is genuinely HTML
+        // (an RSS document, a JSON parse gone odd) stays untouched unless the
+        // body carries the challenge signature.
+        if(body.length>20000||!/(?:cf-|challenge|just a moment|enable javascript)/i.test(body))return response;
+        return native.call(this,typeof input==='string'?input:input,init);
+      })}catch(error){return response}
+    });
+  }catch(error){}
+  return native.apply(this,arguments);
+}
 if(typeof nativeFetch==='function'){
   window.fetch=function(input,init){
     try{
-      if(typeof input==='string'||input instanceof URL)return nativeFetch.call(this,proxied(String(input)),uncredentialed(init));
-      if(input&&typeof input.url==='string'){
-        var next=proxied(input.url);
-        if(next!==input.url)return nativeFetch.call(this,new Request(next,input),uncredentialed(init));
-      }
+      return proxiedFetch(input,init);
     }catch(error){}
     return nativeFetch.apply(this,arguments);
   };
