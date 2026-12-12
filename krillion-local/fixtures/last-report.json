@@ -1,0 +1,308 @@
+{
+  "base": "http://127.0.0.1:3001",
+  "live": "https://krillion.io",
+  "capturedAt": "2026-11-25T02:54:42.408Z",
+  "tag": "wp0unk",
+  "checkedAt": "2026-11-25T05:00:22.298Z",
+  "total": 37,
+  "passed": 37,
+  "failures": 0,
+  "rows": [
+    {
+      "name": "today",
+      "path": "/api/today",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "today?date ignored",
+      "path": "/api/today?date=2026-11-01",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit canonical",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit krillion",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit alias",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit punctuation+case",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit typo -> soccer",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit synonym -> soccer",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit semantic -> quadball",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit football -> american football",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit reject short",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit reject empty",
+      "path": "/api/submit",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit wrong day",
+      "path": "/api/submit",
+      "status": 403,
+      "live": 403,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit unknown prompt",
+      "path": "/api/submit",
+      "status": 404,
+      "live": 404,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit bad runId",
+      "path": "/api/submit",
+      "status": 400,
+      "live": 400,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "submit no playerId",
+      "path": "/api/submit",
+      "status": 400,
+      "live": 400,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "reveal today",
+      "path": "/api/reveal?date=2026-11-24",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "reveal past",
+      "path": "/api/reveal?date=2026-11-23",
+      "status": 403,
+      "live": 403,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "reveal no date",
+      "path": "/api/reveal",
+      "status": 400,
+      "live": 400,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "popularity today",
+      "path": "/api/answer-popularity?date=2026-11-24",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "popularity past",
+      "path": "/api/answer-popularity?date=2026-11-23",
+      "status": 403,
+      "live": 403,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "complete no proof",
+      "path": "/api/today/complete",
+      "status": 400,
+      "live": 400,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "complete wrong day",
+      "path": "/api/today/complete",
+      "status": 403,
+      "live": 403,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "complete bad runId",
+      "path": "/api/today/complete",
+      "status": 400,
+      "live": 400,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "suggest ok",
+      "path": "/api/suggest",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "suggest empty",
+      "path": "/api/suggest",
+      "status": 400,
+      "live": 400,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "announcement vote",
+      "path": "/api/announcements/vote",
+      "status": 404,
+      "live": 404,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "announcement current",
+      "path": "/api/announcements/current",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "calibration closed",
+      "path": "/api/calibration",
+      "status": 404,
+      "live": 404,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "party rooms gone",
+      "path": "/api/party/rooms",
+      "status": 410,
+      "live": 410,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "party activity",
+      "path": "/api/party/activity",
+      "status": 200,
+      "live": 200,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "party token unverified",
+      "path": "/api/party/token",
+      "status": 403,
+      "live": 403,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "unlock unknown session",
+      "path": "/api/unlock",
+      "status": 402,
+      "live": 402,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "restore no identity",
+      "path": "/api/restore",
+      "status": 400,
+      "live": 400,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "purchases no auth",
+      "path": "/api/account/purchases",
+      "status": 401,
+      "live": 401,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "progress no auth",
+      "path": "/api/account/progress",
+      "status": 401,
+      "live": 401,
+      "ok": true,
+      "differences": []
+    },
+    {
+      "name": "feedback bad",
+      "path": "/api/feedback",
+      "status": 400,
+      "live": 400,
+      "ok": true,
+      "differences": []
+    }
+  ]
+}

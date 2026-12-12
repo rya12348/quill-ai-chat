@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krillion · pack worlds</title>
+<link rel="stylesheet" href="/world.css">
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div id="hud">
+  <div class="hud-item"><span class="k">PACK</span><b id="pack-name">—</b></div>
+  <div class="hud-item"><span class="k">PROMPT</span><b id="ds-prompt-count">1 / 7</b></div>
+  <div class="hud-item"><span class="k">DEPTH</span><b id="ds-depth-num">0 m</b></div>
+  <div class="hud-item"><span class="k">SCORE</span><b id="ds-score-num">0</b></div>
+</div>
+
+<div id="ds-flash" class="flash"></div>
+
+<section id="panel" class="panel">
+  <div id="picker">
+    <h1>Pick a world</h1>
+    <p class="sub">Seven prompts each. The rarer the answer, the deeper the mascot walks.</p>
+    <div id="packs" class="packs"></div>
+  </div>
+
+  <div id="play" hidden>
+    <div class="prompt-n" id="prompt-n">PROMPT 1 / 7</div>
+    <div class="prompt" id="prompt-text">…</div>
+    <form id="answer-form" class="row">
+      <input id="answer" type="text" autocomplete="off" spellcheck="false" placeholder="Type your answer">
+      <button id="go" class="btn">Dive</button>
+    </form>
+    <div id="verdict" class="verdict" hidden></div>
+  </div>
+
+  <div id="done" hidden>
+    <div class="prompt-n">SURFACE REPORT</div>
+    <div class="total" id="total">0</div>
+    <div class="bandline" id="bandline">—</div>
+    <button id="again" class="btn">Dive again</button>
+  </div>
+</section>
+
+<script src="/world.js"></script>
+</body>
+</html>

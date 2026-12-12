@@ -1,0 +1,16 @@
+{
+  "name": "krillion-server",
+  "private": true,
+  "version": "1.0.0",
+  "description": "krillion.io's server, as a Next.js App Router project",
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001"
+  },
+  "dependencies": {
+    "next": "^15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

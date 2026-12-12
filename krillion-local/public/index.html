@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krillion · local dive</title>
+<style>
+  :root{
+    --bg:#050a14; --ink:#dbe5f5; --dim:#7d93b8; --hair:#7d93b838;
+    --plankton:#8fa3c4; --tooclever:#ff9f43; --schooler:#4de3ff; --rare:#ff5252;
+    --deepcut:#9d7bff; --krillion:#ffd166; --miss:#3d4f6e;
+    --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; background:
+      radial-gradient(120% 80% at 50% -10%, #12233d 0%, #050a14 55%, #02040a 100%);
+    color:var(--ink); font-family:var(--mono); letter-spacing:.01em;
+    display:flex; align-items:center; justify-content:center; padding:24px;
+  }
+  .shell{width:min(720px,100%)}
+  .top{display:flex; justify-content:space-between; align-items:baseline;
+       font-size:11px; text-transform:uppercase; letter-spacing:.18em; color:var(--dim)}
+  .top b{color:var(--krillion); font-weight:400}
+  h1{font-size:clamp(28px,6vw,44px); margin:18px 0 6px; font-weight:400; letter-spacing:-.01em}
+  h1 span{color:var(--krillion)}
+  .sub{color:var(--dim); font-size:13px; margin-bottom:26px}
+  .card{border:1px solid var(--hair); border-radius:14px; padding:22px; background:#0a1220c9;
+        backdrop-filter: blur(6px)}
+  .label{font-size:10px; text-transform:uppercase; letter-spacing:.2em; color:var(--dim); margin-bottom:10px}
+  .prompt{font-size:clamp(17px,3.4vw,22px); line-height:1.35; margin-bottom:18px}
+  .row{display:flex; gap:10px}
+  input[type=text]{
+    flex:1; background:#060d18; border:1px solid var(--hair); color:var(--ink);
+    font:inherit; font-size:15px; padding:12px 14px; border-radius:10px; outline:none;
+  }
+  input[type=text]:focus{border-color:#4de3ff66; box-shadow:0 0 0 3px #4de3ff14}
+  button{
+    font:inherit; font-size:13px; letter-spacing:.06em; text-transform:uppercase;
+    background:#ffd166; color:#1a1204; border:0; border-radius:10px; padding:12px 20px;
+    cursor:pointer; transition:transform .06s ease, filter .15s ease;
+  }
+  button:hover{filter:brightness(1.06)}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.45; cursor:default}
+  button.ghost{background:transparent; color:var(--ink); border:1px solid var(--hair)}
+  .verdict{margin-top:18px; padding-top:16px; border-top:1px dashed var(--hair); display:none}
+  .verdict.on{display:block}
+  .tier{font-size:12px; text-transform:uppercase; letter-spacing:.2em}
+  .canon{font-size:18px; margin:6px 0}
+  .canon em{color:var(--dim); font-style:normal; font-size:12px}
+  .pts{font-size:12px; color:var(--dim)}
+  .quip{margin-top:8px; font-size:13px; color:var(--dim); font-style:italic}
+  .dots{display:flex; gap:6px; margin:22px 0 0}
+  .dot{flex:1; height:4px; border-radius:2px; background:#ffffff14}
+  .dot.done{background:var(--krillion)}
+  .dot.miss{background:var(--miss)}
+  .finale{display:none}
+  .score{font-size:clamp(44px,11vw,72px); line-height:1; color:var(--krillion); margin:6px 0}
+  .band{font-size:15px; margin-bottom:6px}
+  .verdictline{color:var(--dim); font-size:13px; margin-bottom:20px}
+  .bars{display:flex; align-items:flex-end; gap:2px; height:70px; margin:20px 0 8px}
+  .bars i{flex:1; background:#4de3ff44; border-radius:1px 1px 0 0}
+  .bars i.hit{background:var(--krillion)}
+  .tiers{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; margin-top:18px}
+  .tiers div{border:1px solid var(--hair); border-radius:8px; padding:8px 4px; text-align:center; font-size:9px;
+             text-transform:uppercase; letter-spacing:.04em; color:var(--dim); min-height:52px; min-width:0; overflow:hidden}
+  .tiers b{display:block; font-size:11px; margin-bottom:3px; letter-spacing:0; white-space:nowrap;
+           overflow:hidden; text-overflow:ellipsis}
+  .foot{margin-top:16px; font-size:11px; color:#5d739c; text-align:center}
+  a{color:var(--schooler); text-decoration:none}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <span>krillion · local dive</span>
+    <span>day <b id="day">—</b> · <span id="clock">—</span></span>
+  </div>
+
+  <h1>THE DAILY <span>DIVE</span></h1>
+  <div class="sub">Seven prompts. Rarer answers sink deeper. One in a krillion.</div>
+
+  <div class="card" id="card">
+    <div class="label" id="round">round 1 of 7</div>
+    <div class="prompt" id="prompt">loading the deck…</div>
+    <form class="row" id="form">
+      <input id="answer" type="text" autocomplete="off" spellcheck="false" placeholder="your answer" required minlength="1">
+      <button id="go" type="submit">Dive</button>
+    </form>
+    <div class="verdict" id="verdict">
+      <div class="tier" id="tier"></div>
+      <div class="canon" id="canon"></div>
+      <div class="pts" id="pts"></div>
+      <div class="quip" id="quip"></div>
+    </div>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="card finale" id="finale">
+    <div class="label">surface report</div>
+    <div class="score" id="total">0</div>
+    <div class="band" id="band"></div>
+    <div class="verdictline" id="verdictline"></div>
+    <div class="bars" id="bars"></div>
+    <div class="label" style="margin-top:18px">your tiers</div>
+    <div class="tiers" id="tiertray"></div>
+    <div class="row" style="margin-top:20px">
+      <button class="ghost" id="again">Dive again</button>
+    </div>
+  </div>
+
+  <div class="foot">local reconstruction · <a href="/api/today">/api/today</a> · <a href="/health">/health</a></div>
+</div>
+
+<script>
+const T = {
+  plankton:{n:'Plankton', c:'var(--plankton)'}, tooclever:{n:'Too Clever', c:'var(--tooclever)'},
+  schooler:{n:'Schooler', c:'var(--schooler)'}, rare:{n:'Rare', c:'var(--rare)'},
+  deepcut:{n:'Deep Cut', c:'var(--deepcut)'}, krillion:{n:'One in a Krillion', c:'var(--krillion)'},
+};
+const SHORT = { plankton:'Plankton', tooclever:'Clever', schooler:'Schooler',
+                rare:'Rare', deepcut:'Deep cut', krillion:'Krillion' };
+const ROUNDS = 7;
+const $ = (id) => document.getElementById(id);
+let deck = null, round = 0, results = [], runId = null, playerId = null;
+
+const pid = () => {
+  let v = localStorage.getItem('krillion:player');
+  if (!v) { v = 'local-' + crypto.randomUUID(); localStorage.setItem('krillion:player', v); }
+  return v;
+};
+const uuid = () => crypto.randomUUID();
+
+function paintDots() {
+  $('dots').innerHTML = '';
+  for (let i = 0; i < ROUNDS; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot' + (results[i] ? (results[i].tier ? ' done' : ' miss') : '');
+    $('dots').appendChild(d);
+  }
+}
+
+async function boot() {
+  playerId = pid();
+  const r = await fetch('/api/today').then((x) => x.json());
+  deck = r;
+  $('day').textContent = '#' + r.dayNumber;
+  const left = Math.max(0, new Date(r.resetsAt).getTime() - Date.now());
+  const h = Math.floor(left / 3600000), m = Math.floor(left % 3600000 / 60000);
+  $('clock').textContent = left > 0 ? 'resets in ' + h + 'h ' + String(m).padStart(2, '0') + 'm' : 'deck pinned';
+  startRun();
+}
+
+function startRun() {
+  round = 0; results = []; runId = uuid();
+  $('finale').style.display = 'none';
+  $('card').style.display = '';
+  $('answer').disabled = false; $('go').disabled = false;
+  paintDots();
+  showRound();
+}
+
+function showRound() {
+  const p = deck.prompts[round];
+  $('round').textContent = 'round ' + (round + 1) + ' of ' + ROUNDS;
+  $('prompt').textContent = p.text;
+  $('answer').value = '';
+  $('answer').focus();
+  $('verdict').classList.remove('on');
+  $('quip').textContent = '';
+}
+
+async function submit(answer) {
+  const p = deck.prompts[round];
+  $('go').disabled = true;
+  const res = await fetch('/api/submit', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ date: deck.date, playerId, runId, promptId: p.id, answer }),
+  }).then((x) => x.json());
+
+  const tier = res.tier || null;
+  results[round] = { promptId: p.id, receipt: res.receipt, tier, score: res.score || 0, answer: res.answer || null };
+  paintDots();
+
+  $('verdict').classList.add('on');
+  if (tier) {
+    const t = T[tier];
+    $('tier').textContent = t.n;
+    $('tier').style.color = t.c;
+    $('canon').innerHTML = res.answer + (res.answer.toLowerCase() !== answer.trim().toLowerCase()
+      ? ' <em>· reading</em> "' + answer.trim() + '"' : '');
+    $('pts').textContent = '+' + res.score + ' pts' + (tier === 'krillion' ? ' · trench floor' : '');
+    $('quip').textContent = res.quip ? '"' + res.quip + '"' : '';
+    $('go').disabled = false;
+    $('go').textContent = round === ROUNDS - 1 ? 'Surface' : 'Next';
+    $('go').dataset.mode = 'next';
+  } else {
+    $('tier').textContent = 'No echo';
+    $('tier').style.color = 'var(--miss)';
+    $('canon').textContent = '"' + answer.trim() + '" isn\'t in the bank for this one';
+    $('pts').textContent = 'try a different answer — 0 pts';
+    $('go').disabled = false;
+  }
+}
+
+function next() {
+  $('go').textContent = 'Dive';
+  delete $('go').dataset.mode;
+  if (round === ROUNDS - 1) return finish();
+  round += 1;
+  showRound();
+}
+
+async function finish() {
+  const score = results.reduce((s, r) => s + (r.score || 0), 0);
+  $('card').style.display = 'none';
+  $('finale').style.display = 'block';
+
+  const r = await fetch('/api/today/complete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    keepalive: true,
+    body: JSON.stringify({
+      date: deck.date, playerId, score, record: true, runId,
+      receipts: results.map((x) => x.receipt),
+    }),
+  }).then((x) => x.ok ? x.json() : null).catch(() => null);
+
+  $('total').textContent = score;
+  const band = score >= 450 ? 'One in a krillion. Trench dweller. Absurd.'
+    : score >= 351 ? 'Deep cut. Seriously deep dive.'
+    : score >= 251 ? 'Rare. Below the thermocline. Nice.'
+    : score >= 151 ? 'Schooler. Swimming with the school.'
+    : 'Plankton. Plenty of ocean left down there.';
+  $('band').textContent = band;
+  $('verdictline').textContent = r && typeof r.betterThan === 'number'
+    ? 'deeper than ' + r.betterThan + '% of ' + r.sample + ' recorded dives'
+    : 'your dive is logged';
+
+  const tray = $('tiertray'); tray.innerHTML = '';
+  for (const res of results) {
+    const d = document.createElement('div');
+    d.innerHTML = '<b>' + (res.tier ? SHORT[res.tier] : '\u2014') + '</b>' + (res.tier ? '+' + res.score : 'miss');
+    if (res.tier) d.style.color = T[res.tier].c;
+    tray.appendChild(d);
+  }
+
+  const bars = $('bars'); bars.innerHTML = '';
+  if (r && Array.isArray(r.dist)) {
+    const max = Math.max(1, ...r.dist);
+    const hitBin = Math.min(r.dist.length - 1, Math.floor(score / 10));
+    r.dist.forEach((n, i) => {
+      const b = document.createElement('i');
+      b.style.height = Math.max(2, (n / max) * 70) + 'px';
+      if (i === hitBin) b.className = 'hit';
+      bars.appendChild(b);
+    });
+  }
+}
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('go').dataset.mode === 'next') return next();
+  const v = $('answer').value.trim();
+  if (!v) return;
+  await submit(v);
+});
+
+$('again').addEventListener('click', startRun);
+boot();
+</script>
+</body>
+</html>

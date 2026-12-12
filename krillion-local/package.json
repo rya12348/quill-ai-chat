@@ -1,0 +1,13 @@
+{
+  "name": "krillion-local",
+  "private": true,
+  "type": "module",
+  "description": "Local reconstruction of krillion.io's server API and daily dive",
+  "scripts": {
+    "start": "node server.mjs",
+    "verify": "node verify.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

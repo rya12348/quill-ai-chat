@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "functions": {
+    "/api/account/purchases": {},
+    "/api/account/progress": {},
+    "/api/account/token": {},
+    "/api/checkout": {},
+    "/api/packs/[id]/unlock": {},
+    "/api/party/token": {},
+    "/api/restore": {},
+    "/api/submit": {},
+    "/api/unlock": {},
+    "/api/today/complete": {},
+    "/": {}
+  }
+}

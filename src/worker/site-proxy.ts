@@ -594,6 +594,18 @@ export function rewriteAssetContent(
         .replace(absoluteLiteral, (_match, quote: string, rest: string) => `${quote}${assetBase}${rest}${quote}`)
         .replace(rootLiteral, (_match, quote: string, rest: string) => `${quote}${assetBase}${rest}${quote}`)
     }
+    // Next.js's client runtime (Turbopack and webpack both) hardcodes its
+    // chunk root as the root-relative string "/_next/" and loads the rest of
+    // its graph from there. Left alone that resolves against this proxy's
+    // origin, where nothing serves it: the chunks the page's own loader
+    // appended worked because they were rewritten to absolute proxy paths,
+    // and then the runtime silently loaded nothing and the page never
+    // hydrated — no error, the movie page's Play button just never woke up.
+    // Point the literal at the proxy's copy of the site so both the runtime's
+    // own loads and its loaded-chunk bookkeeping (it matches on this exact
+    // string) agree with the addresses the HTML already ships.
+    const siteRootPrefix = `${proxyUrl.replace(/\/$/, '')}/p/${target.protocol.slice(0, -1)}/${target.host}/`
+    js = js.replace(/(["'`])\/_next\//g, (_match, quote: string) => `${quote}${siteRootPrefix}_next/`)
     // FreezeNova's game.js sends an embedded frame to its ad wrapper. Keep the
     // leaderboard helpers, but drop the redirect so the game itself stays up.
     if (/\/assets\/scripts\/game\.js$/i.test(target.pathname)) {

@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>krillion.io — the server, reconstructed</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: transparent;
+    --fg: #171a21; --muted: #5a6373; --line: #d9dde5; --panel: #f6f7f9; --acc: #2f5fd0;
+    --good: #128a5b; --warnbg: #fdf6e3; --warnline: #d9a521;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6e9ef; --muted: #97a1b0; --line: #2b3341; --panel: #10141b; --acc: #8ab4ff;
+            --good: #5ce1a0; --warnbg: #1c1a12; --warnline: #e0b64a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+         color: var(--foreground, var(--fg)); background: transparent; line-height: 1.5;
+         -webkit-font-smoothing: antialiased; }
+  .wrap { width: 100%; }
+  h1 { font-size: clamp(22px, 3.2vw, 29px); margin: 0 0 8px; letter-spacing: -.02em; font-weight: 600; }
+  .lede { color: var(--muted-foreground, var(--muted)); margin: 0 0 22px; font-size: 14px; max-width: 64ch; }
+  .lede code, td code { font-family: var(--font-mono, ui-monospace, monospace); font-size: .92em;
+                        color: var(--foreground, var(--fg)); }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 26px; }
+  .stat { border: 1px solid var(--border, var(--line)); border-radius: var(--radius, 10px);
+          padding: 12px 14px; min-width: 0; }
+  .stat b { display: block; font-family: var(--font-mono, ui-monospace, monospace);
+            font-size: clamp(17px, 2.2vw, 22px); line-height: 1.25; letter-spacing: -.02em;
+            color: var(--accent, var(--acc)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat span { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
+               color: var(--muted-foreground, var(--muted)); margin-top: 5px; }
+  h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .13em;
+       color: var(--muted-foreground, var(--muted)); margin: 30px 0 12px; font-weight: 600; }
+  .cases { list-style: none; margin: 0; padding: 0;
+           display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
+  .cases li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 6px 9px;
+              border: 1px solid var(--border, var(--line)); border-radius: 7px; min-width: 0; }
+  .cases .mark { color: var(--good); font-size: 12px; flex: none; }
+  .cases .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cases .code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px;
+                 color: var(--muted-foreground, var(--muted)); flex: none; }
+  .shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .shots figure { margin: 0; }
+  .shots img { width: 100%; display: block; border: 1px solid var(--border, var(--line));
+               border-radius: var(--radius, 10px); }
+  .shots figcaption { font-size: 11px; color: var(--muted-foreground, var(--muted)); margin-top: 6px; }
+  pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-size: 11.5px; line-height: 1.62;
+        font-family: var(--font-mono, ui-monospace, monospace);
+        background: var(--code-background, var(--panel)); color: var(--code-foreground, var(--fg));
+        border-radius: var(--radius, 10px); border: 1px solid var(--border, var(--line)); }
+  pre .g { color: var(--good); } pre .d { color: var(--muted-foreground, var(--muted)); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border, var(--line)); vertical-align: top; }
+  th { font-size: 10px; text-transform: uppercase; letter-spacing: .1em;
+       color: var(--muted-foreground, var(--muted)); font-weight: 600; }
+  .note { margin-top: 26px; padding: 12px 14px; border-left: 2px solid var(--warnline);
+          font-size: 12.5px; color: var(--muted-foreground, var(--muted));
+          background: var(--warnbg); border-radius: 0 8px 8px 0; }
+  @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .shots { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>krillion.io — the server side, rebuilt</h1>
+  <p class="lede">Not the original Next.js source (that never leaves Vercel). A reconstruction from the shipped
+  client bundles plus every response the live API gives back — then checked against it, request by request.
+  Serving at <code>http://127.0.0.1:8787</code>, and rebuilt as a Next.js App Router project in
+  <code>krillion-next/</code> (23 route handlers, same contract, same 37/37).</p>
+
+  <div class="stats">
+    <div class="stat"><b>37/37</b><span>facts identical to live</span></div>
+    <div class="stat"><b>23</b><span>endpoints reproduced</span></div>
+    <div class="stat"><b>383,479</b><span>answers in the bank</span></div>
+    <div class="stat"><b>0</b><span>npm dependencies</span></div>
+  </div>
+
+  <h2>What was checked, live vs local</h2>
+  <ul class="cases">
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">today</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">today?date ignored</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit canonical</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit krillion</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit alias</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit punctuation+case</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit typo -> soccer</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit synonym -> soccer</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit semantic -> quadball</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit football -> american football</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit reject short</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit reject empty</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit wrong day</span>
+        <span class="code">403</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit unknown prompt</span>
+        <span class="code">404</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit bad runId</span>
+        <span class="code">400</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">submit no playerId</span>
+        <span class="code">400</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">reveal today</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">reveal past</span>
+        <span class="code">403</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">reveal no date</span>
+        <span class="code">400</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">popularity today</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">popularity past</span>
+        <span class="code">403</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">complete no proof</span>
+        <span class="code">400</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">complete wrong day</span>
+        <span class="code">403</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">complete bad runId</span>
+        <span class="code">400</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">suggest ok</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">suggest empty</span>
+        <span class="code">400</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">announcement vote</span>
+        <span class="code">404</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">announcement current</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">calibration closed</span>
+        <span class="code">404</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">party rooms gone</span>
+        <span class="code">410</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">party activity</span>
+        <span class="code">200</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">party token unverified</span>
+        <span class="code">403</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">unlock unknown session</span>
+        <span class="code">402</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">restore no identity</span>
+        <span class="code">400</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">purchases no auth</span>
+        <span class="code">401</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">progress no auth</span>
+        <span class="code">401</span>
+      </li>
+      <li class="ok">
+        <span class="mark">✓</span>
+        <span class="nm">feedback bad</span>
+        <span class="code">400</span>
+      </li>
+  </ul>
+
+  <h2>The page on localhost</h2>
+  <div class="shots">
+    <figure><img src="C:/Users/DELL/ai-chat/krillion-local/docs/start.png" alt="start screen"><figcaption>round 1 — deck served by /api/today</figcaption></figure>
+    <figure><img src="C:/Users/DELL/ai-chat/krillion-local/docs/round-1-krillion.png" alt="verdict"><figcaption>a krillion pick: tier, quip, +100</figcaption></figure>
+    <figure><img src="C:/Users/DELL/ai-chat/krillion-local/docs/surface-report.png" alt="surface report"><figcaption>7/7 → 700, band, percentile, histogram</figcaption></figure>
+  </div>
+
+  <h2>A full day, through the API</h2>
+  <pre><span class="d">GET  /api/today -> 2026-11-24 (day #132), resets 2026-11-25T05:00:00.000Z</span>
+
+<span class="g">POST /api/submit p1 "eton wall game"</span>
+  -> 200 {"accepted":true,"answer":"Eton wall game","tier":"krillion","score":100}
+  receipt {"v":2,"scope":"daily","game":132,"version":"2026-11-24","round":"r1","score":100}
+<span class="g">POST /api/submit p4 "the irs tapes: who'll buy my memories"</span>
+  -> 200 {"accepted":true,"answer":"The IRS Tapes: Who'll Buy My Memories","tier":"krillion","score":100}
+<span class="g">POST /api/submit p6 "burger king"</span>
+  -> 200 {"accepted":true,"answer":"Burger King","tier":"krillion","score":100}
+
+run total: 700 / 700
+POST /api/today/complete -> 200 {"sample":1,"betterThan":0,"dist":[...,1]}
+POST /api/today/complete (same run again) -> 200  <span class="d">idempotent, sample unchanged</span>
+POST /api/today/complete (tampered receipt) -> 400 {"error":"Invalid completion proof"}
+POST /api/today/complete (6 receipts)       -> 400 {"error":"Invalid completion proof"}</pre>
+
+  <h2>Where it honestly differs</h2>
+  <table>
+    <thead><tr><th>live</th><th>local</th><th>why</th></tr></thead>
+    <tbody>
+      <tr><td>Firebase anonymous / Google auth</td><td>HMAC bearer token</td><td>no Firebase project; same 401 strings</td></tr>
+      <tr><td>Cloudflare Turnstile</td><td>header stands in for the challenge</td><td>same 403 <code>party-verification</code> shape</td></tr>
+      <tr><td>Vercel completion limiter</td><td>in-process, 3 runs / player / day</td><td>live limiter is returning <code>503</code> right now</td></tr>
+      <tr><td>Stripe checkout</td><td><code>/api/checkout</code> mints a local session</td><td><code>402 Unknown session</code> still guards unlocks</td></tr>
+      <tr><td>party.krillion.io</td><td>replays the live <code>410</code></td><td>those endpoints are gone from the deployment</td></tr>
+    </tbody>
+  </table>
+
+  <p class="note">The answer banks come from the deployment's own <code>/api/reveal</code> and
+  <code>/api/answer-popularity</code>, which hand the whole sheet to anyone who asks — 33 MB of canonical
+  answers, aliases and curated tiers, 2.5 MB of pick counts. Tiers are curated per answer, not derived from
+  frequency, so the server replays the real bank rather than guessing.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,706 @@
+{
+  "source": "https://krillion.io",
+  "tag": "wp0unk",
+  "capturedAt": "2026-11-25T02:54:42.408Z",
+  "cases": [
+    {
+      "name": "today",
+      "path": "/api/today",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "date": "2026-11-24",
+        "dayNumber": 132,
+        "resetsAt": "2026-11-25T05:00:00.000Z",
+        "prompts": [
+          "p1:Name a sport where you're allowed to kick the ball",
+          "p2:Name a country that has an A as its second letter",
+          "p3:Name a city on an island (towns count too)",
+          "p4:Name an album by an artist with more than 1 million monthly listeners on Spotify",
+          "p5:Name an animal with webbed feet",
+          "p6:Name a video game company",
+          "p7:Name a form medicine comes in (like a pill)"
+        ]
+      },
+      "ms": 263
+    },
+    {
+      "name": "today?date ignored",
+      "path": "/api/today?date=2026-11-01",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "date": "2026-11-24",
+        "dayNumber": 132,
+        "resetsAt": "2026-11-25T05:00:00.000Z",
+        "prompts": [
+          "p1:Name a sport where you're allowed to kick the ball",
+          "p2:Name a country that has an A as its second letter",
+          "p3:Name a city on an island (towns count too)",
+          "p4:Name an album by an artist with more than 1 million monthly listeners on Spotify",
+          "p5:Name an animal with webbed feet",
+          "p6:Name a video game company",
+          "p7:Name a form medicine comes in (like a pill)"
+        ]
+      },
+      "ms": 53
+    },
+    {
+      "name": "submit canonical",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": true,
+        "answer": "Soccer",
+        "tier": "plankton",
+        "score": 10,
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 10,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 235
+    },
+    {
+      "name": "submit krillion",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": true,
+        "answer": "Eton wall game",
+        "tier": "krillion",
+        "score": 100,
+        "quip": "Its St Andrew's Day match hasn't seen a goal since 1909.",
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 100,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 191
+    },
+    {
+      "name": "submit alias",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": true,
+        "answer": "Eton wall game",
+        "tier": "krillion",
+        "score": 100,
+        "quip": "Its St Andrew's Day match hasn't seen a goal since 1909.",
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 100,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 215
+    },
+    {
+      "name": "submit punctuation+case",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": true,
+        "answer": "Soccer",
+        "tier": "plankton",
+        "score": 10,
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 10,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 170
+    },
+    {
+      "name": "submit typo -> soccer",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": true,
+        "answer": "Soccer",
+        "tier": "plankton",
+        "score": 10,
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 10,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 200
+    },
+    {
+      "name": "submit synonym -> soccer",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": true,
+        "answer": "Soccer",
+        "tier": "plankton",
+        "score": 10,
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 10,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 173
+    },
+    {
+      "name": "submit semantic -> quadball",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": true,
+        "answer": "Quadball",
+        "tier": "rare",
+        "score": 60,
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 60,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 185
+    },
+    {
+      "name": "submit football -> american football",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": true,
+        "answer": "American football",
+        "tier": "plankton",
+        "score": 10,
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 10,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 197
+    },
+    {
+      "name": "submit reject short",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": false,
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 0,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 178
+    },
+    {
+      "name": "submit reject empty",
+      "path": "/api/submit",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "accepted": false,
+        "receipt": {
+          "v": 2,
+          "scope": "daily",
+          "game": 132,
+          "version": "2026-11-24",
+          "round": "r1",
+          "playerId": "verify-player-wp0unk",
+          "runId": "verify-run-0123456789",
+          "score": 0,
+          "issuedAtIsNumber": true,
+          "sigBytes": 32
+        }
+      },
+      "ms": 180
+    },
+    {
+      "name": "submit wrong day",
+      "path": "/api/submit",
+      "status": 403,
+      "fact": {
+        "status": 403,
+        "error": "That puzzle is not open for play"
+      },
+      "ms": 171
+    },
+    {
+      "name": "submit unknown prompt",
+      "path": "/api/submit",
+      "status": 404,
+      "fact": {
+        "status": 404,
+        "error": "Unknown puzzle"
+      },
+      "ms": 188
+    },
+    {
+      "name": "submit bad runId",
+      "path": "/api/submit",
+      "status": 400,
+      "fact": {
+        "status": 400,
+        "error": "Bad request"
+      },
+      "ms": 195
+    },
+    {
+      "name": "submit no playerId",
+      "path": "/api/submit",
+      "status": 400,
+      "fact": {
+        "status": 400,
+        "error": "Bad request"
+      },
+      "ms": 433
+    },
+    {
+      "name": "reveal today",
+      "path": "/api/reveal?date=2026-11-24",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "date": "2026-11-24",
+        "prompts": [
+          {
+            "id": "p1",
+            "text": "Name a sport where you're allowed to kick the ball",
+            "answers": 536,
+            "tiers": {
+              "krillion": 1,
+              "deepcut": 487,
+              "rare": 39,
+              "schooler": 7,
+              "plankton": 2
+            },
+            "top": [
+              "Eton wall game|krillion|100",
+              "3 balones a la caja|deepcut|85",
+              "3Ptag|deepcut|85"
+            ]
+          },
+          {
+            "id": "p2",
+            "text": "Name a country that has an A as its second letter",
+            "answers": 49,
+            "tiers": {
+              "krillion": 1,
+              "deepcut": 9,
+              "rare": 24,
+              "schooler": 13,
+              "plankton": 2
+            },
+            "top": [
+              "San Marino|krillion|100",
+              "East Timor|deepcut|85",
+              "Malawi|deepcut|85"
+            ]
+          },
+          {
+            "id": "p3",
+            "text": "Name a city on an island (towns count too)",
+            "answers": 83808,
+            "tiers": {
+              "krillion": 1,
+              "deepcut": 83314,
+              "rare": 462,
+              "schooler": 26,
+              "plankton": 5
+            },
+            "top": [
+              "Llanfairpwllgwyngyll|krillion|100",
+              "-Lypiatt|deepcut|85",
+              "-Rame|deepcut|85"
+            ]
+          },
+          {
+            "id": "p4",
+            "text": "Name an album by an artist with more than 1 million monthly listeners on Spotify",
+            "answers": 195234,
+            "tiers": {
+              "krillion": 1,
+              "deepcut": 185845,
+              "rare": 8865,
+              "schooler": 515,
+              "plankton": 8
+            },
+            "top": [
+              "The IRS Tapes: Who'll Buy My Memories|krillion|100",
+              "-5LUV5|deepcut|85",
+              "-77.82X-78.29|deepcut|85"
+            ]
+          },
+          {
+            "id": "p5",
+            "text": "Name an animal with webbed feet",
+            "answers": 8014,
+            "tiers": {
+              "krillion": 1,
+              "deepcut": 7703,
+              "rare": 283,
+              "schooler": 22,
+              "plankton": 5
+            },
+            "top": [
+              "Proboscis monkey|krillion|100",
+              "Abacot Ranger duck|deepcut|85",
+              "Abbott's Booby|deepcut|85"
+            ]
+          },
+          {
+            "id": "p6",
+            "text": "Name a video game company",
+            "answers": 94708,
+            "tiers": {
+              "krillion": 1,
+              "deepcut": 94439,
+              "rare": 229,
+              "schooler": 31,
+              "plankton": 8
+            },
+            "top": [
+              "Burger King|krillion|100",
+              "__Ja__ga__imo__|deepcut|85",
+              "_badger|deepcut|85"
+            ]
+          },
+          {
+            "id": "p7",
+            "text": "Name a form medicine comes in (like a pill)",
+            "answers": 1130,
+            "tiers": {
+              "krillion": 1,
+              "deepcut": 992,
+              "rare": 112,
+              "schooler": 22,
+              "plankton": 3
+            },
+            "top": [
+              "Medicated cigarette|krillion|100",
+              "Absorbable coated sponge|deepcut|85",
+              "Abstract|deepcut|85"
+            ]
+          }
+        ]
+      },
+      "ms": 4151
+    },
+    {
+      "name": "reveal past",
+      "path": "/api/reveal?date=2026-11-23",
+      "status": 403,
+      "fact": {
+        "status": 403,
+        "error": "That answer sheet is not publicly available."
+      },
+      "ms": 238
+    },
+    {
+      "name": "reveal no date",
+      "path": "/api/reveal",
+      "status": 400,
+      "fact": {
+        "status": 400,
+        "error": "Bad date"
+      },
+      "ms": 199
+    },
+    {
+      "name": "popularity today",
+      "path": "/api/answer-popularity?date=2026-11-24",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "date": "2026-11-24",
+        "prompts": [
+          {
+            "id": "p1",
+            "answers": 496,
+            "total": 5914390
+          },
+          {
+            "id": "p2",
+            "answers": 49,
+            "total": 5252001
+          },
+          {
+            "id": "p3",
+            "answers": 35907,
+            "total": 5126895
+          },
+          {
+            "id": "p4",
+            "answers": 57212,
+            "total": 5097366
+          },
+          {
+            "id": "p5",
+            "answers": 2968,
+            "total": 5001270
+          },
+          {
+            "id": "p6",
+            "answers": 39910,
+            "total": 5473990
+          },
+          {
+            "id": "p7",
+            "answers": 781,
+            "total": 4749247
+          }
+        ]
+      },
+      "ms": 855
+    },
+    {
+      "name": "popularity past",
+      "path": "/api/answer-popularity?date=2026-11-23",
+      "status": 403,
+      "fact": {
+        "status": 403,
+        "error": "Popularity is not available for this day"
+      },
+      "ms": 149
+    },
+    {
+      "name": "complete no proof",
+      "path": "/api/today/complete",
+      "status": 400,
+      "fact": {
+        "status": 400,
+        "error": "Invalid completion proof"
+      },
+      "ms": 82
+    },
+    {
+      "name": "complete wrong day",
+      "path": "/api/today/complete",
+      "status": 403,
+      "fact": {
+        "status": 403,
+        "error": "That puzzle is not open for completion"
+      },
+      "ms": 60
+    },
+    {
+      "name": "complete bad runId",
+      "path": "/api/today/complete",
+      "status": 400,
+      "fact": {
+        "status": 400,
+        "error": "Invalid completion proof"
+      },
+      "ms": 84
+    },
+    {
+      "name": "suggest ok",
+      "path": "/api/suggest",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "ok": true
+      },
+      "ms": 229
+    },
+    {
+      "name": "suggest empty",
+      "path": "/api/suggest",
+      "status": 400,
+      "fact": {
+        "status": 400,
+        "error": "Bad request"
+      },
+      "ms": 160
+    },
+    {
+      "name": "announcement vote",
+      "path": "/api/announcements/vote",
+      "status": 404,
+      "fact": {
+        "status": 404,
+        "error": "No open poll"
+      },
+      "ms": 168
+    },
+    {
+      "name": "announcement current",
+      "path": "/api/announcements/current",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "announcement": null,
+        "hasExpiry": true
+      },
+      "ms": 35
+    },
+    {
+      "name": "calibration closed",
+      "path": "/api/calibration",
+      "status": 404,
+      "fact": {
+        "status": 404,
+        "enabled": false,
+        "accepting": false
+      },
+      "ms": 158
+    },
+    {
+      "name": "party rooms gone",
+      "path": "/api/party/rooms",
+      "status": 410,
+      "fact": {
+        "status": 410,
+        "error": "This page is out of date. Reload to keep playing."
+      },
+      "ms": 137
+    },
+    {
+      "name": "party activity",
+      "path": "/api/party/activity",
+      "status": 200,
+      "fact": {
+        "status": 200,
+        "players": 0
+      },
+      "ms": 277
+    },
+    {
+      "name": "party token unverified",
+      "path": "/api/party/token",
+      "status": 403,
+      "fact": {
+        "status": 403,
+        "error": "Complete the verification to join Puffer Party.",
+        "code": "party-verification"
+      },
+      "ms": 232
+    },
+    {
+      "name": "unlock unknown session",
+      "path": "/api/unlock",
+      "status": 402,
+      "fact": {
+        "status": 402,
+        "error": "Unknown session"
+      },
+      "ms": 284
+    },
+    {
+      "name": "restore no identity",
+      "path": "/api/restore",
+      "status": 400,
+      "fact": {
+        "status": 400,
+        "error": "Bad request"
+      },
+      "ms": 144
+    },
+    {
+      "name": "purchases no auth",
+      "path": "/api/account/purchases",
+      "status": 401,
+      "fact": {
+        "status": 401,
+        "error": "Sign in with Google."
+      },
+      "ms": 181
+    },
+    {
+      "name": "progress no auth",
+      "path": "/api/account/progress",
+      "status": 401,
+      "fact": {
+        "status": 401,
+        "error": "Sign in with Google to sync your progress."
+      },
+      "ms": 153
+    },
+    {
+      "name": "feedback bad",
+      "path": "/api/feedback",
+      "status": 400,
+      "fact": {
+        "status": 400,
+        "error": "Bad request"
+      },
+      "ms": 108
+    }
+  ]
+}
