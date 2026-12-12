@@ -29,6 +29,7 @@ export const INK_SITES: InkSite[] = [
   // render now carries it: subpage documents get the full render and the
   // runtime shims rewrite its hydrated srcset images.
   { id: 'movies', name: 'Movies', url: 'https://movy.sx/', color: '#FA541C', icon: '/apps/movies.png' },
+  { id: 'classics', name: 'Classics', url: 'https://publicdomainmovie.net/', color: '#FA541C', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
   // The stranger-chat client is served from Ink itself (`/talk/`), not proxied.
