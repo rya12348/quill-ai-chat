@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { sponsoredOfferPath } from '../../shared/ads'
 import { deviceId, playerName } from '../../shared/daily-board'
-import { clockTime, homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
+import { homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
 import { refreshAdTagsForGameStart } from '../lib/ad-tags'
 import {
   CATALOG,
@@ -685,7 +685,7 @@ export function Arcade() {
   // The full board opens from the strip; three names fit on the shelf, and the
   // rest is one tap away.
   const [boardOpen, setBoardOpen] = useState(false)
-  const [boardSort, setBoardSort] = useState<'plays' | 'time' | 'streak'>('plays')
+  const [boardSort, setBoardSort] = useState<'plays' | 'streak'>('plays')
   useEffect(() => {
     // A game is open: the shelf is not on screen, and its numbers can wait.
     if (playing) return
@@ -707,18 +707,14 @@ export function Arcade() {
         const players = Array.isArray(body.players)
           ? body.players
               .map((entry) => {
-                const row = entry as { name?: unknown; plays?: unknown; seconds?: unknown; streak?: unknown }
+                const row = entry as { name?: unknown; plays?: unknown; streak?: unknown }
                 return {
                   name: String(row.name ?? ''),
                   plays: Number(row.plays ?? 0),
-                  seconds: Number(row.seconds ?? 0),
                   streak: Number(row.streak ?? 0),
                 }
               })
-              .filter(
-                (entry) =>
-                  entry.name && Number.isFinite(entry.plays) && (entry.plays > 0 || entry.seconds > 0),
-              )
+              .filter((entry) => entry.name && Number.isFinite(entry.plays) && entry.plays > 0)
           : []
         setLive({ plays: Number(body.plays ?? 0), games: counted, players })
       } catch {
@@ -736,51 +732,17 @@ export function Arcade() {
     }
   }, [playing])
 
-  // The panel's list, sorted by the board that is open. The row shows all three
-  // counts, so changing the board re-reads the same rows in a new order.
+  // The panel's list, sorted by the board that is open. A play is the only
+  // score, so the second order (and the tie-break) is the streak.
   const boardRows = useMemo(() => {
     const rows = [...(live?.players ?? [])]
     rows.sort((a, b) =>
       boardSort === 'plays'
-        ? b.plays - a.plays || b.seconds - a.seconds
-        : boardSort === 'time'
-          ? b.seconds - a.seconds || b.plays - a.plays
-          : b.streak - a.streak || b.plays - a.plays,
+        ? b.plays - a.plays || b.streak - a.streak
+        : b.streak - a.streak || b.plays - a.plays,
     )
     return rows
   }, [live, boardSort])
-
-  // Time spent: the clock runs from the end of a game's gate to the moment the
-  // game closes or the tab is hidden. One small POST per session, not a timer.
-  useEffect(() => {
-    if (!started) return
-    let from = Date.now()
-    const flush = () => {
-      if (!from) return
-      const seconds = Math.round((Date.now() - from) / 1000)
-      from = 0
-      if (seconds < 5) return
-      const device = deviceId()
-      void fetch('/api/plays', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ device, name: player, seconds }),
-        keepalive: true,
-      }).catch(() => undefined)
-    }
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') flush()
-      else from = Date.now()
-    }
-    window.addEventListener('pagehide', flush)
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      window.removeEventListener('pagehide', flush)
-      document.removeEventListener('visibilitychange', onVisibility)
-      flush()
-    }
-  }, [started, player])
 
   const counts = useMemo(() => {
     const map = new Map<string, number>()
@@ -1005,7 +967,6 @@ export function Arcade() {
             {(
               [
                 ['plays', 'Most plays'],
-                ['time', 'Most time'],
                 ['streak', 'Longest streak'],
               ] as const
             ).map(([key, label]) => (
@@ -1044,16 +1005,13 @@ export function Arcade() {
                       ) : null}
                     </span>
                     <span className="block text-[11px] text-muted">
-                      {row.plays} {row.plays === 1 ? 'play' : 'plays'} · {clockTime(row.seconds)} ·{' '}
                       {row.streak > 0 ? `${row.streak}-day run` : 'no run yet'}
                     </span>
                   </span>
                   <span className="shrink-0 text-[13px] font-semibold tabular-nums text-fg">
                     {boardSort === 'plays'
                       ? `${row.plays} ${row.plays === 1 ? 'play' : 'plays'}`
-                      : boardSort === 'time'
-                        ? clockTime(row.seconds)
-                        : `${row.streak}d`}
+                      : `${row.streak}d`}
                   </span>
                 </li>
               ))}
@@ -1065,8 +1023,8 @@ export function Arcade() {
           )}
 
           <p className="mt-2 text-[11.5px] text-faint">
-            Time counts while a game is open. Apps do not count time yet. The list is open to everyone, and the
-            top three names also sit on the shelf.
+            A play is a game or app started today. Nothing counts time. The list is open to everyone, and
+            the top three names also sit on the shelf.
           </p>
         </Dialog>
 
