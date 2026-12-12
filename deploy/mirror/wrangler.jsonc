@@ -1,0 +1,11 @@
+{
+  "name": "ink-mirror",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    // A Worker cannot fetch a hostname on its own zone (error 1042), so this is
+    // the Pages host of the same build, not the `www` custom domain.
+    "UPSTREAM": "https://ink-jo3.pages.dev"
+  }
+}
