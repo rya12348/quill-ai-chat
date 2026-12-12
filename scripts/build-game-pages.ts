@@ -36,7 +36,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, ADSTERRA_OFFER_PATH } from '../src/shared/ads'
+import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, ADSTERRA_OFFER_PATH, BANNER_ADS, NETWORK_BANNERS } from '../src/shared/ads'
 import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
 
 /**
@@ -47,7 +47,19 @@ import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
  * never guaranteed, so the per-page-view tag is what those visits are worth —
  * and it is the network's own tag, unchanged, from the network's own host.
  */
-const PAGE_VIEW_TAG = AD_NETWORK_TAGS.find((tag) => tag.perPageView)
+const PAGE_VIEW_TAG = NETWORK_BANNERS ? AD_NETWORK_TAGS.find((tag) => tag.perPageView) : undefined
+
+/**
+ * The native card, only while the shelf shows one.
+ *
+ * These pages are static, so the switches in `src/shared/ads.ts` never reached
+ * them: the shelf stopped loading the banner and every `/play/` page kept
+ * loading it. One switch, one meaning, on every page Ink serves.
+ */
+const NATIVE_BANNER = BANNER_ADS
+  ? `<div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>
+        <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>`
+  : ''
 const PAGE_VIEW_TAG_SCRIPT = PAGE_VIEW_TAG
   ? `<script async data-cfasync="false" src="${PAGE_VIEW_TAG.src}" data-ink-ad-tag="${PAGE_VIEW_TAG.id}"${PAGE_VIEW_TAG.zone ? ` data-zone="${PAGE_VIEW_TAG.zone}"` : ''}></script>\n    `
   : ''
@@ -263,10 +275,9 @@ function page(game: CatalogGame): string {
 
       <div class="ad">
         <span>Sponsored</span>
-        <div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>
+        ${NATIVE_BANNER}
         <a class="offer" href="${ADSTERRA_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
       </div>
-      <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>
     ${PAGE_VIEW_TAG_SCRIPT}
 
       <h2>About ${escapeHtml(name)}</h2>
