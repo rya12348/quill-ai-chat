@@ -103,7 +103,7 @@ player.post('/ping', async (c) => {
 
   const stats = await db
     .prepare(
-      `SELECT name, current_streak, best_streak, days, total_plays, total_seconds
+      `SELECT name, current_streak, best_streak, last_day, days, total_plays, total_seconds
        FROM player_stats WHERE visitor_hash = ?`,
     )
     .bind(visitor)
