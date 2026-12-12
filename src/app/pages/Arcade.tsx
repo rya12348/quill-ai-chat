@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { sponsoredOfferPath } from '../../shared/ads'
-import { deviceId, nameFor } from '../../shared/daily-board'
+import { deviceId, playerName } from '../../shared/daily-board'
 import { homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
 import { refreshAdTagsForGameStart } from '../lib/ad-tags'
 import {
@@ -19,6 +19,7 @@ import {
   TOP_SLUGS,
   type CatalogGame,
 } from '../../shared/games'
+import { useMe } from '../lib/api'
 import { useFrameOrigin } from '../lib/useFrameOrigin'
 import {
   appCode,
@@ -54,15 +55,16 @@ function framedUrl(path: string, contentOrigin: string | undefined): string {
  * home page can show the run without asking the Worker.
  *
  * Fire and forget: a refused count is not a reason to stop a game or an app.
+ * The name is the same one the sidebar shows, so a row here is recognisable.
  */
-function countStart(code: string): void {
+function countStart(code: string, player: string): void {
   const device = deviceId()
   markPlayed()
   void fetch('/api/plays', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code, device, name: nameFor(device) }),
+    body: JSON.stringify({ code, device, name: player }),
     keepalive: true,
   }).catch(() => undefined)
 }
@@ -588,6 +590,11 @@ export function Arcade() {
   const [query, setQuery] = useState('')
   const [visible, setVisible] = useState(PAGE)
   const [started, setStarted] = useState(false)
+  // One name on the shelf and in the sidebar: the account's, or a guest's made
+  // name. It is what a game start sends to the leaderboard.
+  const { data: me } = useMe()
+  const [device] = useState(() => deviceId())
+  const player = playerName(device, me && me.capabilities.auth !== 'guest' ? me.user.name : '')
 
   const code = params.get('s')
   const playing = code ? gameFromCode(code) : undefined
@@ -780,7 +787,7 @@ export function Arcade() {
         onOpen={() => {
           const path = gate.path
           // Opening the app is what counts, the same as a game's start.
-          countStart(appCode(gate.site))
+          countStart(appCode(gate.site), player)
           setStreak(homeStreak())
           setGate(null)
           // A page the host serves itself is a document, not a route, so the
@@ -799,7 +806,7 @@ export function Arcade() {
         game={playing}
         onStart={() => {
           setStarted(true)
-          countStart(gameCode(playing))
+          countStart(gameCode(playing), player)
           setStreak(homeStreak())
           // The game has taken over the screen, which is one page view the
           // shelf would otherwise never get: without this a long session paid a
@@ -861,6 +868,7 @@ export function Arcade() {
                     ? 'Play any game today to keep it.'
                     : 'Play any game today to start one.'}
               </p>
+              <p className="truncate text-[11px] text-faint">Playing as {player}</p>
             </div>
           </div>
           <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto rounded-tile border border-line bg-surface px-3 py-2">

@@ -112,6 +112,17 @@ export function nameFor(seed: string): string {
 }
 
 /**
+ * The one name a browser is shown under.
+ *
+ * A signed-in account keeps its own name, so the sidebar and every board agree.
+ * A guest has no name of its own (the account says only "Guest"), so it gets the
+ * same made name its rows already use.
+ */
+export function playerName(device: string, accountName?: string | null): string {
+  return cleanName(accountName ?? '') || nameFor(device)
+}
+
+/**
  * How many dailies are finished today, read from the keys each daily already
  * writes. Nothing here changes a game: the board only looks.
  */
