@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 
+import { dayBefore } from '../../shared/case-stats'
+import { cleanName, madeName } from '../../shared/daily-board'
 import { requireDb } from '../db'
 import type { AppContext } from '../env'
 import { dayKey } from '../traffic'
@@ -18,6 +20,7 @@ import { dayKey } from '../traffic'
  * actually opens, after the gate. Opening a tile and backing out is not a play.
  */
 const HANDLE = /^[0-9a-zA-Z]{4,64}$/
+const DEVICE = /^[a-z0-9-]{8,64}$/i
 
 export const plays = new Hono<AppContext>()
 
@@ -38,17 +41,47 @@ plays.post('/', async (c) => {
   } catch {
     return c.body(null, 204)
   }
-  const code = body && typeof body === 'object' ? (body as Record<string, unknown>).code : null
+  const fields = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
+  const code = fields.code
   if (typeof code !== 'string' || !HANDLE.test(code)) return c.body(null, 204)
 
-  await c
-    .get('db')
-    .prepare(
-      `INSERT INTO game_plays (day, code, plays) VALUES (?, ?, 1)
-       ON CONFLICT(day, code) DO UPDATE SET plays = game_plays.plays + 1`,
+  const day = dayKey()
+  const db = c.get('db')
+  const statements = [
+    db
+      .prepare(
+        `INSERT INTO game_plays (day, code, plays) VALUES (?, ?, 1)
+         ON CONFLICT(day, code) DO UPDATE SET plays = game_plays.plays + 1`,
+      )
+      .bind(day, code),
+  ]
+
+  // The same request also puts a name on the leaderboard, so the home page's
+  // "who played the most" costs no extra request. A device is optional: the
+  // count above still works without one.
+  const device = typeof fields.device === 'string' ? fields.device.toLowerCase() : ''
+  if (DEVICE.test(device)) {
+    const name = cleanName(typeof fields.name === 'string' ? fields.name : '') || madeName(device)
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO player_runs (device, name, day, plays, streak, updated_at)
+           VALUES (?, ?, ?, 1, 1, ?)
+           ON CONFLICT(device) DO UPDATE SET
+             name = excluded.name,
+             plays = CASE WHEN player_runs.day = excluded.day THEN player_runs.plays + 1 ELSE 1 END,
+             streak = CASE
+               WHEN player_runs.day = excluded.day THEN MAX(1, player_runs.streak)
+               WHEN player_runs.day = ? THEN player_runs.streak + 1
+               ELSE 1 END,
+             day = excluded.day,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(device, name, day, Date.now(), dayBefore(day)),
     )
-    .bind(dayKey(), code)
-    .run()
+  }
+
+  await db.batch(statements)
   return c.body(null, 204)
 })
 
@@ -56,7 +89,7 @@ plays.post('/', async (c) => {
 plays.get('/', async (c) => {
   const db = c.get('db')
   const day = dayKey()
-  const [rows, total] = await Promise.all([
+  const [rows, total, players] = await Promise.all([
     db
       // Apps are counted in the same table, and a tile only knows its own count
       // if its row is in this list. A day is bounded by the catalogue plus the
@@ -69,6 +102,13 @@ plays.get('/', async (c) => {
       .prepare(`SELECT COALESCE(SUM(plays), 0) AS plays FROM game_plays WHERE day = ?`)
       .bind(day)
       .first<{ plays: number }>(),
+    db
+      .prepare(
+        `SELECT name, plays, streak FROM player_runs
+          WHERE day = ? ORDER BY plays DESC, streak DESC, updated_at DESC LIMIT 8`,
+      )
+      .bind(day)
+      .all<{ name: string; plays: number; streak: number }>(),
   ])
   // Five minutes: the shelf is the same for everyone, and a count that lags by
   // a few seconds is still a live count. The browser, not the Worker, answers a
@@ -80,5 +120,10 @@ plays.get('/', async (c) => {
     day,
     plays: Number(total?.plays ?? 0),
     games: (rows.results ?? []).map((row) => ({ code: String(row.code), plays: Number(row.plays ?? 0) })),
+    players: (players.results ?? []).map((row) => ({
+      name: String(row.name),
+      plays: Number(row.plays ?? 0),
+      streak: Number(row.streak ?? 0),
+    })),
   })
 })

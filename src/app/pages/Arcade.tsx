@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { sponsoredOfferPath } from '../../shared/ads'
+import { deviceId, nameFor } from '../../shared/daily-board'
+import { homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
 import { refreshAdTagsForGameStart } from '../lib/ad-tags'
 import {
   CATALOG,
@@ -47,14 +49,20 @@ function framedUrl(path: string, contentOrigin: string | undefined): string {
 /**
  * One count for the shelf's "playing today" numbers, for a game or an app.
  *
+ * The same request carries the device and its name, so the leaderboard needs no
+ * second call. It also stamps today on the device's streak, which is why the
+ * home page can show the run without asking the Worker.
+ *
  * Fire and forget: a refused count is not a reason to stop a game or an app.
  */
 function countStart(code: string): void {
+  const device = deviceId()
+  markPlayed()
   void fetch('/api/plays', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, device, name: nameFor(device) }),
     keepalive: true,
   }).catch(() => undefined)
 }
@@ -649,14 +657,23 @@ export function Arcade() {
    * A number that is a minute old is still a live number, and the route is one
    * bounded read, so it refreshes once a minute instead of on every scroll.
    */
-  const [live, setLive] = useState<{ plays: number; games: { code: string; plays: number }[] } | null>(null)
+  const [live, setLive] = useState<{
+    plays: number
+    games: { code: string; plays: number }[]
+    players: HomePlayer[]
+  } | null>(null)
+  // The streak is read from this device, so it is right before any request
+  // returns. A game start stamps today through `countStart`.
+  const [streak, setStreak] = useState(() => homeStreak())
   useEffect(() => {
+    // A game is open: the shelf is not on screen, and its numbers can wait.
+    if (playing) return
     let cancelled = false
     const load = async () => {
       try {
         const response = await fetch('/api/plays', { credentials: 'same-origin' })
         if (!response.ok) return
-        const body = (await response.json()) as { plays?: unknown; games?: unknown }
+        const body = (await response.json()) as { plays?: unknown; games?: unknown; players?: unknown }
         if (cancelled) return
         const counted = Array.isArray(body.games)
           ? body.games
@@ -666,7 +683,19 @@ export function Arcade() {
               })
               .filter((entry) => entry.code && Number.isFinite(entry.plays) && entry.plays > 0)
           : []
-        setLive({ plays: Number(body.plays ?? 0), games: counted })
+        const players = Array.isArray(body.players)
+          ? body.players
+              .map((entry) => {
+                const row = entry as { name?: unknown; plays?: unknown; streak?: unknown }
+                return {
+                  name: String(row.name ?? ''),
+                  plays: Number(row.plays ?? 0),
+                  streak: Number(row.streak ?? 0),
+                }
+              })
+              .filter((entry) => entry.name && Number.isFinite(entry.plays) && entry.plays > 0)
+          : []
+        setLive({ plays: Number(body.plays ?? 0), games: counted, players })
       } catch {
         // A shelf without numbers is still a shelf: leave the counts out.
       }
@@ -678,7 +707,7 @@ export function Arcade() {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [])
+  }, [playing])
 
   const counts = useMemo(() => {
     const map = new Map<string, number>()
@@ -752,6 +781,7 @@ export function Arcade() {
           const path = gate.path
           // Opening the app is what counts, the same as a game's start.
           countStart(appCode(gate.site))
+          setStreak(homeStreak())
           setGate(null)
           // A page the host serves itself is a document, not a route, so the
           // browser has to ask for it rather than the router.
@@ -770,6 +800,7 @@ export function Arcade() {
         onStart={() => {
           setStarted(true)
           countStart(gameCode(playing))
+          setStreak(homeStreak())
           // The game has taken over the screen, which is one page view the
           // shelf would otherwise never get: without this a long session paid a
           // single impression, on the way in.
@@ -811,6 +842,50 @@ export function Arcade() {
       </section>
 
       <div className="mx-auto w-full max-w-[1680px] px-2 pb-16 pt-5 md:px-4">
+        {/* The habit strip: the reader's run of days, and who played the most
+            today. One request already carries both, so this costs nothing. */}
+        <section className="flex flex-col gap-2 px-1 sm:flex-row" aria-label="Streaks and top players">
+          <div className="flex shrink-0 items-center gap-2.5 rounded-tile border border-line bg-surface px-3 py-2">
+            <Flame className={cx('size-4 shrink-0', streak.playedToday ? 'text-accent' : 'text-faint')} />
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">Your streak</p>
+              <p className="text-[13px] font-semibold text-fg">
+                {streak.streak > 0
+                  ? `${streak.streak} ${streak.streak === 1 ? 'day' : 'days'} in a row`
+                  : 'No streak yet'}
+              </p>
+              <p className="truncate text-[11px] text-muted">
+                {streak.playedToday
+                  ? 'Played today. Come back tomorrow to grow it.'
+                  : streak.streak > 0
+                    ? 'Play any game today to keep it.'
+                    : 'Play any game today to start one.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto rounded-tile border border-line bg-surface px-3 py-2">
+            <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">
+              Top today
+            </span>
+            {(live?.players.length ?? 0) > 0 ? (
+              <ol className="flex shrink-0 items-center gap-3">
+                {(live?.players ?? []).map((player, index) => (
+                  <li key={`${index}:${player.name}`} className="flex shrink-0 items-center gap-1.5 text-[12px]">
+                    <span className="text-[11px] font-semibold tabular-nums text-faint">{index + 1}</span>
+                    <span className="font-semibold text-fg">{player.name}</span>
+                    <span className="tabular-nums text-muted">
+                      {player.plays} {player.plays === 1 ? 'play' : 'plays'}
+                    </span>
+                    {player.streak > 1 ? <span className="text-[11px] text-faint">{player.streak}d run</span> : null}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <span className="shrink-0 text-[11.5px] text-muted">No plays yet today. Be the first.</span>
+            )}
+          </div>
+        </section>
+
         {/* The games people ask for by name, at full size and above the fold.
             The rest of the catalogue follows below. */}
         {showingTop && TOP_GAMES.length > 0 && (

@@ -631,6 +631,18 @@ const SCHEMA = [
     updated_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS daily_players_rank ON daily_players(streak DESC, done DESC, updated_at DESC)`,
+  // Who played the most today, and the run of days behind each player. One row
+  // per browser, keyed by the same random device id the daily board uses. The
+  // count resets on a new day, so the table stays bounded by players, not time.
+  `CREATE TABLE IF NOT EXISTS player_runs (
+    device TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    day TEXT NOT NULL,
+    plays INTEGER NOT NULL DEFAULT 0,
+    streak INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS player_runs_rank ON player_runs(day, plays DESC, streak DESC, updated_at DESC)`,
 ]
 
 let ready: Promise<void> | undefined
