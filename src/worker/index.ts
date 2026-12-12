@@ -104,13 +104,16 @@ function contentHostRequest(request: Request): boolean {
  */
 function permissionsPolicy(env: Env, request: Request): string {
   const closed = 'geolocation=(), payment=(), usb=()'
-  if (contentHostRequest(request)) return `camera=(self), microphone=(self), ${closed}`
+  // DRM video (Tubi and the other film sites) asks for a key system with the
+  // encrypted-media feature. It has to be granted here as well as on the frame,
+  // or the player refuses the title and the page says it is unavailable.
+  if (contentHostRequest(request)) return `camera=(self), microphone=(self), encrypted-media=(self), ${closed}`
   // Every frame host is listed: a filter can block the first one, and a frame
   // moved to the next still needs to be allowed to ask for the camera.
   const contents = contentOriginCandidates(appOrigin(env, request))
   if (!contents.length) return `camera=(), microphone=(), ${closed}`
   const listed = contents.map((origin) => `"${origin}"`).join(' ')
-  return `camera=(self ${listed}), microphone=(self ${listed}), ${closed}`
+  return `camera=(self ${listed}), microphone=(self ${listed}), encrypted-media=(self ${listed}), ${closed}`
 }
 
 /**

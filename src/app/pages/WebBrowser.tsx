@@ -254,7 +254,7 @@ export function WebBrowser() {
             src={frame}
             title="Browser"
             className="h-full w-full border-0 bg-white"
-            allow="camera; microphone; fullscreen; autoplay; clipboard-read; clipboard-write; gamepad"
+            allow="camera; microphone; fullscreen; autoplay; encrypted-media; clipboard-read; clipboard-write; gamepad"
             allowFullScreen
           />
         ) : (
