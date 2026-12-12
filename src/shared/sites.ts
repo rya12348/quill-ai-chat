@@ -24,7 +24,12 @@ export type InkSite = {
 
 export const INK_SITES: InkSite[] = [
   { id: 'unblocker', name: 'Unblocker', app: '/proxy', color: '#4285F4' },
-  { id: 'movies', name: 'Movies', url: 'https://tubitv.com/', color: '#FA541C', icon: '/apps/movies.png' },
+  // Films that play in the proxy. Tubi, Pluto TV and Xumo all load their
+  // catalogue here, but each one's player refuses to start inside the frame
+  // ("no internet connection", or it waits for a key system that never
+  // arrives), so a tile on them is a tile that never shows a film. This
+  // library is free, legal and serves ordinary video files, which play.
+  { id: 'movies', name: 'Movies', url: 'https://publicdomainmovie.net/', color: '#FA541C', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
   // The stranger-chat client is served from Ink itself (`/talk/`), not proxied.
