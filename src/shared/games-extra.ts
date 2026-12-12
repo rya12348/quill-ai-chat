@@ -35,7 +35,7 @@ export type ClassicGame = {
 }
 
 export const CLASSICS: ClassicGame[] = [
-  { slug: "gta-3", title: "GTA 3", category: 'Action', url: "https://iii.quenq.com/", cover: '/game-covers/gta-3.jpg' },
+  { slug: "gta-3", title: "GTA 3", category: 'Action', url: "https://gta3browser.vercel.app/", cover: '/game-covers/gta-3.jpg' },
   { slug: "gta-san-andreas", title: "GTA San Andreas", category: 'Action', url: "https://teozeng.dev/web-gta/", cover: '/game-covers/gta-san-andreas.webp' },
   { slug: "gta-vice-city", title: "GTA Vice City", category: 'Action', url: "https://vc.quenq.com/", cover: '/game-covers/gta-vice-city.jpg' },
   // The GBA port in an IodineGBA launcher. The game is chosen by the URL's `#`

@@ -22,8 +22,8 @@ promise: **`/api/version` is the truth**, and a docs-only commit may sit on top 
 what is live.
 
 <!-- deploy:begin -->
-- live commit: `59021e9c9d6c38f20673b1e20826e1741450d109-dirty`
-- built: 2026-12-12T18:25:47.948Z
-- checked: 2026-12-12T18:26:22.799Z
+- live commit: `685d5e94db296d9ab8d673161f4c6d309028baa2-dirty`
+- built: 2026-12-12T18:49:36.883Z
+- checked: 2026-12-12T18:58:29.933Z
 - site: https://www.inkbrowser.dpdns.org
 <!-- deploy:end -->
