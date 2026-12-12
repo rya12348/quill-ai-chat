@@ -93,7 +93,7 @@ export function rewardedVideoOn(): boolean {
  * `AD_NETWORK_TAGS` and every loader stays in place; set this to true to load
  * them again. The sponsored click-throughs and the video unit are unaffected.
  */
-export const NETWORK_BANNERS = false
+export const NETWORK_BANNERS = true
 
 /**
  * Whether a banner unit may sit in the page.
@@ -103,7 +103,7 @@ export const NETWORK_BANNERS = false
  * component and its script stay in the code, and set this to true to show it
  * again.
  */
-export const BANNER_ADS = false
+export const BANNER_ADS = true
 
 /**
  * Adsterra's in-page native banner for inkbrowser.dpdns.org (site 6241164).
