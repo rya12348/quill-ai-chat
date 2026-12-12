@@ -807,14 +807,15 @@ export function Arcade() {
       </section>
 
       <div className="mx-auto w-full max-w-[1680px] px-2 pb-16 pt-5 md:px-4">
-        {/* The three games people ask for by name, at full size and above the
-            fold. The rest of the catalogue follows below. */}
+        {/* The games people ask for by name, at full size and above the fold.
+            The rest of the catalogue follows below. */}
         {showingTop && TOP_GAMES.length > 0 && (
           <section className="px-1" aria-labelledby="arcade-top">
             <h2 id="arcade-top" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
               Top games
             </h2>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {/* One row on a wide screen: the app banner and the four games. */}
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
               {topApp && (
                 <AppBanner
                   site={topApp}

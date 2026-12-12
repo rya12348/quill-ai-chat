@@ -81,12 +81,13 @@ export function gameCategoryColor(category: string): string {
  * hits with the classics. One game per franchise here — its sequels wait
  * further down.
  *
- * The first three are `TOP_SLUGS` below: Retro Bowl and the two GTAs, the big
+ * The first four are `TOP_SLUGS` below: Retro Bowl and the three GTAs, the big
  * row at the top of the home page. They are the games people come looking for
  * by name, so they must not sit below the fold.
  */
 const FEATURED = [
   'retro-bowl',
+  'gta-3',
   'gta-san-andreas',
   'gta-vice-city',
   'subway-surfers',
@@ -156,15 +157,15 @@ const EVERY_GAME: CatalogGame[] = [...classics, ...GAMES]
 const BY_SLUG = new Map(EVERY_GAME.map((game) => [game.slug, game]))
 
 /**
- * The three games that sit at full size under the sky on the home page.
+ * The four games that sit at full size under the sky on the home page.
  *
  * The Games grid starts below Butter, GeoWeb and the Apps row, more than a
  * screen down on a Chromebook, so a game a person came looking for by name
- * could not be seen without scrolling. These three get their own row at the top
+ * could not be seen without scrolling. These four get their own row at the top
  * of the page, and the grid leaves them out while it is shown, so no game
- * appears twice. `FEATURED` starts with the same three.
+ * appears twice. `FEATURED` starts with the same four.
  */
-export const TOP_SLUGS = ['retro-bowl', 'gta-san-andreas', 'gta-vice-city']
+export const TOP_SLUGS = ['retro-bowl', 'gta-3', 'gta-san-andreas', 'gta-vice-city']
 
 export const TOP_GAMES: CatalogGame[] = TOP_SLUGS.map((slug) => BY_SLUG.get(slug)).filter(
   (game): game is CatalogGame => Boolean(game),
