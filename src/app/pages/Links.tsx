@@ -15,6 +15,9 @@ import { useState } from 'react'
 const LINKS = [
   { url: 'https://www.inkbrowser.dpdns.org', note: 'the main one' },
   { url: 'https://ink.is-cool.dev', note: 'free root' },
+  { url: 'https://ink.runs-on.dev', note: 'free root' },
+  { url: 'https://ink.runs-at.dev', note: 'free root' },
+  { url: 'https://inkapp.weblet.tech', note: 'free root' },
   { url: 'https://inkgames.us.ci', note: 'free root' },
   { url: 'https://inkgames.cc.cd', note: 'free root' },
   { url: 'https://inkgames.ccwu.cc', note: 'free root' },
