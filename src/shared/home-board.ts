@@ -14,8 +14,19 @@ export type HomePlayer = {
   name: string
   /** Games and apps started today. */
   plays: number
+  /** Seconds spent in a game today. */
+  seconds: number
   /** Days in a row this player opened something. */
   streak: number
+}
+
+/** "40s", "12m", "1h 20m": a time short enough for a leaderboard row. */
+export function clockTime(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds))
+  if (total < 60) return `${total}s`
+  const minutes = Math.round(total / 60)
+  if (minutes < 60) return `${minutes}m`
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
 const DAYS_KEY = 'ink:home:days'

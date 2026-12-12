@@ -43,18 +43,27 @@ plays.post('/', async (c) => {
   }
   const fields = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   const code = fields.code
-  if (typeof code !== 'string' || !HANDLE.test(code)) return c.body(null, 204)
+  // One request carries either a start (`code`) or the seconds a game stayed
+  // open (`seconds`), and sometimes both. A start counts a play; seconds only
+  // add to the time. Six hours is the cap, so a tab left open overnight cannot
+  // put a fake day on the board.
+  const counted = typeof code === 'string' && HANDLE.test(code)
+  const seconds = Math.max(0, Math.min(21_600, Math.round(Number(fields.seconds ?? 0)) || 0))
+  if (!counted && seconds === 0) return c.body(null, 204)
 
   const day = dayKey()
   const db = c.get('db')
-  const statements = [
-    db
-      .prepare(
-        `INSERT INTO game_plays (day, code, plays) VALUES (?, ?, 1)
-         ON CONFLICT(day, code) DO UPDATE SET plays = game_plays.plays + 1`,
-      )
-      .bind(day, code),
-  ]
+  const statements: D1PreparedStatement[] = []
+  if (counted) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO game_plays (day, code, plays) VALUES (?, ?, 1)
+           ON CONFLICT(day, code) DO UPDATE SET plays = game_plays.plays + 1`,
+        )
+        .bind(day, code),
+    )
+  }
 
   // The same request also puts a name on the leaderboard, so the home page's
   // "who played the most" costs no extra request. A device is optional: the
@@ -62,26 +71,48 @@ plays.post('/', async (c) => {
   const device = typeof fields.device === 'string' ? fields.device.toLowerCase() : ''
   if (DEVICE.test(device)) {
     const name = cleanName(typeof fields.name === 'string' ? fields.name : '') || madeName(device)
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO player_runs (device, name, day, plays, streak, updated_at)
-           VALUES (?, ?, ?, 1, 1, ?)
-           ON CONFLICT(device) DO UPDATE SET
-             name = excluded.name,
-             plays = CASE WHEN player_runs.day = excluded.day THEN player_runs.plays + 1 ELSE 1 END,
-             streak = CASE
-               WHEN player_runs.day = excluded.day THEN MAX(1, player_runs.streak)
-               WHEN player_runs.day = ? THEN player_runs.streak + 1
-               ELSE 1 END,
-             day = excluded.day,
-             updated_at = excluded.updated_at`,
-        )
-        .bind(device, name, day, Date.now(), dayBefore(day)),
-    )
+    if (counted) {
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO player_runs (device, name, day, plays, seconds, streak, updated_at)
+             VALUES (?, ?, ?, 1, 0, 1, ?)
+             ON CONFLICT(device) DO UPDATE SET
+               name = excluded.name,
+               plays = CASE WHEN player_runs.day = excluded.day THEN player_runs.plays + 1 ELSE 1 END,
+               seconds = CASE WHEN player_runs.day = excluded.day THEN player_runs.seconds ELSE 0 END,
+               streak = CASE
+                 WHEN player_runs.day = excluded.day THEN MAX(1, player_runs.streak)
+                 WHEN player_runs.day = ? THEN player_runs.streak + 1
+                 ELSE 1 END,
+               day = excluded.day,
+               updated_at = excluded.updated_at`,
+          )
+          .bind(device, name, day, Date.now(), dayBefore(day)),
+      )
+    }
+    if (seconds > 0) {
+      // A tab left open past midnight starts a new day's time; it does not
+      // carry yesterday's seconds over.
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO player_runs (device, name, day, plays, seconds, streak, updated_at)
+             VALUES (?, ?, ?, 0, ?, 0, ?)
+             ON CONFLICT(device) DO UPDATE SET
+               name = excluded.name,
+               plays = CASE WHEN player_runs.day = excluded.day THEN player_runs.plays ELSE 0 END,
+               seconds = CASE WHEN player_runs.day = excluded.day THEN player_runs.seconds + excluded.seconds ELSE excluded.seconds END,
+               streak = CASE WHEN player_runs.day = excluded.day THEN player_runs.streak ELSE 0 END,
+               day = excluded.day,
+               updated_at = excluded.updated_at`,
+          )
+          .bind(device, name, day, seconds, Date.now()),
+      )
+    }
   }
 
-  await db.batch(statements)
+  if (statements.length > 0) await db.batch(statements)
   return c.body(null, 204)
 })
 
@@ -103,12 +134,15 @@ plays.get('/', async (c) => {
       .bind(day)
       .first<{ plays: number }>(),
     db
+      // The whole board, not just the head of it: the panel lists every player,
+      // and a hundred rows is still a few kilobytes on a response that is cached
+      // for a quarter of an hour.
       .prepare(
-        `SELECT name, plays, streak FROM player_runs
-          WHERE day = ? ORDER BY plays DESC, streak DESC, updated_at DESC LIMIT 8`,
+        `SELECT name, plays, seconds, streak FROM player_runs
+          WHERE day = ? ORDER BY plays DESC, seconds DESC, updated_at DESC LIMIT 100`,
       )
       .bind(day)
-      .all<{ name: string; plays: number; streak: number }>(),
+      .all<{ name: string; plays: number; seconds: number; streak: number }>(),
   ])
   // Five minutes: the shelf is the same for everyone, and a count that lags by
   // a few seconds is still a live count. The browser, not the Worker, answers a
@@ -123,6 +157,7 @@ plays.get('/', async (c) => {
     players: (players.results ?? []).map((row) => ({
       name: String(row.name),
       plays: Number(row.plays ?? 0),
+      seconds: Number(row.seconds ?? 0),
       streak: Number(row.streak ?? 0),
     })),
   })

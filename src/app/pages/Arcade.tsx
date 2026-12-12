@@ -1,10 +1,10 @@
-import { ArrowLeft, Flame, Loader2, Maximize2, Search, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Flame, Loader2, Maximize2, Search, Shuffle, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { sponsoredOfferPath } from '../../shared/ads'
 import { deviceId, playerName } from '../../shared/daily-board'
-import { homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
+import { clockTime, homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
 import { refreshAdTagsForGameStart } from '../lib/ad-tags'
 import {
   CATALOG,
@@ -36,6 +36,7 @@ import { AdSlot } from '../components/AdSlot'
 import { NativeAdCard } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 import { AppGate } from '../components/AppGate'
+import { Dialog } from '../components/ui'
 
 /** A proxy capability path, moved onto the frame origin. */
 function framedUrl(path: string, contentOrigin: string | undefined): string {
@@ -672,6 +673,10 @@ export function Arcade() {
   // The streak is read from this device, so it is right before any request
   // returns. A game start stamps today through `countStart`.
   const [streak, setStreak] = useState(() => homeStreak())
+  // The full board opens from the strip; three names fit on the shelf, and the
+  // rest is one tap away.
+  const [boardOpen, setBoardOpen] = useState(false)
+  const [boardSort, setBoardSort] = useState<'plays' | 'time' | 'streak'>('plays')
   useEffect(() => {
     // A game is open: the shelf is not on screen, and its numbers can wait.
     if (playing) return
@@ -693,14 +698,18 @@ export function Arcade() {
         const players = Array.isArray(body.players)
           ? body.players
               .map((entry) => {
-                const row = entry as { name?: unknown; plays?: unknown; streak?: unknown }
+                const row = entry as { name?: unknown; plays?: unknown; seconds?: unknown; streak?: unknown }
                 return {
                   name: String(row.name ?? ''),
                   plays: Number(row.plays ?? 0),
+                  seconds: Number(row.seconds ?? 0),
                   streak: Number(row.streak ?? 0),
                 }
               })
-              .filter((entry) => entry.name && Number.isFinite(entry.plays) && entry.plays > 0)
+              .filter(
+                (entry) =>
+                  entry.name && Number.isFinite(entry.plays) && (entry.plays > 0 || entry.seconds > 0),
+              )
           : []
         setLive({ plays: Number(body.plays ?? 0), games: counted, players })
       } catch {
@@ -715,6 +724,52 @@ export function Arcade() {
       window.clearInterval(timer)
     }
   }, [playing])
+
+  // The panel's list, sorted by the board that is open. The row shows all three
+  // counts, so changing the board re-reads the same rows in a new order.
+  const boardRows = useMemo(() => {
+    const rows = [...(live?.players ?? [])]
+    rows.sort((a, b) =>
+      boardSort === 'plays'
+        ? b.plays - a.plays || b.seconds - a.seconds
+        : boardSort === 'time'
+          ? b.seconds - a.seconds || b.plays - a.plays
+          : b.streak - a.streak || b.plays - a.plays,
+    )
+    return rows
+  }, [live, boardSort])
+
+  // Time spent: the clock runs from the end of a game's gate to the moment the
+  // game closes or the tab is hidden. One small POST per session, not a timer.
+  useEffect(() => {
+    if (!started) return
+    let from = Date.now()
+    const flush = () => {
+      if (!from) return
+      const seconds = Math.round((Date.now() - from) / 1000)
+      from = 0
+      if (seconds < 5) return
+      const device = deviceId()
+      void fetch('/api/plays', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ device, name: player, seconds }),
+        keepalive: true,
+      }).catch(() => undefined)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+      else from = Date.now()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibility)
+      flush()
+    }
+  }, [started, player])
 
   const counts = useMemo(() => {
     const map = new Map<string, number>()
@@ -871,28 +926,113 @@ export function Arcade() {
               <p className="truncate text-[11px] text-faint">Playing as {player}</p>
             </div>
           </div>
-          <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto rounded-tile border border-line bg-surface px-3 py-2">
+          {/* Three names on the shelf. The whole strip opens the full board. */}
+          <button
+            type="button"
+            onClick={() => setBoardOpen(true)}
+            aria-haspopup="dialog"
+            className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto rounded-tile border border-line bg-surface px-3 py-2 text-left transition-colors hover:border-line-strong hover:bg-surface-2"
+          >
             <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">
               Top today
             </span>
             {(live?.players.length ?? 0) > 0 ? (
-              <ol className="flex shrink-0 items-center gap-3">
-                {(live?.players ?? []).map((player, index) => (
-                  <li key={`${index}:${player.name}`} className="flex shrink-0 items-center gap-1.5 text-[12px]">
+              <span className="flex shrink-0 items-center gap-3">
+                {(live?.players ?? []).slice(0, 3).map((row, index) => (
+                  <span key={`${index}:${row.name}`} className="flex shrink-0 items-center gap-1.5 text-[12px]">
                     <span className="text-[11px] font-semibold tabular-nums text-faint">{index + 1}</span>
-                    <span className="font-semibold text-fg">{player.name}</span>
+                    <span className="font-semibold text-fg">{row.name}</span>
                     <span className="tabular-nums text-muted">
-                      {player.plays} {player.plays === 1 ? 'play' : 'plays'}
+                      {row.plays} {row.plays === 1 ? 'play' : 'plays'}
                     </span>
-                    {player.streak > 1 ? <span className="text-[11px] text-faint">{player.streak}d run</span> : null}
-                  </li>
+                  </span>
                 ))}
-              </ol>
+              </span>
             ) : (
               <span className="shrink-0 text-[11.5px] text-muted">No plays yet today. Be the first.</span>
             )}
-          </div>
+            <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-2 text-[11.5px] font-semibold text-muted">
+              All
+              <ChevronRight className="size-3.5" />
+            </span>
+          </button>
         </section>
+
+        <Dialog
+          open={boardOpen}
+          onClose={() => setBoardOpen(false)}
+          title="Leaderboard"
+          description={`Everyone who played today · ${(live?.players ?? []).reduce((sum, row) => sum + row.plays, 0)} plays`}
+          width={520}
+        >
+          <div className="flex gap-1 rounded-control border border-line bg-surface-2 p-1" role="tablist" aria-label="Leaderboard order">
+            {(
+              [
+                ['plays', 'Most plays'],
+                ['time', 'Most time'],
+                ['streak', 'Longest streak'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={boardSort === key}
+                onClick={() => setBoardSort(key)}
+                className={cx(
+                  'h-7 flex-1 rounded-[7px] text-[12px] font-semibold transition-colors',
+                  boardSort === key ? 'bg-fg text-bg' : 'text-muted hover:bg-surface hover:text-fg',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {boardRows.length > 0 ? (
+            <ol className="mt-3 overflow-hidden rounded-tile border border-line">
+              {boardRows.map((row, index) => (
+                <li
+                  key={`${index}:${row.name}`}
+                  className={cx(
+                    'flex items-center gap-3 border-b border-line px-3 py-2 last:border-b-0',
+                    row.name === player && 'bg-surface-2',
+                  )}
+                >
+                  <span className="w-5 shrink-0 text-[12px] font-semibold tabular-nums text-faint">{index + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] font-semibold text-fg">
+                      {row.name}
+                      {row.name === player ? (
+                        <span className="ml-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-faint">you</span>
+                      ) : null}
+                    </span>
+                    <span className="block text-[11px] text-muted">
+                      {row.plays} {row.plays === 1 ? 'play' : 'plays'} · {clockTime(row.seconds)} ·{' '}
+                      {row.streak > 0 ? `${row.streak}-day run` : 'no run yet'}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[13px] font-semibold tabular-nums text-fg">
+                    {boardSort === 'plays'
+                      ? `${row.plays} ${row.plays === 1 ? 'play' : 'plays'}`
+                      : boardSort === 'time'
+                        ? clockTime(row.seconds)
+                        : `${row.streak}d`}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-3 text-[13px] text-muted">
+              Nobody has played today. Start a game and the first row is yours.
+            </p>
+          )}
+
+          <p className="mt-2 text-[11.5px] text-faint">
+            Time counts while a game is open. Apps do not count time yet. The list is open to everyone, and the
+            top three names also sit on the shelf.
+          </p>
+        </Dialog>
 
         {/* The games people ask for by name, at full size and above the fold.
             The rest of the catalogue follows below. */}

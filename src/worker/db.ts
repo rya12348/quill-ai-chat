@@ -639,10 +639,16 @@ const SCHEMA = [
     name TEXT NOT NULL,
     day TEXT NOT NULL,
     plays INTEGER NOT NULL DEFAULT 0,
+    seconds INTEGER NOT NULL DEFAULT 0,
     streak INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS player_runs_rank ON player_runs(day, plays DESC, streak DESC, updated_at DESC)`,
+  // A new statement also moves `schema:<count>` on, so the guarded ALTER below
+  // runs on a database that already has the table without the time column. This
+  // index touches no new column: one on `seconds` would run before the ALTER
+  // and fail the whole pass with "no such column".
+  `CREATE INDEX IF NOT EXISTS player_runs_day ON player_runs(day)`,
 ]
 
 let ready: Promise<void> | undefined
@@ -656,6 +662,14 @@ let ready: Promise<void> | undefined
 async function addAttachmentColumn(db: D1Database, table: 'message_attachments' | 'room_message_attachments') {
   try {
     await db.prepare(`ALTER TABLE ${table} ADD COLUMN r2_key TEXT`).run()
+  } catch (error) {
+    if (!/duplicate column|already exists/i.test(String(error))) throw error
+  }
+}
+
+async function addPlayTimeColumn(db: D1Database) {
+  try {
+    await db.prepare(`ALTER TABLE player_runs ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0`).run()
   } catch (error) {
     if (!/duplicate column|already exists/i.test(String(error))) throw error
   }
@@ -746,11 +760,21 @@ export function ensureSchema(db: D1Database): Promise<void> {
     // Every statement in this pass is idempotent, but D1 bills a row write for a
     // CREATE ... IF NOT EXISTS that changes nothing, and a Pages isolate is born
     // on most requests: ~2.5k cold starts in twelve hours replayed the whole
-    // schema for ~30k writes a day. The marker is keyed by the length of SCHEMA,
-    // so appending a statement (the rule this file already follows) makes the
-    // pass run once more, and a database that has never been built has no marker
-    // and gets everything.
-    const schemaKey = `schema:${SCHEMA.length}`
+    // schema for ~30k writes a day. The marker is keyed by SCHEMA's own SQL, so
+    // changing a statement makes the pass run once more, and a database that has
+    // never been built has no marker and gets everything.
+    // Keyed by the content, not the count. Two sessions adding one statement
+    // each kept the same length, so the second session's column was never
+    // added: the marker said the pass had run. A hash of the SQL cannot be
+    // taken by a different set of statements.
+    let fingerprint = 2166136261
+    for (const sql of SCHEMA) {
+      for (let index = 0; index < sql.length; index += 1) {
+        fingerprint ^= sql.charCodeAt(index)
+        fingerprint = Math.imul(fingerprint, 16777619)
+      }
+    }
+    const schemaKey = `schema:${SCHEMA.length}:${(fingerprint >>> 0).toString(36)}`
     const built = await db
       .prepare(`SELECT value FROM traffic_meta WHERE key = ?`)
       .bind(schemaKey)
@@ -764,6 +788,8 @@ export function ensureSchema(db: D1Database): Promise<void> {
     await addTrafficConfirmedColumn(db)
     await addRoomInviteNotificationColumns(db)
     await addRoomActivityColumn(db)
+    await addPlayTimeColumn(db)
+    await db.prepare(`CREATE INDEX IF NOT EXISTS player_runs_time ON player_runs(day, seconds DESC)`).run()
     await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS chat_rooms_invite_token ON chat_rooms(invite_token)`).run()
     // Preserve recent messages from the old single-room deployment, and give
     // rooms that predate last_active_at a full grace window. Both are no-ops
