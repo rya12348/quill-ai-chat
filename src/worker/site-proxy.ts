@@ -2494,6 +2494,28 @@ try{
   return `${script}${html}`
 }
 
+/**
+ * Tell a server-rendered app that the data in its document cannot be trusted
+ * by its own scripts.
+ *
+ * Such an app renders the page with an identity it reads from cookies and puts
+ * that identity in the cache keys of its prefetched data. The proxied document
+ * is fetched by the Worker with the session jar's cookies, but the page's own
+ * scripts and API calls get a different identity from the same jar on another
+ * request, so every key the scripts build misses the prefetched entries: a page
+ * that rendered here opened its own "not found" screen. Only the flag Next-style
+ * apps read is forced false, which makes the scripts fetch the data themselves
+ * instead of trusting a cache they cannot match. A site that does not use the
+ * flag is untouched.
+ */
+function requireClientData(html: string): string {
+  const shim =
+    '<script>(function(){try{Object.defineProperty(window,"__SSR_DID_FETCH_DATA_ON_SERVER__",{configurable:true,get:function(){return false},set:function(){}})}catch(error){}})()</script>'
+  if (/<head(?:\s[^>]*)?>/i.test(html)) return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${shim}`)
+  if (/<html(?:\s[^>]*)?>/i.test(html)) return html.replace(/<html(?:\s[^>]*)?>/i, (root) => `${root}<head>${shim}</head>`)
+  return `${shim}${html}`
+}
+
 /** Keep the site's path on the proxy origin without shadowing native storage. */
 function addHistoryShim(html: string, historyUrl: string): string {
   const shim = `<script>try{history.replaceState(history.state,'',${JSON.stringify(historyUrl)})}catch(error){}</script>`
@@ -2609,5 +2631,5 @@ export function renderProxyPage(
   const fileWorker =
     '<script>try{if("serviceWorker" in navigator&&window.isSecureContext!==false){navigator.serviceWorker.register("/game-sw.js",{scope:"/"}).then(function(r){navigator.serviceWorker.getRegistrations().then(function(all){for(var i=0;i<all.length;i++){var x=all[i];var u=(x.active&&x.active.scriptURL)||"";if(x.scope!==r.scope&&(u.indexOf("/api/web-proxy/sw")!==-1||u.indexOf("/game-sw.js")!==-1))x.unregister()}}).catch(function(){})}).catch(function(){})}}catch(e){}</script>'
   const withFileWorker = /<\/body>/i.test(ready) ? ready.replace(/<\/body>/i, fileWorker + '</body>') : ready + fileWorker
-  return addLoadingState(neutraliseDocumentName(withFileWorker))
+  return addLoadingState(neutraliseDocumentName(requireClientData(withFileWorker)))
 }
