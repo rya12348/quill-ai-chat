@@ -23,7 +23,6 @@ const LINKS = [
   { url: 'https://inkgames.ccwu.cc', note: 'free root' },
   { url: 'https://ink-jo3.pages.dev', note: 'backup' },
   { url: 'https://ink-harbor-2f9.pages.dev', note: 'backup' },
-  { url: 'https://ink-mirror.cadoffryan.workers.dev', note: 'mirror' },
 ]
 
 function CopyButton({ url }: { url: string }) {
