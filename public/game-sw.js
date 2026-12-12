@@ -43,12 +43,24 @@ const MAX_FILE = 32 * 1024 * 1024
 const MAX_FILES = 1200
 const TARGET_FILES = 960
 const AT = 'x-ink-kept-at'
+// How long an entry may be reused. The art and the engine binaries live a
+// month; a script or a stylesheet only the three days the Worker itself already
+// allows it (REWRITTEN_CACHE in src/worker/index.ts), because a site can ship a
+// new one under the address the old one had.
+const TTL_HEADER = 'x-ink-ttl'
+const CODE_TTL = 3 * 24 * 60 * 60 * 1000
 // Engine binaries, models, fonts, images and audio: the large, content-addressed
 // files that make up most of a site's payload and practically never change
 // under a fixed address. Scripts, styles and data (js, css, json, txt, xml) are
 // deliberately absent for a browsed site: a site that ships a new app.js must
 // never be served an old one.
 const FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a)$/i
+// A proxied game's own code. Without this every launch downloaded the whole
+// engine again — eleven of a game's seventeen requests were its scripts and
+// styles, because each launch mints a new capability token and the token is
+// part of the file's address. It is kept for as long as the Worker's own
+// cache-control already says it may be, so nothing is held past that promise.
+const CODE = /\.(?:js|mjs|css)(?:\.gz)?$/i
 // A Poki release is served under its own version segment, so nothing below it
 // can change under the same address: there, its scripts and data are as
 // keepable as its art.
@@ -157,7 +169,7 @@ function keepable(url) {
         return false
       }
     }
-    if (/^\/api\/web-proxy\/[0-9a-f]{48}\/p\//.test(path)) return FILE.test(path)
+    if (/^\/api\/web-proxy\/[0-9a-f]{48}\/p\//.test(path)) return FILE.test(path) || CODE.test(path)
     return false
   }
   if (path.indexOf('/api/poki-game/') === 0 || path.indexOf('/api/poki-play/') === 0) return VERSIONED_FILE.test(path)
@@ -165,12 +177,13 @@ function keepable(url) {
   return false
 }
 
-async function keep(cache, key, response) {
+async function keep(cache, key, response, ttl = TTL) {
   if (!response.ok || response.type === 'opaque') return
   const body = await response.blob()
   if (!body.size || body.size > MAX_FILE) return
   const headers = new Headers(response.headers)
   headers.set(AT, String(Date.now()))
+  headers.set(TTL_HEADER, String(ttl))
   await cache.put(key, new Response(body, { status: response.status, statusText: response.statusText, headers }))
 
   const keys = await cache.keys()
@@ -204,15 +217,20 @@ async function readable(request) {
   return response
 }
 
-async function serve(event, request, key) {
+async function serve(event, request, url) {
+  const key = keyFor(url)
+  // A Poki release names its version in the path, so its code is as immovable
+  // as its art; only a web-proxied script gets the shorter life.
+  const ttl = url.pathname.indexOf('/api/web-proxy/') === 0 && CODE.test(url.pathname) ? CODE_TTL : TTL
   const cache = await caches.open(CACHE)
   const held = await cache.match(key)
   if (held) {
     const keptAt = Number(held.headers.get(AT)) || 0
-    if (keptAt && Date.now() - keptAt < TTL) return held
+    const life = Number(held.headers.get(TTL_HEADER)) || TTL
+    if (keptAt && Date.now() - keptAt < life) return held
   }
   const response = await readable(request)
-  if (response.ok) event.waitUntil(keep(cache, key, response.clone()).catch(() => {}))
+  if (response.ok) event.waitUntil(keep(cache, key, response.clone(), ttl).catch(() => {}))
   return response
 }
 
@@ -229,5 +247,5 @@ self.addEventListener('fetch', (event) => {
     return
   }
   if (!keepable(url)) return
-  event.respondWith(serve(event, request, keyFor(url)))
+  event.respondWith(serve(event, request, url))
 })
