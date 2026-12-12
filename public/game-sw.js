@@ -139,11 +139,27 @@ function keyFor(url) {
 /** True for the addresses that hold a file rather than a page or an answer. */
 function keepable(url) {
   const path = url.pathname
-  // A browsed site's own files are left to the browser's HTTP cache. It is the
-  // one cache that always answers: the Worker names the file, so the second
-  // visit is served from the device with no request at all, and a file the site
-  // replaced is fetched again when its life runs out.
-  if (path.indexOf('/api/web-proxy/') === 0) return false
+  // A proxied site's own files went uncached here, on the reasoning that the
+  // browser's HTTP cache would answer them. It never could: every session mints
+  // a fresh token, so the same texture has a different address each visit and
+  // every play downloaded the whole game again, one counted Worker request per
+  // file. Keep the files under the address with the token cut out — that path
+  // already names the site's own file — and only the files: a script, a
+  // stylesheet or a data file can change under a fixed address, so those still
+  // go to the network.
+  if (path.indexOf('/api/web-proxy/') === 0) {
+    if (path.slice(-4) === '/net') {
+      // The runtime network route: the file it names is in `?url=`, and the
+      // token sits in the path, which `keyFor` removes.
+      try {
+        return FILE.test(new URL(url.searchParams.get('url') || '').pathname)
+      } catch {
+        return false
+      }
+    }
+    if (/^\/api\/web-proxy\/[0-9a-f]{48}\/p\//.test(path)) return FILE.test(path)
+    return false
+  }
   if (path.indexOf('/api/poki-game/') === 0 || path.indexOf('/api/poki-play/') === 0) return VERSIONED_FILE.test(path)
   if (path.indexOf('/api/poki-cdn/') === 0) return FILE.test(path)
   return false
