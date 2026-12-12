@@ -618,6 +618,19 @@ const SCHEMA = [
     created_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS published_pages_owner ON published_pages(owner_sub, created_at DESC)`,
+  // The daily leaderboard: one row per browser, keyed by a random device id.
+  // A name and a streak are the only things stored, so no account is needed.
+  // `day` and `done` are the last day played and how many dailies it finished
+  // that day, which is what a run of days is counted from.
+  `CREATE TABLE IF NOT EXISTS daily_players (
+    device TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    day TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    streak INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS daily_players_rank ON daily_players(streak DESC, done DESC, updated_at DESC)`,
 ]
 
 let ready: Promise<void> | undefined

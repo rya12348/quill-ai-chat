@@ -41,6 +41,7 @@ import { chat } from './routes/chat'
 import { humanizer } from './routes/humanizer'
 import { localAuth } from './routes/local-auth'
 import { conversations } from './routes/conversations'
+import { dailyBoard } from './routes/daily-board'
 import { messages } from './routes/messages'
 import { pages, pageView } from './routes/pages'
 import { plays } from './routes/plays'
@@ -1447,6 +1448,8 @@ api.route('/browser-gateway', browserGateway)
 api.route('/buffy', buffy)
 api.route('/conversations', conversations)
 api.route('/chat', chat)
+// The daily leaderboard: a made name, today's count and a streak per browser.
+api.route('/daily-board', dailyBoard)
 api.route('/humanize', humanizer)
 api.route('/messages', messages)
 // A page built in Build, published under its author's account.
