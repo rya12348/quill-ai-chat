@@ -2476,6 +2476,26 @@ try{new MutationObserver(function(records){
 }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src','sandbox']})}catch(error){}
 document.addEventListener('DOMContentLoaded',function(){scan(document.documentElement)},{once:true});
 scan(document.documentElement);
+// Player pages hide the play button under an invisible full-frame ad anchor
+// (2embed's #fc2filt wrapper): the first click opens the ad instead of the
+// movie. Remove any anchor with no visible text that is positioned over the
+// whole page — nothing a reader wants to press lives there.
+function stripClickjack(){
+  var anchors=document.querySelectorAll('a[target="_blank"]');
+  for(var i=0;i<anchors.length;i++){
+    var a=anchors[i];
+    if((a.textContent||'').trim())continue;
+    var box=a.getBoundingClientRect();
+    if(box.width<innerWidth*0.9||box.height<innerHeight*0.6)continue;
+    var style=getComputedStyle(a);
+    if(style.position!=='fixed'&&style.position!=='absolute')continue;
+    var wrap=a.closest('div[id],span[id]');
+    if(wrap&&/^fc2/.test(wrap.id))wrap.remove();else a.remove();
+  }
+}
+try{new MutationObserver(function(){stripClickjack()}).observe(document.documentElement,{childList:true,subtree:true})}catch(error){}
+document.addEventListener('DOMContentLoaded',function(){stripClickjack()},{once:true});
+setInterval(function(){stripClickjack()},1500);
 // A player that copied a game's HTML into its frame leaves an inert document:
 // point the frame at the game's real address through the capability proxy.
 setTimeout(function(){
