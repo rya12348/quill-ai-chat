@@ -25,6 +25,8 @@ import { usePageTraffic } from './lib/traffic'
 import { Analytics } from './pages/Analytics'
 import { Arcade } from './pages/Arcade'
 import { BackGame } from './pages/BackGame'
+import { Bee } from './pages/Bee'
+import { Boxed } from './pages/Boxed'
 import { Browser } from './pages/Browser'
 import { BrowserAgent } from './pages/BrowserAgent'
 import { BrowserView } from './pages/BrowserView'
@@ -36,6 +38,8 @@ import { DailyBoard } from './pages/DailyBoard'
 import { RealOrFake } from './pages/Fake'
 import { Join } from './pages/Join'
 import { Leaderboard } from './pages/Leaderboard'
+import { Sudoku } from './pages/Sudoku'
+import { Times } from './pages/Times'
 import { Wheel } from './pages/Wheel'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
@@ -300,6 +304,10 @@ function Gate() {
           <Route path="analytics" element={<Analytics />} />
           <Route path="library" element={<Library />} />
           <Route path="leaderboard" element={<Leaderboard />} />
+          <Route path="times" element={<Times />} />
+          <Route path="times/bee" element={<Bee />} />
+          <Route path="times/boxed" element={<Boxed />} />
+          <Route path="times/sudoku" element={<Sudoku />} />
           {/* One address to hand out that lists every address Ink answers on. */}
           <Route path="links" element={<Links />} />
           {/* The shelf lives on the home page now; old /games links keep their handle. */}
