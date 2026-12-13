@@ -1895,8 +1895,12 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
   // page around it. Left alone, `./index.html` inside an ad wrapper resolves
   // against the real host and the frame never joins the session.
   const rewriteMarkup = (markup: string): string => {
-    const withFrames = markup.replace(/<(iframe|frame)\b[^>]*>/gi, (tag: string) =>
-    tag.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/i, (match: string, prefix: string, quote: string, raw: string) => {
+    // A parked address rides in data-src until a click copies it into src (2embed's
+  // player). Rewriting only src leaves the raw https copy in data-src, and the
+  // click then navigates straight off the proxy onto a host a filtered network
+  // kills. Park the proxied address in data-src too, so the copy stays inside.
+  const withFrames = markup.replace(/<(iframe|frame)\b[^>]*>/gi, (tag: string) =>
+    tag.replace(/(\b(?:src|data-src)\s*=\s*)(["'])([^"']*)\2/i, (match: string, prefix: string, quote: string, raw: string) => {
       if (!raw || /^(?:about:|data:|blob:|javascript:|#)/i.test(raw)) return match
       let target: URL
       try {
@@ -2528,6 +2532,20 @@ function fix(frame){
   if(/^container-[0-9a-f]{12,}$/i.test(frame.id||'')){frame.remove();return}
   allowFrame(frame);
   try{hookNetwork(frame.contentWindow)}catch(error){}
+  // A click can copy a parked data-src into src faster than any observer can
+  // rewrite the result, so keep the parked address pointing at the gateway as
+  // the frame appears. The copy then starts a proxied navigation, not a raw one.
+  var parked=frame.getAttribute('data-src')||'';
+  if(parked&&!/^(?:about:|data:|blob:|javascript:)/i.test(parked)){
+    var parkedUrl;try{parkedUrl=new URL(parked,document.baseURI)}catch(error){parkedUrl=null}
+    if(parkedUrl&&(parkedUrl.protocol==='http:'||parkedUrl.protocol==='https:')){
+      parkedUrl=repairHost(parkedUrl);
+      if(!isProxy(parkedUrl)&&!(siteOrigin&&parkedUrl.origin===appOrigin)){
+        var parkedTarget=proxy+'?url='+encodeURIComponent(parkedUrl.href);
+        if(frame.getAttribute('data-src')!==parkedTarget)frame.setAttribute('data-src',parkedTarget);
+      }
+    }
+  }
   var raw=frame.getAttribute('src')||'';
   if(!raw||/^(?:about:|data:|blob:|javascript:)/i.test(raw))return;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return}
