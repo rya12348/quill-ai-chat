@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
+// The mascot from poople.io, inlined as a data URI: a request for a PNG file
+// can pick up a stale shell from a cache between here and the reader, and a
+// broken image on the word Poople is not a good look.
+import poopleMark from '../assets/poople.png?inline'
+
 import { isRung, poopleFor, poopleShare, dayNumber } from '../../shared/poople'
 import { cx } from '../lib/cx'
 import { loadWordList } from '../lib/word-list'
@@ -135,7 +140,7 @@ export function Poople() {
         <Link to="/times" className="hover:text-fg">Ink Times</Link> · #{day}
       </p>
       <h1 className="mt-1 flex items-center justify-center gap-2 font-display text-[22px] font-semibold tracking-[-0.02em] text-fg">
-        <img src="/apps/poople.png" alt="" width={26} height={26} />
+        <img src={poopleMark} alt="" width={26} height={26} />
         Poople
       </h1>
       <p className="mt-1.5 max-w-[420px] text-[13px] text-muted">

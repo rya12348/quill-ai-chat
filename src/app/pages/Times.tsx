@@ -3,6 +3,9 @@ import { Link } from 'react-router'
 
 import { dayKey, dayNumber } from '../../shared/daily'
 import { cx } from '../lib/cx'
+// The mascot from poople.io, inlined as a data URI so no cache between here
+// and the reader can swap an HTML shell in for the PNG file.
+import poopleMark from '../assets/poople.png?inline'
 
 /**
  * Ink Times: the games page, the way a paper has one.
@@ -127,7 +130,7 @@ export function Times() {
             >
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 font-display text-[16px] font-semibold text-fg">
-                  {game.icon && <img src={game.icon} alt="" width={22} height={22} className="shrink-0" />}
+                  {game.icon && <img src={game.key === 'poople' ? poopleMark : game.icon} alt="" width={22} height={22} className="shrink-0" />}
                   {game.name}
                 </p>
                 <p className="mt-0.5 text-[12.5px] leading-snug text-muted">{game.line}</p>
