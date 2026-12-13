@@ -295,6 +295,22 @@ html.dark .prose-chat pre {
   }
 }
 
+/* A wrong guess: the four picked tiles jump sideways twice and settle. */
+@keyframes shake {
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
 /* Three drops breaking a still pool: a small travelling splash rather than
    a lone droplet. The wave reads at 16px and stays quieter than a spinner. */
 .ink-loading {

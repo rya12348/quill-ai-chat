@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Menu as MenuIcon, Bot, CalendarDays, ChevronDown, Code2, Eye, Fish, Globe2, Joystick, Library as LibraryIcon, ListOrdered, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PenLine, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, Undo2, Users, X } from 'lucide-react'
+import { Menu as MenuIcon, Bot, CalendarDays, ChevronDown, Code2, Eye, Fish, Globe2, Joystick, LayoutGrid, Library as LibraryIcon, ListOrdered, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PenLine, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, Undo2, Users, X } from 'lucide-react'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -56,6 +56,7 @@ export function Shell() {
   const isGameSurface =
     location.pathname === '/butter' ||
     location.pathname.startsWith('/butter/') ||
+    location.pathname === '/nordle' ||
     location.pathname === '/back' ||
     location.pathname === '/geo'
   useEffect(() => setDrawer(false), [location.pathname, location.search])
@@ -339,6 +340,15 @@ function Sidebar({ onClose, onCollapse }: { onClose?: () => void; onCollapse?: (
         >
           <Fish className="size-4" />
           Butter Party
+        </NavLink>
+        <NavLink
+          to="/nordle"
+          className={({ isActive }) =>
+            cx('relative mt-0.5 flex h-9 items-center gap-2.5 rounded-control px-3 text-[14px] transition-colors', isActive ? 'bg-surface text-fg shadow-card before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:bg-surface hover:text-fg')
+          }
+        >
+          <LayoutGrid className="size-4" />
+          Nordle
         </NavLink>
         {!gamesOnly && (
           <NavLink

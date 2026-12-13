@@ -1179,6 +1179,40 @@ export function Arcade() {
           </section>
         </div>
 
+        {/* Ink's third own game, and the newest: Wordle, rebuilt here. Its word
+            is the day's word, so it is the one daily puzzle on the shelf. */}
+        <div className="mt-2 grid gap-2 px-1">
+          <section aria-labelledby="arcade-nordle">
+            <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-tile border border-line bg-surface px-3.5 py-3 shadow-card">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -right-12 -top-16 size-40 rounded-full opacity-70 blur-2xl"
+                style={{ background: 'radial-gradient(circle, rgba(106,170,100,0.28), transparent 70%)' }}
+              />
+              <div className="relative min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">Today on Ink</p>
+                <div className="flex items-baseline gap-2">
+                  <h2
+                    id="arcade-nordle"
+                    className="font-display text-[19px] font-semibold tracking-[-0.02em] text-fg"
+                  >
+                    Nordle
+                  </h2>
+                  <p className="truncate text-[12px] text-muted">One word a day, six guesses.</p>
+                </div>
+              </div>
+              <div className="relative flex shrink-0 items-center gap-1.5">
+                <Link
+                  to="/nordle"
+                  className="inline-flex h-8 items-center rounded-control bg-fg px-3 text-[12.5px] font-semibold text-bg transition-opacity hover:opacity-90"
+                >
+                  Play
+                </Link>
+              </div>
+            </div>
+          </section>
+        </div>
+
         {/* Pages somebody built in Build and published. They are documents on
             this origin, so they open in their own tab rather than in the app. */}
         {mine.length > 0 && (

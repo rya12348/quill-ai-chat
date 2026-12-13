@@ -38,17 +38,43 @@ export function seedStatements(db: D1Database, owner: string) {
   const content = turns[0]![0]
   const statements = [
     db
-      .prepare(`INSERT INTO conversations (id, owner_sub, title, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
-      .bind(WELCOME_CONVERSATION_ID, owner, titleFrom(content), DEFAULT_MODEL, start, start + turns.length * 2 * 60_000),
+      .prepare(
+        `INSERT INTO conversations (id, owner_sub, title, model, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ?, ?
+         WHERE NOT EXISTS (SELECT 1 FROM conversations WHERE id = ?)`,
+      )
+      .bind(
+        WELCOME_CONVERSATION_ID,
+        owner,
+        titleFrom(content),
+        DEFAULT_MODEL,
+        start,
+        start + turns.length * 2 * 60_000,
+        WELCOME_CONVERSATION_ID,
+      ),
   ]
   turns.forEach(([question, answer], i) => {
     const at = start + i * 2 * 60_000
+    // Gated on the conversation row the same way: a dev server restart finds
+    // the welcome seed already there and skips it instead of colliding.
+    const exists = (sql: string): string =>
+      `${sql} WHERE NOT EXISTS (SELECT 1 FROM conversations WHERE id = '${WELCOME_CONVERSATION_ID}')`
     statements.push(
       db
-        .prepare(`INSERT INTO messages (id, owner_sub, conversation_id, role, content, model, created_at) VALUES (?, ?, ?, 'user', ?, NULL, ?)`)
+        .prepare(
+          exists(
+            `INSERT INTO messages (id, owner_sub, conversation_id, role, content, model, created_at)
+             SELECT ?, ?, ?, 'user', ?, NULL, ?`,
+          ),
+        )
         .bind(id(), owner, WELCOME_CONVERSATION_ID, question, at),
       db
-        .prepare(`INSERT INTO messages (id, owner_sub, conversation_id, role, content, model, created_at) VALUES (?, ?, ?, 'assistant', ?, ?, ?)`)
+        .prepare(
+          exists(
+            `INSERT INTO messages (id, owner_sub, conversation_id, role, content, model, created_at)
+             SELECT ?, ?, ?, 'assistant', ?, ?, ?`,
+          ),
+        )
         .bind(id(), owner, WELCOME_CONVERSATION_ID, answer, DEFAULT_MODEL, at + 9_000),
     )
   })

@@ -10,6 +10,7 @@ import './retro.css'
 import './butter-party.css'
 import './dive.css'
 import './butter-packs.css'
+import './nordle.css'
 
 initTheme()
 // The networks' anti-adblock tags, once per tab and never inside a frame. With

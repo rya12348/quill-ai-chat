@@ -8,6 +8,7 @@ const TABS = [
   { key: 'join', to: '/daily/join', label: 'Join' },
   { key: 'wheel', to: '/daily/wheel', label: 'Wheel' },
   { key: 'case', to: '/daily/case', label: 'Case File' },
+  { key: 'conections', to: '/daily/conections', label: 'Conections' },
   { key: 'board', to: '/daily/board', label: 'Board' },
 ] as const
 

@@ -3,10 +3,12 @@ import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type Re
 
 import { Butter } from './pages/Butter'
 import { ButterArchive } from './pages/ButterArchive'
+import { Conections } from './pages/Conections'
 import { ButterDive } from './pages/ButterDive'
 import { ButterPack } from './pages/ButterPack'
 import { ButterPacks } from './pages/ButterPacks'
 import { KrillionSource } from './pages/KrillionSource'
+import { default as Nordle } from './pages/Nordle'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { BacktickNewTab } from './components/BacktickNewTab'
@@ -281,6 +283,7 @@ function Gate() {
           <Route path="daily/fake" element={<RealOrFake />} />
           {/* The board: everyone's name, today's count and streak in one list. */}
           <Route path="daily/board" element={<DailyBoard />} />
+          <Route path="daily/conections" element={<Conections />} />
           <Route path="daily/join" element={<Join />} />
           <Route path="daily/wheel" element={<Wheel />} />
           <Route
@@ -336,6 +339,8 @@ function Gate() {
           {/* Deliberately outside /butter/*: that prefix is a game surface and
               hides the sidebar this page is reached from. */}
           <Route path="krillion-source" element={<KrillionSource />} />
+          {/* Ink's own Wordle: /nordle is the whole game, like /butter is. */}
+          <Route path="nordle" element={<Nordle />} />
           <Route path="room" element={<Room />} />
           <Route path="settings" element={<Settings />} />
         </Route>
