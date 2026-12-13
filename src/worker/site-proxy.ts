@@ -3268,12 +3268,12 @@ function repairHost(url){
     for(var i=0;first&&i<list.length;i++){
       var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
       // Same escape as directoryHost above, for the same reason: this regex is
-    // read once by the template literal and once by the shim.
-    var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
+      // read once by the template literal and once by the shim.
+      var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
       if(match&&match[2].indexOf(first+'/')===0)return new URL(url.pathname+url.search+url.hash,'https://'+match[1])
     }
-    if(!siteOrigin)return url;
-    return new URL(url.pathname+url.search+url.hash,siteOrigin)
+    if(!host)return url;
+    return new URL(url.pathname+url.search+url.hash,'https://'+host)
   }catch(error){return url}
 }
 function proxied(raw){
