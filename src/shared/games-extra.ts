@@ -41,17 +41,17 @@ export const CLASSICS: ClassicGame[] = [
   // The GBA port in an IodineGBA launcher. The game is chosen by the URL's `#`
   // part, and `Arcade` keeps it by opening the page as a proxy sub-path.
   { slug: "fifa-2004", title: "FIFA 2004", category: 'Sports', url: "https://bobzgames.github.io/GBA/launcher.html#fifa4", cover: '/game-covers/fifa-2004.jpg', consoleKeys: true },
-  // The Nintendo DS game in an EmulatorJS page. FIFA 2010 never came out on the
-  // Game Boy Advance, so the 2004 tile's launcher above cannot carry it. This
-  // page keeps EmulatorJS's own map: Z is A and X is B, the reverse of the GBA
-  // launcher, so the keys under the picture have to say so.
+  // The Nintendo DS game. FIFA 2010 never came out on the Game Boy Advance, so
+  // the 2004 tile's launcher above cannot carry it. emulatorgames.onl loads its
+  // player from another host and never started behind the proxy; this page does,
+  // and its own map is C = A, X = B, Enter = Start, Shift = Select.
   {
     slug: "fifa-2010",
     title: "FIFA 2010",
     category: 'Sports',
-    url: "https://emulatorgames.onl/nds-fifa-soccer-10",
+    url: "https://gamesfrog.com/games/nds/fifa-soccer-10/iframe",
     cover: '/game-covers/fifa-2010.jpg',
-    keys: { a: 'Z', b: 'X', start: 'Enter', select: 'V' },
+    keys: { a: 'C', b: 'X', start: 'Enter', select: 'Shift' },
     consoleKeys: true,
   },
   { slug: "minecraft", title: "Minecraft Classic", category: 'Simulation', url: "https://db2.duckmath.org/2026/more/duckcraft/index.html", cover: '/game-covers/minecraft.webp' },

@@ -1996,6 +1996,42 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
  * addresses here, exactly as the document route does, and drop the ad markup it
  * carries, so those files come back through the proxy too.
  */
+/**
+ * A game file named in a page's own data.
+ *
+ * A portal hands its emulator the game file as an absolute address inside its
+ * own inline data (`"romUrl":"https://site/roms/NDS/game.zip"`). Inline data is
+ * left alone by the markup rewrite, so the console then asked for that address
+ * itself — a cross-origin request from a proxied page, which the browser blocks
+ * and the player calls "Download error". A file with a game or archive suffix
+ * is always a download, so its address is pointed at the proxy instead.
+ */
+const ROM_FILE = /\.(?:zip|7z|rar|nds|gba|gbc|gb|sfc|smc|n64|z64|iso|bin|cue|nes|sms|gg|gen|md|32x|pce|ngp|ws|vb)$/i
+
+function proxyRomUrls(html: string, target: string, proxyUrl: string): string {
+  let site: URL
+  try {
+    site = new URL(target)
+  } catch {
+    return html
+  }
+  const origin = site.origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // The address may sit inside a JSON string of the page's own data payload,
+  // where its quotes arrive escaped (`\"https://…\"`); the quote itself is kept.
+  const pattern = new RegExp(`(["']?)(${origin}(?:\\/[^"'\\s\\\\<>]*?\\.(?:zip|7z|rar|nds|gba|gbc|gb|sfc|smc|n64|z64|iso|bin|cue|nes|sms|gg|gen|md|32x|pce|ngp|ws|vb)))\\1`, 'gi')
+  return html.replace(pattern, (match, quote: string, url: string) => {
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      return match
+    }
+    if (!ROM_FILE.test(parsed.pathname)) return match
+    const proxied = assetProxyPath(proxyUrl, url)
+    return proxied ? `${quote}${new URL(proxied, proxyUrl).href}${quote}` : match
+  })
+}
+
 export function rewriteGameDocument(html: string, target: string, proxyUrl: string): string {
   let siteOrigin = ''
   try {
@@ -2008,7 +2044,7 @@ export function rewriteGameDocument(html: string, target: string, proxyUrl: stri
   // the site's real host. The page needs the same runtime shim a proxied
   // document gets, which sends those requests back through the proxy.
   return addNetworkShim(
-    proxyAssetTags(stripAdMarkup(stripGameAdScripts(html)), target, proxyUrl),
+    proxyRomUrls(proxyAssetTags(stripAdMarkup(stripGameAdScripts(html)), target, proxyUrl), target, proxyUrl),
     proxyUrl,
     siteOrigin,
   )
@@ -2430,6 +2466,45 @@ function allowFrame(frame){
   var nextSandbox=flags.join(' ');
   if(frame.getAttribute('sandbox')!==nextSandbox)frame.setAttribute('sandbox',nextSandbox);
 }
+// The emulator builds a loader in a frame it writes itself (document.write into
+// a blank child). That child window is fresh: it has the browser's own fetch and
+// XHR, so its download of the game file left the proxy and was refused by CORS.
+// A same-origin child window can be reached from here, so the same mapping is
+// installed in it as in this page.
+function proxiedUrl(win,raw){
+  var url;try{url=new URL(String(raw),win.document.baseURI)}catch(error){return raw}
+  if(url.protocol!=='http:'&&url.protocol!=='https:')return raw;
+  if(url.origin===appOrigin&&url.pathname.indexOf('/api/web-proxy/')===0)return raw;
+  return proxy+'/net?url='+encodeURIComponent(url.href)
+}
+function hookNetwork(child){
+  try{
+    if(!child||child.__inkNet)return;
+    if(child.location.origin!==location.origin&&child.location.href!=='about:blank')return;
+    child.__inkNet=1;
+    var nativeFetch=child.fetch;
+    if(typeof nativeFetch==='function'){
+      child.fetch=function(input,init){
+        try{
+          if(typeof input==='string'||input instanceof child.URL)return nativeFetch.call(this,proxiedUrl(child,input),init);
+          if(input&&typeof input.url==='string'){
+            var next=proxiedUrl(child,input.url);
+            if(next!==input.url)return nativeFetch.call(this,new child.Request(next,input),init);
+          }
+        }catch(error){}
+        return nativeFetch.apply(this,arguments);
+      };
+    }
+    var nativeOpen=child.XMLHttpRequest&&child.XMLHttpRequest.prototype&&child.XMLHttpRequest.prototype.open;
+    if(typeof nativeOpen==='function'){
+      child.XMLHttpRequest.prototype.open=function(method,url){
+        var args=Array.prototype.slice.call(arguments);
+        args[1]=proxiedUrl(child,url);
+        return nativeOpen.apply(this,args);
+      };
+    }
+  }catch(error){}
+}
 function fix(frame){
   if(!frame||frame.tagName!=='IFRAME')return;
   // A Monetag ad unit names itself container-<hex id>. Its frame parks itself
@@ -2438,10 +2513,12 @@ function fix(frame){
   // inside the proxy anyway. Remove the frame instead of re-homing it.
   if(/^container-[0-9a-f]{12,}$/i.test(frame.id||'')){frame.remove();return}
   allowFrame(frame);
+  try{hookNetwork(frame.contentWindow)}catch(error){}
   var raw=frame.getAttribute('src')||'';
   if(!raw||/^(?:about:|data:|blob:|javascript:)/i.test(raw))return;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return;
+  url=repairHost(url);
   if(isProxy(url))return;
   // The page's own address looks like Ink's, because it was given the site's
   // path on this origin for its router. A frame the site builds from a relative
@@ -2580,9 +2657,54 @@ function isProxy(url){return url.href===proxy||url.href.indexOf(proxy+'?')===0}
 // with absolute addresses; those used to leave the browser and reach the site's
 // real domain, which is exactly what a network filter sees and blocks.
 var proxyPath=new URL(proxy).pathname;
+// A page sometimes invents a companion host out of the address it is served on.
+// The DS emulator does: it takes its own hostname, swaps the site's name for its
+// own and drops the last label, so a page on fff.inkbrowser.dpdns.org asks for
+// fff.neptunjs.dpdns. That host does not exist, so the emulator's data file (its
+// game loader) and its screen frame failed and the player never left "Loading".
+// A host built out of this page's own labels is this page's own file, so it is
+// read from the site the page really came from.
+function invented(url){
+  try{
+    // The proxy's own host, not location: the shim rewrites the address bar to
+    // the site's, so location no longer names the host the page guesses from.
+    var own=appOrigin.split('//')[1].split(':')[0].split('.');
+    var parts=url.hostname.toLowerCase().split('.');
+    if(parts.length<2||own.length<2)return false;
+    if(parts.join('.')===own.join('.'))return false;
+    if(parts[0]!==own[0])return false;
+    return own.indexOf(parts[parts.length-1])>=0
+  }catch(error){return false}
+}
+// The file is on the host this page already loads that directory from, which is
+// named by the script or stylesheet that brought the code in.
+function directoryHost(url){
+  var first='';
+  try{first=url.pathname.split('/').filter(Boolean)[0]||''}catch(error){return ''}
+  if(!first)return '';
+  var list=[];
+  try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){return ''}
+  for(var i=0;i<list.length;i++){
+    var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
+    var match=/\/p\/https?:\/([^/?#]+)\/([^?#]*)/.exec(raw);
+    if(!match)continue;
+    if(match[2].indexOf(first+'/')!==0)continue;
+    return match[1]
+  }
+  return ''
+}
+function repairHost(url){
+  try{
+    if(!invented(url))return url;
+    var host=directoryHost(url)||(origin?new URL(origin).host:'');
+    if(!host)return url;
+    return new URL(url.pathname+url.search+url.hash,'https://'+host)
+  }catch(error){return url}
+}
 function rewriteAsset(value){
   var url;try{url=new URL(String(value),document.baseURI)}catch(error){return null}
-  if(url.protocol!=='http:'&&url.protocol!=='https:')return null;
+  if(url.protocol!=='http:'&&url.protocol!=='https:')return null
+  url=repairHost(url);
   if(url.pathname.indexOf(proxyPath)===0)return null;
   // kiwi's game shell re-fetches this monitor with a fresh cache-buster until an
   // answer looks unproxied, which never happens here. Answering it with an empty
@@ -3116,12 +3238,44 @@ function owned(raw){
 // own mirror of the same data answers. Known-dead mirrors are sent to the
 // live one before routing, so the call lands on an address that answers.
 var mirrors={'themoviedb.dpdns.org':'themoviedb.vidsrc.su'};
+// A page that invents a companion host out of its own address (the DS emulator
+// swaps the site's name for its own) names a host that cannot exist. That file
+// is on the page's own site, so the request is read there instead of failing.
+function invented(url){
+  try{
+    // The proxy's own host, not location: the shim rewrites the address bar to
+    // the site's, so location no longer names the host the page guesses from.
+    var own=appOrigin.split('//')[1].split(':')[0].split('.');
+    var parts=url.hostname.toLowerCase().split('.');
+    if(parts.length<2||own.length<2)return false;
+    if(parts.join('.')===own.join('.'))return false;
+    if(parts[0]!==own[0])return false;
+    return own.indexOf(parts[parts.length-1])>=0
+  }catch(error){return false}
+}
+function repairHost(url){
+  try{
+    if(!invented(url))return url;
+    var first='';
+    try{first=url.pathname.split('/').filter(Boolean)[0]||''}catch(error){}
+    var list=[];
+    try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){}
+    for(var i=0;first&&i<list.length;i++){
+      var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
+      var match=/\/p\/https?:\/([^/?#]+)\/([^?#]*)/.exec(raw);
+      if(match&&match[2].indexOf(first+'/')===0)return new URL(url.pathname+url.search+url.hash,'https://'+match[1])
+    }
+    if(!siteOrigin)return url;
+    return new URL(url.pathname+url.search+url.hash,siteOrigin)
+  }catch(error){return url}
+}
 function proxied(raw){
   var keep=owned(raw);if(keep)return keep;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return raw}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return raw;
   var mirror=mirrors[url.hostname.toLowerCase()];
   if(mirror)url=new URL(url.pathname+url.search+url.hash,'https://'+mirror);
+  url=repairHost(url);
   if(alreadyProxied(url))return raw;
   // Cloudflare's /cdn-cgi/ runtime and the challenge vendors' own endpoints stay
   // on their real origin. Routed through the gateway they arrive with Ink's
@@ -3484,7 +3638,7 @@ export function renderProxyPage(
       .replace(/<base\b[^>]*>/gi, ''),
     origin,
   )))
-  const withAssets = lazyLoadMedia(proxyAssetTags(cleaned, finalUrl, app.href))
+  const withAssets = lazyLoadMedia(proxyAssetTags(proxyRomUrls(cleaned, finalUrl, app.href), finalUrl, app.href))
   const based = addBase(withAssets, base)
   const withFullscreen = addFullscreenFallback(based)
   // The isolated preview origin has real storage, cookies and same-origin
