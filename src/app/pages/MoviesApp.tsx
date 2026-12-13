@@ -17,21 +17,41 @@ type Server = { url: string }
 type Playing = { id: string; title: string; src: string; servers: Server[]; index: number }
 
 /**
- * The player sources a title can open on, in the order Ink tries them. No one
- * source carries every film — some answer only with old releases — so the
- * player carries a switcher and the next source takes the title. A source is
- * listed only when Ink's proxy can actually fetch its player page; several
- * other embed services refuse a datacenter IP before their player even loads.
+ * The player sources a title can open on, in the order Ink tries them. The
+ * first opens on the title's canonical player page, which needs the player
+ * catalog's own id — the page resolves it once through the Worker and opens
+ * the source with it. No one source carries every film — some answer only
+ * with old releases — so the player carries a switcher and the next source
+ * takes the title. A source is listed only when Ink's proxy can actually
+ * fetch its player page; several other embed services refuse a datacenter
+ * IP before their player even loads.
  */
-function serversFor(type: 'movie' | 'series', id: string): Server[] {
+const openTmdb = async (type: 'movie' | 'series', imdbId: string): Promise<string | null> => {
+  try {
+    const response = await fetch(`/api/movies/tmdb/${imdbId}`, { credentials: 'same-origin' })
+    if (!response.ok) return null
+    const body = (await response.json().catch(() => null)) as { tmdb?: string } | null
+    if (!body?.tmdb) return null
+    return type === 'series'
+      ? `https://vidsrc.su/embed/tv/${body.tmdb}/1-1`
+      : `https://vidsrc.su/embed/movie/${body.tmdb}`
+  } catch {
+    return null
+  }
+}
+
+async function serversFor(type: 'movie' | 'series', id: string): Promise<Server[]> {
+  const canonical = await openTmdb(type, id)
   if (type === 'series') {
     return [
+      ...(canonical ? [{ url: canonical }] : []),
       { url: `https://vidsrc.su/embed/tv/${id}/1-1` },
       { url: `https://vidlink.pro/tv/${id}` },
       { url: `https://videostr.net/embed/tv/${id}/1-1` },
     ]
   }
   return [
+    ...(canonical ? [{ url: canonical }] : []),
     { url: `https://vidsrc.su/embed/movie?imdb=${id}` },
     { url: `https://vidlink.pro/movie/${id}` },
     { url: `https://videostr.net/embed/movie/${id}` },
@@ -120,7 +140,7 @@ export function MoviesApp() {
     setOpening(true)
     void (async () => {
       try {
-        const servers = serversFor(type, id)
+        const servers = await serversFor(type, id)
         const response = await fetch('/api/proxy/session', {
           method: 'POST',
           credentials: 'same-origin',

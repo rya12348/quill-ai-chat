@@ -59,6 +59,32 @@ movies.get('/list', async (c) => {
   )
 })
 
+movies.get('/tmdb/:id', async (c) => {
+  const id = c.req.param('id')
+  if (!/^tt\d+$/.test(id)) return c.body('bad id', 400)
+  // The player's canonical address is its catalog's own id, not the IMDb id
+  // the grid carries — the two catalogs are joined once here and cached at
+  // the edge, so a title costs the join one request however many visitors
+  // open it.
+  const cache = (caches as unknown as { default: Cache }).default
+  const key = new Request(new URL(c.req.url).href)
+  const hit = await cache.match(key)
+  if (hit) return hit
+  const upstream = await fetch(`https://themoviedb.vidsrc.su/api/tmdb/find/${id}?external_source=imdb_id`, {
+    headers: { accept: 'application/json' },
+  })
+  if (!upstream.ok) return c.body('lookup failed', 502)
+  const body = (await upstream.json().catch(() => null)) as
+    | { movie_results?: { id?: number }[]; tv_results?: { id?: number }[] }
+    | null
+  const tmdb = String(body?.movie_results?.[0]?.id ?? body?.tv_results?.[0]?.id ?? '')
+  if (!tmdb) return c.body('not found', 404)
+  const response = c.json({ tmdb })
+  response.headers.set('cache-control', 'public, max-age=86400')
+  c.executionCtx.waitUntil(cache.put(key, response.clone()))
+  return response
+})
+
 movies.get('/poster/:id', async (c) => {
   const id = c.req.param('id')
   if (!/^tt\d+$/.test(id)) return c.body('bad id', 400)
