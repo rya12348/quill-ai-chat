@@ -2481,13 +2481,17 @@ scan(document.documentElement);
 // movie. Remove any anchor with no visible text that is positioned over the
 // whole page — nothing a reader wants to press lives there.
 function stripClickjack(){
-  var anchors=document.querySelectorAll('a[target="_blank"]');
-  for(var i=0;i<anchors.length;i++){
-    var a=anchors[i];
+  var candidates=document.querySelectorAll('a[target="_blank"],div');
+  for(var i=0;i<candidates.length;i++){
+    var a=candidates[i];
     if((a.textContent||'').trim())continue;
-    if(a.querySelector&&a.querySelector('img,canvas,svg,video'))continue;
+    if(a.childElementCount>0)continue;
+    if(a.tagName==='A'&&(a.querySelector&&a.querySelector('img,canvas,svg,video')))continue;
     var box=a.getBoundingClientRect();
     if(box.width<innerWidth*0.9||box.height<innerHeight*0.6)continue;
+    var style=getComputedStyle(a);
+    if(style.pointerEvents==='none'||style.visibility==='hidden'||style.display==='none')continue;
+    if(style.backgroundColor!=='rgba(0, 0, 0, 0)'||style.backgroundImage!=='none')continue;
     a.remove();
   }
 }
