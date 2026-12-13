@@ -2616,7 +2616,7 @@ function proxied(raw){
   if(ch==='recaptcha.google.com')return raw;
   if((ch==='www.google.com'||ch==='www.gstatic.com')&&cp.indexOf('/recaptcha')===0)return raw;
   if(url.origin===appOrigin&&(url.pathname.indexOf('/api/web-proxy/')===0||url.pathname.indexOf('/api/poki-game/')===0||url.pathname.indexOf('/api/poki-play/')===0||url.pathname.indexOf('/api/poki-cdn/')===0))return raw;
-  if(url.origin===appOrigin)url=new URL(url.pathname+url.search+url.hash,siteOrigin);
+  if(url.origin===appOrigin||(typeof location!=='undefined'&&url.origin===location.origin))url=new URL(url.pathname+url.search+url.hash,siteOrigin);
   return proxy+'/net?url='+encodeURIComponent(url.href);
 }
 // A sandboxed document has an opaque origin, and every storage API throws a
