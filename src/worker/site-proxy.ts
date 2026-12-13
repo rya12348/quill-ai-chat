@@ -2556,7 +2556,18 @@ function fix(frame){
 function scan(root){
   if(!root||root.nodeType!==1)return;
   if(root.tagName==='IFRAME')fix(root);
-  if(root.querySelectorAll){var frames=root.querySelectorAll('iframe');for(var i=0;i<frames.length;i++)fix(frames[i]);}
+  // A script the page builds at runtime (2embed's stream list arrives as a
+  // JSONP tag with a concatenated address) keeps its raw https URL here, and
+  // a filtered network kills that call before the proxy ever sees it. Point
+  // runtime script tags through the gateway as they appear.
+  if(root.tagName==='SCRIPT'){
+    var raw=root.getAttribute('src')||'';
+    if(raw&&!/^(?:about:|data:|blob:|javascript:)/i.test(raw)){
+      var mapped=proxied(raw);
+      if(mapped!==raw)root.setAttribute('src',mapped);
+    }
+  }
+  if(root.querySelectorAll){var frames=root.querySelectorAll('iframe,script[src]');for(var i=0;i<frames.length;i++){var el=frames[i];if(el.tagName==='IFRAME')fix(el);else if(el!==root){var rs=el.getAttribute('src')||'';if(rs&&!/^(?:about:|data:|blob:|javascript:)/i.test(rs)){var mp=proxied(rs);if(mp!==rs)el.setAttribute('src',mp)}}}}
 }
 try{new MutationObserver(function(records){
   for(var i=0;i<records.length;i++){
