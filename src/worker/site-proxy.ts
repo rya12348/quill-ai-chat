@@ -1476,10 +1476,17 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
   // browser that cached them under an older Ink build stayed dead however long
   // it waited. The bare `/​_next/` root keeps no version — a runtime builds
   // further addresses from it and inherits its own script tag's query.
-  return rewritten.replace(/(["'])\/_next\/[^"']+\1/g, (match, quote: string) => {
+  return rewritten.replace(/(["'])\/_next\/[^"']*\1/g, (match, quote: string) => {
     const inner = match.slice(1, -1)
-    if (inner.includes('?')) return `${quote}${assetRoot}${inner}${quote}`
-    return `${quote}${assetRoot}${inner}?v=${ASSET_VERSION}${quote}`
+    // An address inside a Next.js flight payload sits between escaped quotes
+    // (\"), so `inner` can end with the backslash of that escape. A version
+    // query wedged after it would turn `\"` into `\?v=…"` — the backslash
+    // escapes the wrong character, the bare quote ends the JS string, and the
+    // payload script dies with a syntax error before React hydrates. Such an
+    // address keeps no version: it names the same file as the real script tag
+    // beside it, which is versioned.
+    const version = inner.includes('?') || inner.endsWith('\\\\') ? '' : `?v=${ASSET_VERSION}`
+    return `${quote}${assetRoot}${inner}${version}${quote}`
   })
 }
 
