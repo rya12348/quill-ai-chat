@@ -102,6 +102,27 @@ export function MoviesApp() {
     return () => window.clearTimeout(timer)
   }, [query])
 
+  // The players' ad scripts (tagivi's invoke_layer) plant a shell iframe —
+  // no src, an id like container-<uuid> — straight onto the app's own <html>,
+  // where it covers the player and eats the next click into a popup. Ad
+  // shells live at the document root and own nothing; sweep them off.
+  useEffect(() => {
+    const sweep = () => {
+      document
+        .querySelectorAll('html > iframe[id^="container-"], html > iframe:not([src]), html > iframe[src=""]')
+        .forEach((el) => el.remove())
+      document.querySelectorAll('html > div, html > a').forEach((el) => {
+        if (el.textContent?.trim() || el.childElementCount > 0) return
+        const box = el.getBoundingClientRect()
+        if (box.width >= 300 && box.height >= 100) el.remove()
+      })
+    }
+    sweep()
+    const observer = new MutationObserver(sweep)
+    observer.observe(document.documentElement, { childList: true, subtree: false })
+    return () => observer.disconnect()
+  }, [])
+
   const key = useMemo(() => {
     return `t=${type}&q=${encodeURIComponent(search)}`
   }, [type, search])
