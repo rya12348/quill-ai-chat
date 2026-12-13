@@ -448,9 +448,12 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS http_errors_created ON http_errors(created_at)`,
   // All-time unique counts and per-page rankings both look up visitor hashes.
   `CREATE INDEX IF NOT EXISTS site_visits_visitor ON site_visits(visitor_hash)`,
-  // Diagnostics are pruned by token and age; without this the prune scans.
+  // Diagnostics are pruned by age for every preview at once, so the prune is a
+  // range seek on `at`. The token index answers a frame that reads its own
+  // reports.
   `CREATE TABLE IF NOT EXISTS proxy_diagnostics (token TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, href TEXT NOT NULL, detail TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS proxy_diagnostics_token_at ON proxy_diagnostics(token, at)`,
+  `CREATE INDEX IF NOT EXISTS proxy_diagnostics_at ON proxy_diagnostics(at)`,
   // Named chat rooms. The main room is seeded below and cannot be removed by
   // the app. Private rows keep only a PBKDF2 hash; the password itself is
   // never stored, logged or returned. room_access is the server-side unlock
@@ -781,7 +784,14 @@ export function ensureSchema(db: D1Database): Promise<void> {
       .prepare(`SELECT value FROM traffic_meta WHERE key = ?`)
       .bind(schemaKey)
       .first<{ value: string }>()
-      .catch(() => null)
+      .catch((error) => {
+        // A database that has never been built has no marker table, and needs
+        // the whole pass. Any other failure is a busy moment, and replaying
+        // ~140 statements that are already applied is not a repair: it was
+        // about 230 full passes a day of queries for nothing.
+        if (/no such table|does not exist/i.test(String(error))) return null
+        throw error
+      })
     if (built) return
     await db.batch(SCHEMA.map((sql) => db.prepare(sql)))
     await addAttachmentColumn(db, 'message_attachments')

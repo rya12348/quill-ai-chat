@@ -42,13 +42,18 @@ account.get('/me', async (c) => {
   if (cached && Date.now() - cached.at <= PROFILE_TTL_MS) {
     profile = cached
   } else {
-    const known = await db.prepare(`SELECT 1 FROM users WHERE owner_sub = ?`).bind(user.sub).first()
-    if (!known) {
-      const statements = [db.prepare(`INSERT INTO users (owner_sub, created_at) VALUES (?, ?)`).bind(user.sub, now())]
-      // Only the development identity gets a sample conversation.
-      if (mode === 'development') statements.push(...seedStatements(db, user.sub))
-      await db.batch(statements)
-    }
+    // One statement creates the row when it is missing, so a known owner costs
+    // no read at all. It used to be a read and then an insert: about 1,500 reads
+    // a day that always found the row and 1,100 inserts for the guests that did
+    // not, on a page load that also reads its usage.
+    const statements = [
+      db
+        .prepare(`INSERT INTO users (owner_sub, created_at) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM users WHERE owner_sub = ?)`)
+        .bind(user.sub, now(), user.sub),
+    ]
+    // Only the development identity gets a sample conversation.
+    if (mode === 'development') statements.push(...seedStatements(db, user.sub))
+    await db.batch(statements)
     // Guests may have cleared their cookie; show the same address-keyed
     // allowance the chat route enforces instead of a misleading fresh count.
     await rememberRoomPerson(db, user).catch((error) => console.warn('room_people_touch_failed', error))

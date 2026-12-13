@@ -746,10 +746,11 @@ export function Arcade() {
       }
     }
     void load()
-    // Five minutes: the number is a count of today's plays, not a live score.
+    // Ten minutes: the number is a count of today's plays, not a live score.
     // It also runs only while the shelf is on screen. A tab left open overnight
-    // used to spend a counted Worker request every five minutes until morning.
-    const stop = visibleInterval(() => void load(), 300_000)
+    // used to spend a counted Worker request every five minutes until morning;
+    // ten pays half of that and nobody waits for the number.
+    const stop = visibleInterval(() => void load(), 600_000)
     return () => {
       cancelled = true
       stop()

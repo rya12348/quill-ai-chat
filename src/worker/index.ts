@@ -122,11 +122,14 @@ function permissionsPolicy(env: Env, request: Request): string {
  *
  * The daily allowance is one number, and the dashboard does not say which path
  * spent it. This keeps a small, sampled tally so the question "where did the
- * 100,000 go" has an answer that is not a guess. One request in eight is
- * counted, into one row per day and path: a few thousand writes a day against
- * a 100,000 budget, and no row per visitor.
+ * 100,000 go" has an answer that is not a guess. One request in thirty-two is
+ * counted, into one row per day and path: about 1,500 writes a day against a
+ * 100,000 budget, and no row per visitor. One in eight cost about 6,000 writes
+ * and 6,000 reads a day, which is a large share of the database budget spent
+ * measuring itself; 47,000 daily requests still leave 1,500 samples, enough to
+ * see every path that matters.
  */
-const REQUEST_SAMPLE = 1 / 8
+const REQUEST_SAMPLE = 1 / 32
 let sampleTableReady = false
 
 /** A path with its per-session ids folded, so rows stay few and readable. */
@@ -684,12 +687,40 @@ function proxyOriginFor(env: Env, request: Request): string {
 const MAX_PROXY_DIAGNOSTICS = 40
 const PROXY_DIAGNOSTICS_TTL = 60 * 60_000
 
+/**
+ * A preview token and the address saved with it, remembered inside one isolate.
+ *
+ * A proxied page asks about its own token once for every file it loads — about
+ * 30,000 times a day, more than every other read query together — and neither
+ * answer changes once the token is written. One map answers both the "does this
+ * token exist" check and the "which page does it open" check, so a token is
+ * read from the database once per isolate instead of once per file. A deleted
+ * token keeps working for at most five minutes, the same grace the signed-in
+ * session cache uses.
+ */
+const LIVE_EMBED_TTL = 5 * 60_000
+const liveEmbeds = new Map<string, { url: string | null; until: number }>()
+
+async function liveEmbedUrl(db: D1Database, token: string): Promise<string | null> {
+  const now = Date.now()
+  const held = liveEmbeds.get(token)
+  if (held && held.until > now) return held.url
+  const row = await db.prepare(`SELECT url FROM build_embeds WHERE token = ?`).bind(token).first<{ url: string }>()
+  const url = row?.url ?? null
+  if (liveEmbeds.size > 2_000) liveEmbeds.clear()
+  liveEmbeds.set(token, { url, until: now + LIVE_EMBED_TTL })
+  return url
+}
+
+async function isLiveEmbed(db: D1Database, token: string): Promise<boolean> {
+  return (await liveEmbedUrl(db, token)) !== null
+}
+
 app.post('/api/web-proxy/:token/diag', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body(null, 404)
   const db = c.get('db')
-  const row = await db.prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
-  if (!row) return c.body(null, 404)
+  if (!(await isLiveEmbed(db, token))) return c.body(null, 404)
   // A frame sends one batch of the kinds it hit instead of one beacon per kind:
   // every beacon is a counted Worker request, and a page that blocked five
   // things used to spend five of them on diagnostics alone.
@@ -704,11 +735,8 @@ app.post('/api/web-proxy/:token/diag', requireDb, async (c) => {
   const at = Date.now()
   // Diagnostics outlive one isolate. A capability visit spans several, and the
   // frame that reports is rarely the one that answers the read, so the report
-  // is stored rather than kept in memory.
-  await db
-    .prepare(`CREATE TABLE IF NOT EXISTS proxy_diagnostics (token TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, href TEXT NOT NULL, detail TEXT NOT NULL)`)
-    .run()
-    .catch(() => undefined)
+  // is stored rather than kept in memory. The table and its indexes are part of
+  // the schema pass: creating them here ran on every report.
   await db
     .prepare(`INSERT INTO proxy_diagnostics (token, at, kind, href, detail) VALUES (?, ?, ?, ?, ?)`)
     .bind(
@@ -730,15 +758,16 @@ app.post('/api/web-proxy/:token/diag', requireDb, async (c) => {
       .run()
       .catch(() => undefined)
   }
-  // This prune used to run on every report, and with no index behind it every
-  // run scanned the whole table: 5.7 million rows read in a day, more than D1's
-  // entire free allowance, which is what took the site down. Expiring old rows
-  // is a janitor's job, not a report's — one report in a hundred cleans up, and
-  // the (token, at) index makes even that a seek.
-  if (Math.random() < 0.01) {
+  // Expiring old rows is a janitor's job, not a report's. This deletes by age
+  // for every preview at once, on the `at` index, so it is one range seek and
+  // the table stays the size of an hour. The earlier prune only deleted the
+  // reporting token's rows, so every other preview's rows stayed: the one-hour
+  // log reached 26,669 rows over three weeks, and every count of it cost that
+  // many row reads.
+  if (Math.random() < 0.1) {
     await db
-      .prepare(`DELETE FROM proxy_diagnostics WHERE token = ? AND at < ?`)
-      .bind(token, at - PROXY_DIAGNOSTICS_TTL)
+      .prepare(`DELETE FROM proxy_diagnostics WHERE at < ?`)
+      .bind(at - PROXY_DIAGNOSTICS_TTL)
       .run()
       .catch(() => undefined)
   }
@@ -795,8 +824,8 @@ app.options('/api/web-proxy/:token/net', (c) => c.body(null, 204, capabilityHead
 app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
-  const row = await c.get('db').prepare(`SELECT token, url FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string; url: string | null }>()
-  if (!row) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
+  const live = await liveEmbedUrl(c.get('db'), token)
+  if (live === null) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   const target = normalizeSiteUrl(c.req.query('url') ?? '')
   if (!target) return c.body('That address is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   // Ad and analytics beacons: answered here, never fetched. Nothing draws them
@@ -813,7 +842,7 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
   try {
     // API calls, media ranges and game assets are streamed: buffering them
     // capped a game at 40 MB and made every byte arrive at the end.
-    const siteOrigin = row.url ? new URL(row.url).origin : undefined
+    const siteOrigin = live ? new URL(live).origin : undefined
     const result = await fetchSiteStream(target, c.req.raw, token, siteOrigin)
     const type = result.contentType.toLowerCase()
     // A portal that fetches a game's page and writes it into a frame itself
@@ -930,14 +959,10 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   const proxyUrl = new URL(webProxyPath(token), proxyOrigin).href
   // The page's own path, so a root-absolute path in its scripts
   // ("/web-gta/assets/…") is pointed at the proxy's copy of that file.
-  const page = await c
-    .get('db')
-    .prepare(`SELECT url FROM build_embeds WHERE token = ?`)
-    .bind(token)
-    .first<{ url: string }>()
+  const page = await liveEmbedUrl(c.get('db'), token)
   let sitePath = '/'
   try {
-    sitePath = new URL(page?.url ?? '').pathname
+    sitePath = new URL(page ?? '').pathname
   } catch {
     /* an unknown page path leaves the root alone */
   }
@@ -1042,8 +1067,7 @@ app.get('/api/web-proxy/:token/ws', requireDb, async (c) => {
   const token = c.req.param('token')
   const missing = () => c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   if (!isWebProxyToken(token)) return missing()
-  const row = await c.get('db').prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
-  if (!row) return missing()
+  if (!(await isLiveEmbed(c.get('db'), token))) return missing()
   if ((c.req.header('upgrade') ?? '').toLowerCase() !== 'websocket') {
     return c.body('This route only accepts a WebSocket.', 426, { 'content-type': 'text/plain; charset=utf-8' })
   }
@@ -1209,17 +1233,16 @@ app.get('/api/web-proxy/:token/alive', requireDb, async (c) => {
   // counted requests this check exists to avoid.
   const headers = { 'cache-control': 'no-store', ...capabilityHeaders(c.req.raw) }
   if (!isWebProxyToken(token)) return c.body(null, 404, headers)
-  const row = await c.get('db').prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
-  return c.body(null, row ? 204 : 404, headers)
+  return c.body(null, (await isLiveEmbed(c.get('db'), token)) ? 204 : 404, headers)
 })
 
 app.get('/api/web-proxy/:token', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   const db = c.get('db')
-  const row = await db.prepare(`SELECT url FROM build_embeds WHERE token = ?`).bind(token).first<{ url: string }>()
-  if (!row) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
-  const storedUrl = normalizeSiteUrl(row.url)
+  const savedUrl = await liveEmbedUrl(db, token)
+  if (!savedUrl) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
+  const storedUrl = normalizeSiteUrl(savedUrl)
   if (!storedUrl) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   // The token started on one saved site, but it can browse onward to any
   // public HTTP(S) page so search results and ordinary links stay inside the
@@ -1425,8 +1448,7 @@ app.get('/api/poki-game/start/:token', requireDb, async (c) => {
   if (!isPokiGameWrapperUrl(wrapperUrl)) {
     return c.body('Game not found.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   }
-  const row = await c.get('db').prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
-  if (!row) return c.body('Game preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
+  if (!(await isLiveEmbed(c.get('db'), token))) return c.body('Game preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   try {
     return await pokiGameWrapperResponse(wrapperUrl, token, proxyOriginFor(c.env, c.req.raw), c.req.raw.signal)
   } catch (error) {
@@ -1444,8 +1466,7 @@ app.get('/api/poki-game/:token/:gameId/:version/:path{.*}', requireDb, async (c)
   if (!isPokiGameId(gameId) || !isSafeGameSegment(version)) {
     return c.body('Game not found.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   }
-  const row = await c.get('db').prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
-  if (!row) return c.body('Game preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
+  if (!(await isLiveEmbed(c.get('db'), token))) return c.body('Game preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   try {
     return await proxyPokiGameAsset(
       gameId,
