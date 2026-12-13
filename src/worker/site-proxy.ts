@@ -797,9 +797,9 @@ export function rewriteAssetContent(
     // same-origin from the frame's side, and its own relative imports resolve
     // against the proxy path and keep arriving through Ink.
     for (const dataHost of ['themoviedb.dpdns.org', 'themoviedb.vidsrc.su']) {
-      const dataBase = `${proxyUrl.replace(/\/$/, '')}/p/https/${dataHost}/`
-      const hostLiteral = new RegExp(`(["'\`])https://${dataHost.replace(/\./g, '\\.')}(/[^"'\`\\s\\\\]*)\\1`, 'g')
-      js = js.replace(hostLiteral, (_match, quote: string, rest: string) => `${quote}${dataBase}${rest.slice(1)}${quote}`)
+      const dataBase = `${proxyUrl.replace(/\/$/, '')}/p/https/${dataHost}`
+      const hostLiteral = new RegExp(`(["'\`])https://${dataHost.replace(/\./g, '\\.')}((?:/[^"'\`\\s\\\\]*)?)\\1`, 'g')
+      js = js.replace(hostLiteral, (_match, quote: string, rest: string) => `${quote}${dataBase}${rest}${quote}`)
     }
     // FreezeNova's game.js sends an embedded frame to its ad wrapper. Keep the
     // leaderboard helpers, but drop the redirect so the game itself stays up.
