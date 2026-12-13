@@ -566,6 +566,20 @@ export async function fetchArchivedPicture(target: string, abort?: AbortSignal):
 export async function fetchSiteStream(target: string, request: Request, token?: string, siteOrigin?: string): Promise<SiteStream> {
   const next = normalizeSiteUrl(target)
   if (!next) throw new SiteError(400, 'That address is not on a public website.')
+  // The invoke_layer kit (tagivi) is the ad network behind the movie embeds:
+  // it plants the invisible full-frame click catchers that eat the play
+  // button, the container-<uuid> iframes, and the popup tabs. The players
+  // never depend on it, so the proxy answers the kit's script with an empty
+  // file and the layer never exists to fight.
+  const kitHost = new URL(next).hostname
+  if (kitHost === 'tagivi.com' || kitHost.endsWith('.tagivi.com')) {
+    return {
+      stream: null,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/javascript; charset=utf-8' }),
+      contentType: 'application/javascript; charset=utf-8',
+    }
+  }
   const method = request.method.toUpperCase()
   if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].includes(method)) {
     throw new SiteError(405, 'That request method is not allowed.')
@@ -3101,10 +3115,15 @@ function addLoadingState(html: string): string {
  * loader while fifteen ad frames fight over the main thread. The tags are
  * dropped before the page is rewritten; the page's own scripts are untouched.
  */
-const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|googletagservices\.com|analytics\.google\.com|google-analytics\.com|cloudflareinsights\.com|adtrafficquality\.google|bat\.bing\.com|ct\.pinterest\.com|sc-static\.net|mc\.yandex\.ru|cdn\.segment\.com|api\.segment\.io|cdn\.amplitude\.com|api\.amplitude\.com|mxpnl\.com|heapanalytics\.com|sentry-cdn\.com|nr-data\.net|adsafeprotected\.com|adsymptotic\.com|bidswitch\.net|bluekai\.com|exelator\.com|crwdcntrl\.net|mathtag\.com|yieldlab\.net|liadm\.com|agkn\.com|rlcdn\.com|tapad\.com|zeotap\.com|id5-sync\.com|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com)$/i
+const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|googletagservices\.com|analytics\.google\.com|google-analytics\.com|cloudflareinsights\.com|adtrafficquality\.google|ct\.pinterest\.com|sc-static\.net|mc\.yandex\.ru|cdn\.segment\.com|api\.segment\.io|cdn\.amplitude\.com|api\.amplitude\.com|mxpnl\.com|heapanalytics\.com|sentry-cdn\.com|nr-data\.net|adsafeprotected\.com|adsymptotic\.com|bidswitch\.net|bluekai\.com|exelator\.com|crwdcntrl\.net|mathtag\.com|yieldlab\.net|liadm\.com|agkn\.com|rlcdn\.com|tapad\.com|zeotap\.com|id5-sync\.com|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com)$/i
 // Consent banners (OneTrust, CookieLaw) are not on this list on purpose: their
 // script is what draws the banner, and a page whose banner never appears can
 // leave the document behind a modal it cannot dismiss.
+// bat.bing.com is not here either, for a sharper reason: a site's own loader
+// (Poki's t2.js) inserts it and then calls the global it defines from its load
+// event. Answering that script with nothing leaves the page's own code throwing
+// "UET is not defined", which the verifier counts as a broken page. The beacon
+// is proxied and answered like any other file; it is inert on its own.
 
 /**
  * Whether an address is ad or analytics machinery.
