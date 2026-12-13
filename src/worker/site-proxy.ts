@@ -2575,8 +2575,11 @@ function stripClickjack(){
       continue;
     }
     var covers=box.width>=innerWidth*0.9&&box.height>=innerHeight*0.6;
-    var banner=box.width>=300&&box.height>=100&&parseInt(style.zIndex,10)>=9&&(style.position==='fixed'||style.position==='absolute');
-    if(!covers&&!banner)continue;
+    // Any textless childless transparent pane floating above the content
+    // (z-index >= 9) is an ad catcher, whatever its size — tagivi plants
+    // small ones right over the play button too.
+    var floater=parseInt(style.zIndex,10)>=9&&(style.position==='fixed'||style.position==='absolute'||style.position==='relative');
+    if(!covers&&!floater)continue;
     if(style.backgroundColor!=='rgba(0, 0, 0, 0)'||style.backgroundImage!=='none')continue;
     console.log('[clickjack-scan] removed',{tag:a.tagName,id:a.id,w:Math.round(box.width),h:Math.round(box.height),z:style.zIndex,pos:style.position,cls:(a.className+'').slice(0,60)});
     a.remove();
