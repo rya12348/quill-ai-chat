@@ -1486,7 +1486,7 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
       // payload script dies with a syntax error before React hydrates. Such an
       // address keeps no version: it names the same file as the real script tag
       // beside it, which is versioned.
-      const version = inner.includes('?') || inner.endsWith('\\\\') ? '' : `?v=${ASSET_VERSION}`
+      const version = inner.includes('?') || inner.endsWith('\\') ? '' : `?v=${ASSET_VERSION}`
       return `${quote}${assetRoot}${inner}${version}${quote}`
     })
     // The App Router inlines its webpack runtime in the document itself, and
