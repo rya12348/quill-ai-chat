@@ -1869,6 +1869,7 @@ function fix(frame){
   if(!raw||/^(?:about:|data:|blob:|javascript:)/i.test(raw))return;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return;
+  url=repairHost(url);
   if(isProxy(url))return;
   // The page's own address looks like Ink's, because it was given the site's
   // path on this origin for its router. A frame the site builds from a relative
@@ -1985,9 +1986,29 @@ function isProxy(url){return url.href===proxy||url.href.indexOf(proxy+'?')===0}
 // with absolute addresses; those used to leave the browser and reach the site's
 // real domain, which is exactly what a network filter sees and blocks.
 var proxyPath=new URL(proxy).pathname;
+// A page sometimes invents a companion host out of the address it is served on.
+// The DS emulator does: it takes its own hostname, swaps the site's name for its
+// own and drops the last label, so a page on fff.inkbrowser.dpdns.org asks for
+// fff.neptunjs.dpdns. That host does not exist, so the emulator's data file (its
+// game loader) and its screen frame failed and the player never left "Loading".
+// A host built out of this page's own labels is this page's own file, so it is
+// read from the site the page really came from.
+function repairHost(url){
+  try{
+    if(!origin)return url;
+    var host=url.hostname.toLowerCase(),here=location.hostname.toLowerCase();
+    if(host===here)return url;
+    var parts=host.split('.'),own=here.split('.');
+    if(parts.length<2||own.length<2)return url;
+    if(parts[0]!==own[0])return url;
+    if(own.indexOf(parts[parts.length-1])<0)return url;
+    return new URL(url.pathname+url.search+url.hash,origin)
+  }catch(error){return url}
+}
 function rewriteAsset(value){
   var url;try{url=new URL(String(value),document.baseURI)}catch(error){return null}
-  if(url.protocol!=='http:'&&url.protocol!=='https:')return null;
+  if(url.protocol!=='http:'&&url.protocol!=='https:')return null
+  url=repairHost(url);
   if(url.pathname.indexOf(proxyPath)===0)return null;
   // kiwi's game shell re-fetches this monitor with a fresh cache-buster until an
   // answer looks unproxied, which never happens here. Answering it with an empty
@@ -2462,10 +2483,26 @@ function owned(raw){
   for(var i=0;i<ownedPrefixes.length;i++){if(raw.indexOf(ownedPrefixes[i])===0)return appOrigin+raw}
   return null;
 }
+// A page that invents a companion host out of its own address (the DS emulator
+// swaps the site's name for its own) names a host that cannot exist. That file
+// is on the page's own site, so the request is read there instead of failing.
+function repairHost(url){
+  try{
+    if(!siteOrigin)return url;
+    var host=url.hostname.toLowerCase(),here=location.hostname.toLowerCase();
+    if(host===here)return url;
+    var parts=host.split('.'),own=here.split('.');
+    if(parts.length<2||own.length<2)return url;
+    if(parts[0]!==own[0])return url;
+    if(own.indexOf(parts[parts.length-1])<0)return url;
+    return new URL(url.pathname+url.search+url.hash,siteOrigin)
+  }catch(error){return url}
+}
 function proxied(raw){
   var keep=owned(raw);if(keep)return keep;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return raw}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return raw;
+  url=repairHost(url);
   if(alreadyProxied(url))return raw;
   // Cloudflare's /cdn-cgi/ runtime and the challenge vendors' own endpoints stay
   // on their real origin. Routed through the gateway they arrive with Ink's
