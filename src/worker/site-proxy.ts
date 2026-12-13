@@ -2213,9 +2213,11 @@ function open(url){
   // such a URL, so submitting it looked like nothing happened.
   if(isProxy(url)){go(url.href);return}
   var target=url;
-  // A page that navigates to its own relative path resolves against the
-  // preview's origin. Map that path back to the original site before proxying.
-  if(target.origin===appOrigin)target=new URL(target.pathname+target.search+target.hash,origin);
+  // A page that navigates to its own relative path resolves against whichever
+  // origin hosts this document: the app's, or the frame host the site's own
+  // path is faked onto. Both read as the site's own address — a site script
+  // never means this host by a relative URL, it has no other routes here.
+  if(target.origin===appOrigin||target.origin===location.origin)target=new URL(target.pathname+target.search+target.hash,origin);
   // Every public HTTP(S) destination stays behind the proxy, including a
   // Google search. The server resolves a Google query to its top result and
   // shows a sandboxed result card, so a search can never open a real tab.
