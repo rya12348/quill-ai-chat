@@ -3278,10 +3278,11 @@ function repairHost(url){
     try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){}
     for(var i=0;host&&i<list.length;i++){
       var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
-      // One level of backslashes here, because this literal is read once (the
-      // page shim's copy needs two). Written for the wrong level it arrived as
-      // "//p/", a comment, and the rest of the line never parsed.
-      var match=/\/p\/https?:\/([^/?#]+)\/([^?#]*)/.exec(raw);
+      // Same escape as directoryHost above: each of these literals is read
+      // twice before the browser sees it (once by the template literal, once
+      // by the shim), so one slash must be written as two. Written as one it
+      // arrived as "//p/", a comment, and the rest of the line never parsed.
+      var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
       // The first directory the page loads from is its own site's: the file
       // that made the page ask for an invented host is on that host.
       if(match&&match[1]!==host)continue;
