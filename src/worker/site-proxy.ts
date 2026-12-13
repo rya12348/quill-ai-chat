@@ -1428,6 +1428,42 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
  * addresses here, exactly as the document route does, and drop the ad markup it
  * carries, so those files come back through the proxy too.
  */
+/**
+ * A game file named in a page's own data.
+ *
+ * A portal hands its emulator the game file as an absolute address inside its
+ * own inline data (`"romUrl":"https://site/roms/NDS/game.zip"`). Inline data is
+ * left alone by the markup rewrite, so the console then asked for that address
+ * itself — a cross-origin request from a proxied page, which the browser blocks
+ * and the player calls "Download error". A file with a game or archive suffix
+ * is always a download, so its address is pointed at the proxy instead.
+ */
+const ROM_FILE = /\.(?:zip|7z|rar|nds|gba|gbc|gb|sfc|smc|n64|z64|iso|bin|cue|nes|sms|gg|gen|md|32x|pce|ngp|ws|vb)$/i
+
+function proxyRomUrls(html: string, target: string, proxyUrl: string): string {
+  let site: URL
+  try {
+    site = new URL(target)
+  } catch {
+    return html
+  }
+  const origin = site.origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // The address may sit inside a JSON string of the page's own data payload,
+  // where its quotes arrive escaped (`\"https://…\"`); the quote itself is kept.
+  const pattern = new RegExp(`(["'])(${origin}(?:\\/[^"'\\s\\\\<>]*?\\.(?:zip|7z|rar|nds|gba|gbc|gb|sfc|smc|n64|z64|iso|bin|cue|nes|sms|gg|gen|md|32x|pce|ngp|ws|vb))\\1`, 'gi')
+  return html.replace(pattern, (match, quote: string, url: string) => {
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      return match
+    }
+    if (!ROM_FILE.test(parsed.pathname)) return match
+    const proxied = assetProxyPath(proxyUrl, url)
+    return proxied ? `${quote}${new URL(proxied, proxyUrl).href}${quote}` : match
+  })
+}
+
 export function rewriteGameDocument(html: string, target: string, proxyUrl: string): string {
   let siteOrigin = ''
   try {
@@ -1440,7 +1476,7 @@ export function rewriteGameDocument(html: string, target: string, proxyUrl: stri
   // the site's real host. The page needs the same runtime shim a proxied
   // document gets, which sends those requests back through the proxy.
   return addNetworkShim(
-    proxyAssetTags(stripAdMarkup(stripGameAdScripts(html)), target, proxyUrl),
+    proxyRomUrls(proxyAssetTags(stripAdMarkup(stripGameAdScripts(html)), target, proxyUrl), target, proxyUrl),
     proxyUrl,
     siteOrigin,
   )
@@ -2840,7 +2876,7 @@ export function renderProxyPage(
       .replace(/<base\b[^>]*>/gi, ''),
     origin,
   )))
-  const withAssets = lazyLoadMedia(proxyAssetTags(cleaned, finalUrl, app.href))
+  const withAssets = lazyLoadMedia(proxyAssetTags(proxyRomUrls(cleaned, finalUrl, app.href), finalUrl, app.href))
   const based = addBase(withAssets, base)
   const withFullscreen = addFullscreenFallback(based)
   // The isolated preview origin has real storage, cookies and same-origin
