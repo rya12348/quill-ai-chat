@@ -1995,10 +1995,12 @@ var proxyPath=new URL(proxy).pathname;
 // read from the site the page really came from.
 function invented(url){
   try{
-    var host=url.hostname.toLowerCase(),here=location.hostname.toLowerCase();
-    if(!host||host===here)return false;
-    var parts=host.split('.'),own=here.split('.');
+    // The proxy's own host, not location: the shim rewrites the address bar to
+    // the site's, so location no longer names the host the page guesses from.
+    var own=appOrigin.split('//')[1].split(':')[0].split('.');
+    var parts=url.hostname.toLowerCase().split('.');
     if(parts.length<2||own.length<2)return false;
+    if(parts.join('.')===own.join('.'))return false;
     if(parts[0]!==own[0])return false;
     return own.indexOf(parts[parts.length-1])>=0
   }catch(error){return false}
@@ -2511,10 +2513,12 @@ function owned(raw){
 // is on the page's own site, so the request is read there instead of failing.
 function invented(url){
   try{
-    var host=url.hostname.toLowerCase(),here=location.hostname.toLowerCase();
-    if(!host||host===here)return false;
-    var parts=host.split('.'),own=here.split('.');
+    // The proxy's own host, not location: the shim rewrites the address bar to
+    // the site's, so location no longer names the host the page guesses from.
+    var own=appOrigin.split('//')[1].split(':')[0].split('.');
+    var parts=url.hostname.toLowerCase().split('.');
     if(parts.length<2||own.length<2)return false;
+    if(parts.join('.')===own.join('.'))return false;
     if(parts[0]!==own[0])return false;
     return own.indexOf(parts[parts.length-1])>=0
   }catch(error){return false}
