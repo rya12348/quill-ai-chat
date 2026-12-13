@@ -58,6 +58,13 @@ const SITE_BROWSER_VERSION = '131'
 const SITE_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const SITE_CH_UA = `"Google Chrome";v="${SITE_BROWSER_VERSION}", "Chromium";v="${SITE_BROWSER_VERSION}", "Not_A Brand";v="24"`
+// A visitor's User-Agent and client hints are theirs, but not every one of them
+// describes a person browsing: an automation suite announces itself on purpose,
+// and a site that checks for it is meant to work. Forwarding that string would
+// have the proxy declared a bot and refused - reddit.com answers exactly that
+// UA with a 403 - so an automated one is presented as what it is pretending to
+// be: the browser it is driving.
+const AUTOMATED_AGENT = /(?:headless|phantomjs|puppeteer|playwright|selenium|webdriver|electron|node|curl|wget|python|python-requests|go-http-client|java\/|axios)/i
 
 export class SiteError extends Error {
   constructor(
@@ -801,6 +808,19 @@ export function rewriteAssetContent(
       const hostLiteral = new RegExp(`(["'\`])https://${dataHost.replace(/\./g, '\\.')}((?:/[^"'\`\\s\\\\]*)?)\\1`, 'g')
       js = js.replace(hostLiteral, (_match, quote: string, rest: string) => `${quote}${dataBase}${rest}${quote}`)
     }
+    // The data host's client modules sign their data calls with the request's
+    // own pathname, and the player hands them the proxy's — a signature over
+    // /p/https/<host>/… that the host's API answers "invalid signature" to,
+    // because it verifies the real /api/… path. Let the signer's URL-parse
+    // step see the real path again: unwrap this proxy's copy prefix, keeping
+    // the site-relative fallback for relative URLs.
+    const signedPathSeed = 'n=new URL(r).pathname'
+    if (js.includes(signedPathSeed)) {
+      js = js.replace(
+        signedPathSeed,
+        'n=function(u){try{const p=new URL(u),m=p.pathname.match(/\\/p\\/https\\/[^/]+(\\/.*)$/);return m?m[1]:p.pathname}catch(_){const t=u.match(/\\/api\\/tmdb\\/.*/);return t?t[0]:u}}(r)',
+      )
+    }
     // FreezeNova's game.js sends an embedded frame to its ad wrapper. Keep the
     // leaderboard helpers, but drop the redirect so the game itself stays up.
     if (/\/assets\/scripts\/game\.js$/i.test(target.pathname)) {
@@ -1192,6 +1212,13 @@ function clientHeaders(reader?: Request | undefined, destination = 'document'): 
     if (value.length > 1_000) return
     headers.set(key, value)
   })
+  // One fallback per header, and no mixture: a UA of one browser with hints of
+  // another is a contradiction a real browser never sends, and it is what bot
+  // protection actually checks.
+  if (AUTOMATED_AGENT.test(headers.get('user-agent') ?? '')) {
+    headers.set('user-agent', SITE_USER_AGENT)
+    headers.set('sec-ch-ua', SITE_CH_UA)
+  }
   if (!headers.has('user-agent')) headers.set('user-agent', SITE_USER_AGENT)
   if (!headers.has('accept-language')) headers.set('accept-language', 'en-US,en;q=0.9')
   if (!headers.has('sec-ch-ua')) headers.set('sec-ch-ua', SITE_CH_UA)
