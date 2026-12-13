@@ -187,6 +187,8 @@ export default function Strands() {
   const openPointers = useRef<Set<number>>(new Set())
   /** The pointers of this gesture already captured on the board. */
   const dragCaptured = useRef<Set<number>>(new Set())
+  /** Set by the release that refused a word, so the word is not drawn again. */
+  const refused = useRef(false)
 
   /**
    * The letter a point is heading for: the closest one whose box the point is
@@ -216,9 +218,15 @@ export default function Strands() {
     (cell: StrandsCell, pointerId?: number) => {
       // A pointer is captured on the board once, at its first move, so its
       // moves keep arriving even when it travels over the gaps between letters.
+      // A browser that will not capture it (a synthetic pointer, a lifted one)
+      // still gets every move that lands on the board.
       if (pointerId !== undefined && pointerId > 0 && !dragCaptured.current.has(pointerId)) {
         dragCaptured.current.add(pointerId)
-        boardRef.current?.setPointerCapture?.(pointerId)
+        try {
+          boardRef.current?.setPointerCapture?.(pointerId)
+        } catch {
+          // Moves over the board are enough.
+        }
       }
       const current = pathRef.current
       if (current.length === 0) {
@@ -279,12 +287,15 @@ export default function Strands() {
       if (!day || solved) return
       const current = pathRef.current
       const tappedLast = current.length > 0 && current[current.length - 1].row === cell.row && current[current.length - 1].col === cell.col
+      // A refused word is over: the press after it is not drawn onto it.
+      const afterRefusal = refused.current
+      refused.current = false
       if (!tappedLast) clearFeedback()
       if (tappedLast) {
         // Tapping the letter the word ends on submits it.
         submit(current)
         drawPath([])
-      } else if (!current.length) {
+      } else if (!current.length || afterRefusal) {
         drawPath([cell])
       } else {
         // Every other press is a letter on the way to the word's last one.
@@ -295,19 +306,24 @@ export default function Strands() {
     },
     [day, solved, submit, drawPath, extendTo, clearFeedback],
   )
-  /** Pointer up: a press that travelled submits the word it drew. */
-  const releaseAt = useCallback(
-    (pointerId?: number) => {
-      const id = pointerId ?? -1
+  /** Pointers whose press has already been reported as a tap. */
+  const tappedNow = useRef<Set<number>>(new Set())
+
+  // Releasing anywhere ends the tap, but never the word: a lift that comes
+  // back off the board would otherwise throw away the word being built.
+  // A press is judged by its own pointer, never by what the last one left.
+  useEffect(() => {
+    const onUp = (event: PointerEvent) => {
+      const id = event.pointerId
+      if (!openPointers.current.has(id)) return
       openPointers.current.delete(id)
       dragCaptured.current.delete(id)
       if (openPointers.current.size > 0) return
       const wasTap = pendingTap.current.has(id)
       pendingTap.current.clear()
-      // A press that never left its letter keeps the word open for the next
-      // tap, and its lift cannot be told apart from the release of a drag, so
-      // the word stays drawn until the next press starts another.
-      if (!wasTap) submit(pathRef.current)
+      tappedNow.current.add(wasTap ? id : -1)
+      if (wasTap) return
+      submit(pathRef.current)
       // A refusal keeps its word drawn so it can be read, and clears it once
       // the message has gone, so the next letter starts a word of its own.
       if (feedback?.tone === 'bad') {
@@ -316,23 +332,16 @@ export default function Strands() {
         window.setTimeout(() => {
           if (pathRef.current === word) drawPath([])
         }, Math.max(left, 0))
+        refused.current = true
       }
-    },
-    [submit, feedback, drawPath],
-  )
-
-
-  // Releasing anywhere ends the tap, but never the word: a lift that comes
-  // back off the board would otherwise throw away the word being built.
-  useEffect(() => {
-    const onUp = (event: PointerEvent) => releaseAt(event.pointerId)
+    }
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     return () => {
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
     }
-  }, [releaseAt])
+  }, [submit, feedback, drawPath])
 
   const useHint = useCallback(() => {
     if (!day || solved) return

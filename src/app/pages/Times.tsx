@@ -85,6 +85,17 @@ const GAMES: Game[] = [
       return Array.isArray(value) && !value.includes(0)
     },
   },
+  {
+    key: 'strands',
+    name: 'Strands',
+    line: 'Trace the theme\u2019s words across a board of letters.',
+    to: '/strands',
+    played: (raw) => {
+      const value = JSON.parse(raw) as { found?: { result?: string }[] }
+      const found = Array.isArray(value?.found) ? value.found : []
+      return found.filter((entry) => entry.result === 'theme' || entry.result === 'spangram').length >= 6
+    },
+  },
 ]
 
 function read(key: string): string | null {
