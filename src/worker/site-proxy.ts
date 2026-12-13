@@ -1752,7 +1752,12 @@ window.addEventListener('error',function(event){
   if(el&&el!==window&&el.tagName){
     var src='';
     try{src=el.currentSrc||el.src||el.href||''}catch(error){}
-    diag('resource-error',{tag:String(el.tagName),src:String(src).slice(-120)});
+    // A blocked ad or tracker is normal and the frame still plays, so only a
+    // file Ink itself served is worth a report. This was the beacon almost every
+    // game page sent, once per open.
+    try{
+      if(src&&new URL(src,location.href).origin===appOrigin)diag('resource-error',{tag:String(el.tagName),src:String(src).slice(-120)});
+    }catch(error){}
     return;
   }
   diag('uncaught-error',{message:String(event.message||'').slice(0,160),file:String(event.filename||'').slice(-90),line:event.lineno||0});
@@ -1762,7 +1767,10 @@ try{
   if(typeof nativeFetchDiag==='function')window.fetch=function(input,init){
     var label=typeof input==='string'?input:(input&&input.url)||'';
     return nativeFetchDiag.apply(this,arguments).then(function(response){
-      if(response&&!response.ok)diag('fetch-status',{url:String(label).slice(-120),status:response.status});
+      // A 4xx from a game's own optional request (an ad, an avatar) is not a
+      // failure of the frame, and it used to cost a beacon and a row. Only a
+      // server-side failure is worth one.
+      if(response&&(response.status>=500||response.status===0))diag('fetch-status',{url:String(label).slice(-120),status:response.status});
       return response;
     },function(error){
       diag('fetch-failed',{url:String(label).slice(-120),error:String((error&&error.message)||error).slice(0,90)});
@@ -1776,7 +1784,7 @@ try{
     var result=nativeOpenDiag.apply(this,arguments);
     try{
       this.addEventListener('loadend',function(){
-        if(this.status>=400||this.status===0)diag('xhr-status',{url:String(url).slice(-120),status:this.status});
+        if(this.status>=500||this.status===0)diag('xhr-status',{url:String(url).slice(-120),status:this.status});
       });
     }catch(error){}
     return result;
@@ -1793,14 +1801,13 @@ function unityState(){
   }catch(error){}
   return {canvas:[canvas.width,canvas.height],engine:typeof window.createUnityInstance,scripts:scripts,ready:document.readyState};
 }
+// A Unity frame that started fine needs no report: the engine only answers this
+// hook while it is stalled. The healthy state still reaches the console and the
+// page, and an open game no longer spends a counted Worker request saying so.
 setTimeout(function(){
   var state=unityState();
-  if(state)diag(state.engine==='undefined'?'unity-stall':'unity-engine',state);
+  if(state&&state.engine==='undefined')diag('unity-stall',state);
 },6000);
-setTimeout(function(){
-  var state=unityState();
-  if(state)diag('unity-late',state);
-},14000);
 function isProxy(url){if(url.origin!==appOrigin)return false;var path=url.pathname;return path.indexOf('/api/web-proxy/')===0||path.indexOf('/api/poki-game/')===0||path.indexOf('/api/poki-play/')===0||path.indexOf('/api/poki-cdn/')===0}
 function isGame(url){for(var i=0;i<gameHosts.length;i++)if(url.hostname===gameHosts[i])return true;return false}
 // A frame holding a copied game document names its real address in its own
