@@ -1900,7 +1900,7 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
   // click then navigates straight off the proxy onto a host a filtered network
   // kills. Park the proxied address in data-src too, so the copy stays inside.
   const withFrames = markup.replace(/<(iframe|frame)\b[^>]*>/gi, (tag: string) =>
-    tag.replace(/(\b(?:src|data-src)\s*=\s*)(["'])([^"']*)\2/i, (match: string, prefix: string, quote: string, raw: string) => {
+    tag.replace(/(\b(?:src|data-src)\s*=\s*)(["'])([^"']*)\2/gi, (match: string, prefix: string, quote: string, raw: string) => {
       if (!raw || /^(?:about:|data:|blob:|javascript:|#)/i.test(raw)) return match
       let target: URL
       try {
