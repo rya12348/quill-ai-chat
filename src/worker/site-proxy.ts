@@ -2485,12 +2485,10 @@ function stripClickjack(){
   for(var i=0;i<anchors.length;i++){
     var a=anchors[i];
     if((a.textContent||'').trim())continue;
+    if(a.querySelector&&a.querySelector('img,canvas,svg,video'))continue;
     var box=a.getBoundingClientRect();
     if(box.width<innerWidth*0.9||box.height<innerHeight*0.6)continue;
-    var style=getComputedStyle(a);
-    if(style.position!=='fixed'&&style.position!=='absolute')continue;
-    var wrap=a.closest('div[id],span[id]');
-    if(wrap&&/^fc2/.test(wrap.id))wrap.remove();else a.remove();
+    a.remove();
   }
 }
 try{new MutationObserver(function(){stripClickjack()}).observe(document.documentElement,{childList:true,subtree:true})}catch(error){}
