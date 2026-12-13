@@ -103,7 +103,7 @@ export const NETWORK_BANNERS = false
  * component and its script stay in the code, and set this to true to show it
  * again.
  */
-export const BANNER_ADS = false
+export const BANNER_ADS = true
 
 /**
  * Adsterra's in-page native banner for inkbrowser.dpdns.org (site 6241164).

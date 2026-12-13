@@ -4,6 +4,7 @@ import { ArrowLeft, Play } from 'lucide-react'
 
 import { dayKey, dayNumber } from '../../shared/daily'
 import { sponsoredOfferPath } from '../../shared/ads'
+import { NativeAdCard } from '../components/AdUnit'
 import { cx } from '../lib/cx'
 // The mascot from poople.io, inlined as a data URI so no cache between here
 // and the reader can swap an HTML shell in for the PNG file.
@@ -198,6 +199,7 @@ export function Times() {
           )
         })}
       </div>
+      <NativeAdCard />
     </main>
   )
 }
