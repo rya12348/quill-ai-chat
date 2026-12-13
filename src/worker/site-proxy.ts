@@ -1450,7 +1450,7 @@ function proxyRomUrls(html: string, target: string, proxyUrl: string): string {
   const origin = site.origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   // The address may sit inside a JSON string of the page's own data payload,
   // where its quotes arrive escaped (`\"https://…\"`); the quote itself is kept.
-  const pattern = new RegExp(`(["'])(${origin}(?:\\/[^"'\\s\\\\<>]*?\\.(?:zip|7z|rar|nds|gba|gbc|gb|sfc|smc|n64|z64|iso|bin|cue|nes|sms|gg|gen|md|32x|pce|ngp|ws|vb))\\1`, 'gi')
+  const pattern = new RegExp(`(["']?)(${origin}(?:\\/[^"'\\s\\\\<>]*?\\.(?:zip|7z|rar|nds|gba|gbc|gb|sfc|smc|n64|z64|iso|bin|cue|nes|sms|gg|gen|md|32x|pce|ngp|ws|vb)))\\1`, 'gi')
   return html.replace(pattern, (match, quote: string, url: string) => {
     let parsed: URL
     try {
