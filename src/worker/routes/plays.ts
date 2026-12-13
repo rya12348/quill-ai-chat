@@ -1,10 +1,17 @@
 import { Hono } from 'hono'
 
-import { dayBefore } from '../../shared/case-stats'
 import { cleanName, madeName } from '../../shared/daily-board'
 import { requireDb } from '../db'
 import type { AppContext } from '../env'
 import { dayKey } from '../traffic'
+
+/** The day before the one named, in the server's calendar. */
+function dayBefore(key: string, step = -1): string {
+  const [year, month, day] = key.split('-').map(Number)
+  const date = new Date(Date.UTC(year, (month ?? 1) - 1, day ?? 1))
+  date.setUTCDate(date.getUTCDate() + step)
+  return date.toISOString().slice(0, 10)
+}
 
 /**
  * How many people opened each game today.

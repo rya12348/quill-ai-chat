@@ -1,33 +1,7 @@
-import { dayKey } from './daily'
-
 /**
- * The daily leaderboard.
- *
- * Every browser that finishes a daily gets one row here: a name, today's count
- * and the streak. There is no account, so the name is made on the device the
- * first time the board opens — a real name, not "Guest", and one per device so
- * two people in the same room can tell their rows apart.
+ * The name a browser goes by: made on the device, editable, kept when the
+ * visitor clears a cookie. Shell, Arcade and the plays counter all read it.
  */
-
-export const DAILY_TOTAL = 5
-export const DAILY_ROWS = 50
-
-/** One row as the Worker sends it. */
-export type DailyBoardRow = {
-  rank: number
-  name: string
-  /** Dailies finished today, 0 to 5. */
-  done: number
-  streak: number
-  you: boolean
-}
-
-export type DailyBoard = {
-  day: string
-  rows: DailyBoardRow[]
-  /** The reader's own row, even when it sits below the cut. */
-  you: DailyBoardRow | null
-}
 
 const ADJECTIVES = [
   'Amber', 'Brisk', 'Calm', 'Clever', 'Coral', 'Dusty', 'Eager', 'Fleet',
@@ -120,45 +94,4 @@ export function nameFor(seed: string): string {
  */
 export function playerName(device: string, accountName?: string | null): string {
   return cleanName(accountName ?? '') || nameFor(device)
-}
-
-/**
- * How many dailies are finished today, read from the keys each daily already
- * writes. Nothing here changes a game: the board only looks.
- */
-export function doneToday(now = new Date()): number {
-  const day = dayKey(now)
-  const read = (key: string): unknown => {
-    try {
-      const raw = localStorage.getItem(key)
-      return raw ? JSON.parse(raw) : null
-    } catch {
-      return null
-    }
-  }
-
-  let done = 0
-
-  const tangle = read(`ink-tangle:${day}`) as { final?: unknown; solved?: unknown } | null
-  if (tangle?.final === true) done += 1
-
-  const fake = read(`ink-fake:${day}`)
-  if (Array.isArray(fake) && fake.length >= 5) done += 1
-
-  const join = read(`ink-join:${day}`) as { solved?: unknown; lost?: unknown } | null
-  if (join?.lost === true || (Array.isArray(join?.solved) && join.solved.length >= 4)) done += 1
-
-  const wheel = read(`ink-wheel:${day}`)
-  if (Array.isArray(wheel) && wheel.some((word) => typeof word === 'string' && word.length >= 7)) done += 1
-
-  const caseFile = read(`ink-case:${day}`) as { status?: unknown } | null
-  if (caseFile?.status === 'solved' || caseFile?.status === 'failed') done += 1
-
-  return Math.min(DAILY_TOTAL, done)
-}
-
-/** "a 6-day streak", "a 1-day streak", "no streak yet". */
-export function streakLabel(streak: number): string {
-  if (streak <= 0) return 'no streak yet'
-  return `a ${streak}-day streak`
 }

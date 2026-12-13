@@ -141,10 +141,15 @@ export default function Nordle() {
   // Where Close on the stats panel returns to: the board, or the result it was
   // opened from once the day's game is over.
   const [returnTo, setReturnTo] = useState<'board' | 'end'>('board')
-  const [revealing, setRevealing] = useState<number | null>(null)
+  // `null` means every row has finished turning; a number is the row whose turn
+  // is running, and the rows at or below it keep their colours hidden for now.
+  const [revealedRows, setRevealedRows] = useState<number | null>(null)
+  // The row Wordle shakes when a guess cannot be played.
+  const [shakeRow, setShakeRow] = useState<number | null>(null)
   const [stats, setStats] = useState<Stats>(EMPTY_STATS)
   const toastTimer = useRef<number | null>(null)
-  const revealTimer = useRef<number | null>(null)
+  const flipTimer = useRef<number | null>(null)
+  const shakeTimer = useRef<number | null>(null)
 
   const scored: ScoredGuess[] = useMemo(
     () => (answer ? guesses.map((g) => scoreForBoard(g, answer)) : []),
@@ -185,38 +190,42 @@ export default function Nordle() {
   useEffect(
     () => () => {
       if (toastTimer.current) window.clearTimeout(toastTimer.current)
-      if (revealTimer.current) window.clearTimeout(revealTimer.current)
+      if (flipTimer.current) window.clearTimeout(flipTimer.current)
+      if (shakeTimer.current) window.clearTimeout(shakeTimer.current)
     },
     [],
+  )
+
+  /** Wordle shakes the row a guess could not be played in. */
+  const refuse = useCallback(
+    (message: string, row: number) => {
+      flash(message)
+      setShakeRow(row)
+      if (shakeTimer.current) window.clearTimeout(shakeTimer.current)
+      shakeTimer.current = window.setTimeout(() => setShakeRow(null), 600)
+    },
+    [flash],
   )
 
   const submit = useCallback(() => {
     // Before the word lands there is nothing to score a guess against.
     if (!answer) return
-    if (finished || revealing !== null) return
-    if (draft.length < WORD_LENGTH) {
-      flash('Not enough letters')
-      return
-    }
-    if (!isAcceptable(draft)) {
-      flash('Not in word list')
-      return
-    }
+    // Wordle ignores Enter while a row is still turning over.
+    if (finished || revealedRows !== null) return
+    if (draft.length < WORD_LENGTH) return refuse('Not enough letters', guesses.length)
+    if (!isAcceptable(draft)) return refuse('Not in word list', guesses.length)
     if (hardMode) {
       const problem = hardModeProblem(draft, scored)
-      if (problem) {
-        flash(problem)
-        return
-      }
+      if (problem) return refuse(problem, guesses.length)
     }
     const row = guesses.length
     setGuesses((g) => [...g, draft])
     setDraft('')
-    // Hold the row's colours until its flip has finished, then let the next
-    // guess be typed over it.
-    setRevealing(row)
-    revealTimer.current = window.setTimeout(() => setRevealing(null), WORD_LENGTH * 240 + 260)
-  }, [answer, draft, finished, revealing, guesses.length, hardMode, scored, flash])
+    // A row turns over one tile at a time, 250ms each: the whole board is only
+    // coloured in once the last tile has come back round.
+    setRevealedRows(row)
+    flipTimer.current = window.setTimeout(() => setRevealedRows(null), WORD_LENGTH * 250)
+  }, [answer, draft, finished, revealedRows, guesses.length, hardMode, scored, flash, refuse])
 
   const press = useCallback(
     (key: string) => {
@@ -273,8 +282,6 @@ export default function Nordle() {
       flash('Could not copy')
     }
   }, [scored, edition, hardMode, day, flash])
-
-  const revealingRow = revealing !== null && !won && !lost ? revealing : null
 
   return (
     <div className="nd-root">
@@ -337,7 +344,10 @@ export default function Nordle() {
                 role="row"
                 className={[
                   'nd-row',
-                  row === guesses.length - 1 && finished ? 'nd-row--winning' : '',
+                  // Wordle's Row carries the win bounce and the invalid shake.
+                  revealedRows !== null && row >= revealedRows ? 'nd-row--reveal' : '',
+                  shakeRow === row ? 'nd-row--invalid' : '',
+                  row === guesses.length - 1 && won ? 'nd-row--winning' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -345,10 +355,11 @@ export default function Nordle() {
                 {Array.from({ length: WORD_LENGTH }, (_, col) => {
                   const letter = rows[col] ?? ''
                   const mark: Mark | null = marks ? marks[col] : null
-                  // While a row flips it keeps its plain tiles and each tile
-                  // turns over to its colour on a stagger; once the flip has
-                  // finished the colours are simply there.
-                  const flipping = Boolean(marks) && revealingRow === row
+                  // The colour is kept off a tile until its turn comes round (see
+                  // `.nd-row--reveal` in nordle.css): it turns edge-on plain,
+                  // changes colour out of sight, and turns back coloured.
+                  const flipping = Boolean(marks) && revealedRows !== null && row >= revealedRows
+                  const delay = `${col * 0.25}s`
                   return (
                     <div
                       key={col}
@@ -357,11 +368,11 @@ export default function Nordle() {
                       className={[
                         'nd-tile',
                         letter ? 'nd-tile--filled' : '',
-                        !flipping && mark ? `nd-tile--revealed nd-tile--${mark}` : '',
+                        flipping ? 'nd-tile--flip-in' : '',                        !flipping && mark ? `nd-tile--revealed nd-tile--${mark}` : '',
                       ]
                         .filter(Boolean)
                         .join(' ')}
-                      style={flipping ? { animationDelay: `${col * 240}ms` } : undefined}
+                      style={flipping ? { animationDelay: delay } : undefined}
                     >
                       {letter.toUpperCase()}
                     </div>

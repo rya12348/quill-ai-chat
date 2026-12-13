@@ -50,6 +50,13 @@ const GAMES: Game[] = [
     },
   },
   {
+    key: 'poople',
+    name: 'Poople',
+    line: 'Walk a four-letter word to POOP, one letter at a time.',
+    to: '/times/poople',
+    played: (raw) => (JSON.parse(raw) as { done?: boolean } | null)?.done === true,
+  },
+  {
     key: 'boxed',
     name: 'Boxed',
     line: 'Chain words around a box until all twelve letters are spent.',
@@ -68,47 +75,6 @@ const GAMES: Game[] = [
       const value = JSON.parse(raw) as number[]
       return Array.isArray(value) && !value.includes(0)
     },
-  },
-  {
-    key: 'tangle',
-    name: 'Tangle',
-    line: 'Untangle five words that spell a sixth.',
-    to: '/daily',
-    played: (raw) => (JSON.parse(raw) as { final?: boolean } | null)?.final === true,
-  },
-  {
-    key: 'case',
-    name: 'Case File',
-    line: 'One mystery a day, three accusations, no second case.',
-    to: '/daily/case',
-    played: (raw) => {
-      const value = JSON.parse(raw) as { status?: string }
-      return value?.status === 'solved' || value?.status === 'failed'
-    },
-  },
-  {
-    key: 'fake',
-    name: 'Real or Fake',
-    line: 'Five headlines, five guesses: which news is true?',
-    to: '/daily/fake',
-    played: (raw) => Array.isArray(JSON.parse(raw)),
-  },
-  {
-    key: 'join',
-    name: 'Join',
-    line: 'Walk four words into the fifth, one letter at a time.',
-    to: '/daily/join',
-    played: (raw) => {
-      const value = JSON.parse(raw) as { solved?: unknown[]; lost?: boolean }
-      return value?.lost === true || (Array.isArray(value?.solved) && value.solved.length >= 4)
-    },
-  },
-  {
-    key: 'wheel',
-    name: 'Wheel',
-    line: 'Spin for the word, hang it letter by letter.',
-    to: '/daily/wheel',
-    played: (raw) => Array.isArray(JSON.parse(raw)),
   },
 ]
 

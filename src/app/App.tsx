@@ -29,23 +29,19 @@ import { Bee } from './pages/Bee'
 import { Boxed } from './pages/Boxed'
 import { Browser } from './pages/Browser'
 import { BrowserAgent } from './pages/BrowserAgent'
+import { Poople } from './pages/Poople'
 import { BrowserView } from './pages/BrowserView'
 import { Buffy } from './pages/Buffy'
 import { BuffyCode } from './pages/BuffyCode'
 import { Chat } from './pages/Chat'
-import { Daily } from './pages/Daily'
-import { DailyBoard } from './pages/DailyBoard'
-import { RealOrFake } from './pages/Fake'
-import { Join } from './pages/Join'
 import { Leaderboard } from './pages/Leaderboard'
 import { Sudoku } from './pages/Sudoku'
 import { Times } from './pages/Times'
-import { Wheel } from './pages/Wheel'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
 import { Library } from './pages/Library'
-import { Links } from './pages/Links'
 import { Review } from './pages/Review'
+import { Links } from './pages/Links'
 import { Room } from './pages/Room'
 import { Settings } from './pages/Settings'
 import { SharedChat } from './pages/SharedChat'
@@ -55,10 +51,6 @@ import { WebBrowser } from './pages/WebBrowser'
 // PDF libraries are large and only needed on the PDF tools page. Keep them out
 // of the initial chat bundle so opening Ink does not download them first.
 const PdfWorkbench = lazy(() => import('./pages/PdfWorkbench').then((module) => ({ default: module.PdfWorkbench })))
-
-// Case File carries a year of generated puzzles (hundreds of kB); load it when
-// the case page is opened, not on the front door.
-const CaseFile = lazy(() => import('./pages/CaseFile').then((module) => ({ default: module.CaseFile })))
 
 // GeoWeb carries the world map's country outlines (about a hundred kB), so it
 // loads when the game is opened, not with the front door.
@@ -274,7 +266,9 @@ function Gate() {
               needs the whole window, and the game is about the browser, so no
               sidebar sits beside it. */}
           <Route path="back" element={<BackGame />} />
-          <Route path="daily" element={<Daily />} />
+          {/* The one daily left after the cull: everything else moved to Ink
+              Times, so /daily now means Conections. */}
+          <Route path="daily" element={<Navigate to="/daily/conections" replace />} />
           {/* A real website with no address bar, and one question: where? */}
           <Route
             path="geo"
@@ -284,20 +278,7 @@ function Gate() {
               </Suspense>
             }
           />
-          <Route path="daily/fake" element={<RealOrFake />} />
-          {/* The board: everyone's name, today's count and streak in one list. */}
-          <Route path="daily/board" element={<DailyBoard />} />
           <Route path="daily/conections" element={<Conections />} />
-          <Route path="daily/join" element={<Join />} />
-          <Route path="daily/wheel" element={<Wheel />} />
-          <Route
-            path="daily/case"
-            element={
-              <Suspense fallback={<div className="grid min-h-0 flex-1 place-items-center p-10"><Spinner /></div>}>
-                <CaseFile />
-              </Suspense>
-            }
-          />
           <Route path="c/:id" element={<Chat />} />
           <Route path="buffy" element={<Buffy />} />
           <Route path="buffy/code" element={<BuffyCode />} />
@@ -307,6 +288,7 @@ function Gate() {
           <Route path="times" element={<Times />} />
           <Route path="times/bee" element={<Bee />} />
           <Route path="times/boxed" element={<Boxed />} />
+          <Route path="times/poople" element={<Poople />} />
           <Route path="times/sudoku" element={<Sudoku />} />
           {/* One address to hand out that lists every address Ink answers on. */}
           <Route path="links" element={<Links />} />

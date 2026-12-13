@@ -39,10 +39,10 @@ import { butterDive } from './routes/butter-dive'
 import { butterPacks } from './routes/butter-packs'
 import { chat } from './routes/chat'
 import { conections } from './routes/conections'
+import { nordle } from './routes/nordle'
 import { humanizer } from './routes/humanizer'
 import { localAuth } from './routes/local-auth'
 import { conversations } from './routes/conversations'
-import { dailyBoard } from './routes/daily-board'
 import { messages } from './routes/messages'
 import { pages, pageView } from './routes/pages'
 import { player } from './routes/player'
@@ -1511,8 +1511,6 @@ api.route('/browser-gateway', browserGateway)
 api.route('/buffy', buffy)
 api.route('/conversations', conversations)
 api.route('/chat', chat)
-// The daily leaderboard: a made name, today's count and a streak per browser.
-api.route('/daily-board', dailyBoard)
 api.route('/humanize', humanizer)
 api.route('/messages', messages)
 // A page built in Build, published under its author's account.
@@ -1624,6 +1622,7 @@ app.route('/api/player', player)
 // Today's real Connections board, carried same-origin so the browser never
 // touches the source behind a filter.
 app.route('/api/conections', conections)
+app.route('/api/nordle', nordle)
 // The published page itself: a short random address, no auth, its own policy.
 app.route('/p', pageView)
 // Mounted before the party router: the dive is public and needs no database,

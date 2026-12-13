@@ -1,8 +1,8 @@
 import { Shuffle, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 
 import { ChallengeBar, ChallengeNotice } from '../components/ChallengeBar'
-import { DailyTabs } from '../components/DailyTabs'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
 import { boardFor, conectionFor, GROUP_COLORS, GROUP_SIZE, MAX_MISTAKES, oneAway, shareText, dayNumber, type Conection, type BoardWord } from '../../shared/conections'
@@ -168,8 +168,10 @@ export function Conections() {
 
   return (
     <main className="mx-auto flex w-full max-w-[480px] flex-1 flex-col px-3 pb-10 pt-6">
-      <DailyTabs active="conections" />
-      <div className="mt-4 flex items-baseline justify-between gap-3">
+      <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">
+        <Link to="/times" className="hover:text-fg">Ink Times</Link> · #{day}
+      </p>
+      <div className="mt-1 flex items-baseline justify-between gap-3">
         <h1 className="font-display text-[22px] font-semibold tracking-[-0.02em] text-fg">Conections</h1>
         <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">#{day}</span>
       </div>

@@ -1,5 +1,12 @@
-import { dayBefore } from './case-stats'
 import { dayKey } from './daily'
+
+/** The day before the one named — the streak walk needs it. */
+function dayBefore(key: string, step = -1): string {
+  const [year, month, day] = key.split('-').map(Number)
+  const date = new Date(year, (month ?? 1) - 1, day ?? 1)
+  date.setDate(date.getDate() + step)
+  return dayKey(date)
+}
 
 /**
  * The home page's streak and leaderboard.
