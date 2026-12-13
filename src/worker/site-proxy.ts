@@ -2558,12 +2558,18 @@ scan(document.documentElement);
 // movie. Remove any anchor with no visible text that is positioned over the
 // whole page — nothing a reader wants to press lives there.
 function stripClickjack(){
-  var candidates=document.querySelectorAll('a[target="_blank"],div,iframe');
+  var candidates=document.querySelectorAll('a,div,iframe');
   for(var i=0;i<candidates.length;i++){
     var a=candidates[i];
     if((a.textContent||'').trim())continue;
-    if(a.childElementCount>0)continue;
-    if(a.tagName==='A'&&(a.querySelector&&a.querySelector('img,canvas,svg,video')))continue;
+    // Wrappers of real content survive; wrappers of nothing die. The ad
+    // anchor hides its click div one level down, so a bare childElementCount
+    // test would spare it — look through plain wrappers for media, controls
+    // and form fields instead.
+    if(a.querySelector&&a.querySelector('img,canvas,svg,video,audio,picture,source,button,input,select,textarea,iframe'))continue;
+    // Icon-font glyphs (::before/::after content) are textless too — close
+    // buttons and the like; not ad shells.
+    try{var pb=getComputedStyle(a,'::before');var pa=getComputedStyle(a,'::after');if((pb&&pb.content!=='none'&&pb.content!=='normal')||(pa&&pa.content!=='none'&&pa.content!=='normal'))continue}catch(_){}
     var box=a.getBoundingClientRect();
     var style=getComputedStyle(a);
     if(style.pointerEvents==='none'||style.visibility==='hidden'||style.display==='none')continue;
