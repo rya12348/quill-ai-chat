@@ -49,7 +49,7 @@ const CHROME_CANDIDATES = [
 
 const INK_ERROR_TEXT = /Preview unavailable|Preview blocked|Application error|Something went wrong\.?$/i;
 
-const NOISE = /doubleclick|googlesyndication|google-analytics|googletagmanager|facebook\.net|adservice|adsystem|scorecardresearch|quantserve|criteo|taboola|outbrain|hotjar|sentry\.io|cloudflareinsights|prebid|pubmatic|rubiconproject|casalemedia|3lift|smartadserver|adnxs|moatads|amazon-adsystem|serving-sys|sharethrough|teads|yieldmo|bidswitch|openx|33across|gumgum|triplelift|districtm|nativo|seedtag|loopme|smaato|adform|adroll|bat\.bing\.com/i;
+const NOISE = /doubleclick|googlesyndication|google-analytics|googletagmanager|facebook\.net|adservice|adsystem|scorecardresearch|quantserve|criteo|taboola|outbrain|hotjar|sentry\.io|cloudflareinsights|prebid|pubmatic|rubiconproject|casalemedia|3lift|smartadserver|adnxs|moatads|amazon-adsystem|serving-sys|sharethrough|teads|yieldmo|bidswitch|openx|33across|gumgum|triplelift|districtm|nativo|seedtag|loopme|smaato|adform|adroll/i;
 
 function parseArgs(argv) {
   const opts = {
