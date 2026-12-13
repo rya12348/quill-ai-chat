@@ -1862,9 +1862,49 @@ function allowFrame(frame){
   var nextSandbox=flags.join(' ');
   if(frame.getAttribute('sandbox')!==nextSandbox)frame.setAttribute('sandbox',nextSandbox);
 }
+// The emulator builds a loader in a frame it writes itself (document.write into
+// a blank child). That child window is fresh: it has the browser's own fetch and
+// XHR, so its download of the game file left the proxy and was refused by CORS.
+// A same-origin child window can be reached from here, so the same mapping is
+// installed in it as in this page.
+function proxiedUrl(win,raw){
+  var url;try{url=new URL(String(raw),win.document.baseURI)}catch(error){return raw}
+  if(url.protocol!=='http:'&&url.protocol!=='https:')return raw;
+  if(url.origin===appOrigin&&url.pathname.indexOf('/api/web-proxy/')===0)return raw;
+  return proxy+'/net?url='+encodeURIComponent(url.href)
+}
+function hookNetwork(child){
+  try{
+    if(!child||child.__inkNet)return;
+    if(child.location.origin!==location.origin&&child.location.href!=='about:blank')return;
+    child.__inkNet=1;
+    var nativeFetch=child.fetch;
+    if(typeof nativeFetch==='function'){
+      child.fetch=function(input,init){
+        try{
+          if(typeof input==='string'||input instanceof child.URL)return nativeFetch.call(this,proxiedUrl(child,input),init);
+          if(input&&typeof input.url==='string'){
+            var next=proxiedUrl(child,input.url);
+            if(next!==input.url)return nativeFetch.call(this,new child.Request(next,input),init);
+          }
+        }catch(error){}
+        return nativeFetch.apply(this,arguments);
+      };
+    }
+    var nativeOpen=child.XMLHttpRequest&&child.XMLHttpRequest.prototype&&child.XMLHttpRequest.prototype.open;
+    if(typeof nativeOpen==='function'){
+      child.XMLHttpRequest.prototype.open=function(method,url){
+        var args=Array.prototype.slice.call(arguments);
+        args[1]=proxiedUrl(child,url);
+        return nativeOpen.apply(this,args);
+      };
+    }
+  }catch(error){}
+}
 function fix(frame){
   if(!frame||frame.tagName!=='IFRAME')return;
   allowFrame(frame);
+  try{hookNetwork(frame.contentWindow)}catch(error){}
   var raw=frame.getAttribute('src')||'';
   if(!raw||/^(?:about:|data:|blob:|javascript:)/i.test(raw))return;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return}
