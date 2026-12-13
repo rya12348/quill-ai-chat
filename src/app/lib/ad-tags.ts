@@ -1,12 +1,12 @@
-import { AD_NETWORK_TAGS, NETWORK_BANNERS, type AdNetworkTag } from '../../shared/ads'
+import { AD_NETWORK_TAGS, networkTagOn, type AdNetworkTag } from '../../shared/ads'
 
 /**
  * The tags this build may load.
  *
- * The list above is unchanged; the switch decides whether any of it runs, so a
- * site with no overlay banners keeps every loader and every address in place.
+ * The list above is unchanged; `NETWORK_BANNER_IDS` decides which of it runs,
+ * so a unit that is off keeps its entry and its address in place.
  */
-const TAGS: AdNetworkTag[] = NETWORK_BANNERS ? AD_NETWORK_TAGS : []
+const TAGS: AdNetworkTag[] = AD_NETWORK_TAGS.filter(networkTagOn)
 
 /**
  * Loads the networks' tags, once per tab.

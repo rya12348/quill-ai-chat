@@ -36,7 +36,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, ADSTERRA_OFFER_PATH, BANNER_ADS, NETWORK_BANNERS } from '../src/shared/ads'
+import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, ADSTERRA_OFFER_PATH, BANNER_ADS, networkTagOn } from '../src/shared/ads'
 import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
 
 /**
@@ -47,7 +47,7 @@ import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
  * never guaranteed, so the per-page-view tag is what those visits are worth —
  * and it is the network's own tag, unchanged, from the network's own host.
  */
-const PAGE_VIEW_TAG = NETWORK_BANNERS ? AD_NETWORK_TAGS.find((tag) => tag.perPageView) : undefined
+const PAGE_VIEW_TAG = AD_NETWORK_TAGS.find((tag) => tag.perPageView && networkTagOn(tag))
 
 /**
  * The native card, only while the shelf shows one.

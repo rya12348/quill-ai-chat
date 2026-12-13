@@ -86,22 +86,32 @@ export function rewardedVideoOn(): boolean {
 }
 
 /**
- * Whether the networks' own banner units may load at all.
+ * The network tags this build loads.
  *
- * Off. These are the units that drop something over the page: the in-page push
- * card, the vignette banner and the social bar. Every tag stays in
- * `AD_NETWORK_TAGS` and every loader stays in place; set this to true to load
- * them again. The sponsored click-throughs and the video unit are unaffected.
+ * Two of the three are on: Monetag's in-page push card and Adsterra's social
+ * bar. Both pay on a page view instead of a click — the push card is a small
+ * card in a corner, the social bar a strip along the edge — so neither takes a
+ * Play press, and together they are the money that arrives without a click.
+ *
+ * The vignette (zone 12416625) stays off. It covers the page for a moment and
+ * hides the shelf, and the shelf is where a visit turns into a game.
+ *
+ * A tag not named here keeps its entry in `AD_NETWORK_TAGS` and its loader in
+ * `ad-tags.ts`. Add its id to this list to load it again; nothing else changes.
  */
-export const NETWORK_BANNERS = false
+export const NETWORK_BANNER_IDS: readonly string[] = ['monetag-inpage-push', 'adsterra-social-bar']
+
+/** True when a tag in `AD_NETWORK_TAGS` may load in this build. */
+export function networkTagOn(tag: AdNetworkTag): boolean {
+  return NETWORK_BANNER_IDS.includes(tag.id)
+}
 
 /**
- * Whether a banner unit may sit in the page.
+ * Whether the Adsterra native banner may sit in the page.
  *
- * Off. Every other kind of ad stays: the in-page push card, the vignette, the
- * social bar, the sponsored click-throughs and the video unit. The banner
- * component and its script stay in the code, and set this to true to show it
- * again.
+ * Off. It needs an empty box in the layout to fill, and beside the push card
+ * and the social bar it earned little for the space it took. The banner
+ * component and its script stay in the code; set this to true to show it again.
  */
 export const BANNER_ADS = false
 
