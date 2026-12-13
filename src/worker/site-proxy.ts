@@ -2576,6 +2576,14 @@ function uncredentialed(init){
   return next;
 }
 var nativeFetch=window.fetch;
+var challengeWindows={};
+// A challenge the gateway cannot pass (it answers every datacenter call with
+// one) and the visitor's browser cannot quietly retry either (the API only
+// admits its own origin). The wall is solvable in person though: a top-level
+// window at the API's own host renders Cloudflare's checkbox, and once a human
+// clears it the clearance cookie lives in this browser. Open that window once
+// per host, poll the direct call, and hand every waiting caller the answer
+// when it stops being a challenge.
 // A site's own API can refuse the proxy's server-side fetch while answering
 // the same call from the visitor's browser: the gateway goes out from a
 // datacenter address with a non-browser TLS signature, and a service in
@@ -2609,7 +2617,34 @@ function proxiedFetch(input,init){
         // (an RSS document, a JSON parse gone odd) stays untouched unless the
         // body carries the challenge signature.
         if(body.length>20000||!/(?:cf-|challenge|just a moment|enable javascript)/i.test(body))return response;
-        return native.call(this,typeof input==='string'?input:input,init);
+        return native.call(this,typeof input==='string'?input:input,init).then(function(direct){
+          // The direct retry answers for the cases where only the gateway's
+          // address is the problem. When the wall also stands in this browser
+          // — the API challenges everything not on its own origin — the call
+          // needs a human at Cloudflare's checkbox, so offer that.
+          if(!answerLooksLikeChallenge(direct))return direct;
+          var target=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:next);
+          return new Promise(function(resolve){
+            var u;try{u=new URL(target,location.href)}catch(error){resolve(direct);return}
+            var existing=challengeWindows[u.origin];
+            if(!existing||existing.closed){
+              try{challengeWindows[u.origin]=nativeOpen.call(window,u.href,'ink-verify','width=440,height=640')}catch(error){}
+            }
+            var tries=0;
+            var poll=setInterval(function(){
+              tries++;
+              if(tries>150){clearInterval(poll);resolve(direct);return}
+              nativeFetch.call(window,target,uncredentialed(init)).then(function(fresh){
+                if(!answerLooksLikeChallenge(fresh)){
+                  clearInterval(poll);
+                  var w=challengeWindows[u.origin];
+                  if(w&&!w.closed){try{w.close()}catch(error){}}
+                  resolve(fresh);
+                }
+              }).catch(function(){/* still walled; keep polling */});
+            },2000);
+          });
+        });
       })}catch(error){return response}
     });
   }catch(error){}
