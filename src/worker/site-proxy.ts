@@ -1476,18 +1476,28 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
   // browser that cached them under an older Ink build stayed dead however long
   // it waited. The bare `/​_next/` root keeps no version — a runtime builds
   // further addresses from it and inherits its own script tag's query.
-  return rewritten.replace(/(["'])\/_next\/[^"']*\1/g, (match, quote: string) => {
-    const inner = match.slice(1, -1)
-    // An address inside a Next.js flight payload sits between escaped quotes
-    // (\"), so `inner` can end with the backslash of that escape. A version
-    // query wedged after it would turn `\"` into `\?v=…"` — the backslash
-    // escapes the wrong character, the bare quote ends the JS string, and the
-    // payload script dies with a syntax error before React hydrates. Such an
-    // address keeps no version: it names the same file as the real script tag
-    // beside it, which is versioned.
-    const version = inner.includes('?') || inner.endsWith('\\\\') ? '' : `?v=${ASSET_VERSION}`
-    return `${quote}${assetRoot}${inner}${version}${quote}`
-  })
+  return rewritten
+    .replace(/(["'])\/_next\/[^"']*\1/g, (match, quote: string) => {
+      const inner = match.slice(1, -1)
+      // An address inside a Next.js flight payload sits between escaped quotes
+      // (\"), so `inner` can end with the backslash of that escape. A version
+      // query wedged after it would turn `\"` into `\?v=…"` — the backslash
+      // escapes the wrong character, the bare quote ends the JS string, and the
+      // payload script dies with a syntax error before React hydrates. Such an
+      // address keeps no version: it names the same file as the real script tag
+      // beside it, which is versioned.
+      const version = inner.includes('?') || inner.endsWith('\\\\') ? '' : `?v=${ASSET_VERSION}`
+      return `${quote}${assetRoot}${inner}${version}${quote}`
+    })
+    // The App Router inlines its webpack runtime in the document itself, and
+    // that runtime hardcodes its chunk root as the bare string "/_next/" —
+    // nothing between the quotes. Every chunk the runtime loads later is built
+    // from that root, so a document copy left pointing at the page's origin
+    // asked this proxy's host for the site's modules and was handed Ink's own
+    // shell instead (vidlink's player hung forever on "Fetching data"). Point
+    // the root at the proxy's copy of the site, matching what the asset
+    // rewriter already does for a runtime that ships in a chunk.
+    .replace(/(["'])\/_next\/\1/g, (_match, quote: string) => `${quote}${assetRoot}/_next/${quote}`)
 }
 
 /**
