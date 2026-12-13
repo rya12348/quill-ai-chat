@@ -1,6 +1,5 @@
-import { Loader2, Play, Search } from 'lucide-react'
+import { ArrowLeft, Loader2, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
 
 import { useFrameOrigin } from '../lib/useFrameOrigin'
 
@@ -9,12 +8,36 @@ import { useFrameOrigin } from '../lib/useFrameOrigin'
  *
  * Ink's own catalog page: a grid of films and shows from the Worker's metadata
  * relay (no movie site is ever named to the network), and a player that opens
- * the title through Ink's proxy with the vidlink player, which runs end to end
- * in the frame — the one player a proxy has actually been able to carry.
+ * the title through Ink's proxy.
  */
 
 type SlimMeta = { id: string; name: string; year: string; poster: string }
 type ListState = { metas: SlimMeta[]; error: string | null; loading: boolean }
+type Server = { url: string }
+type Playing = { id: string; title: string; src: string; servers: Server[]; index: number }
+
+/**
+ * The player sources a title can open on, in the order Ink tries them. No one
+ * source carries every film — some answer only with old releases — so the
+ * player carries a switcher and the next source takes the title. A source is
+ * listed only when Ink's proxy can actually fetch its player page; several
+ * other embed services refuse a datacenter IP before their player even loads.
+ */
+function serversFor(type: 'movie' | 'series', id: string): Server[] {
+  if (type === 'series') {
+    return [
+      { url: `https://vidsrc.su/embed/tv/${id}/1-1` },
+      { url: `https://vidlink.pro/tv/${id}` },
+      { url: `https://videostr.net/embed/tv/${id}/1-1` },
+    ]
+  }
+  return [
+    { url: `https://vidsrc.su/embed/movie?imdb=${id}` },
+    { url: `https://vidlink.pro/movie/${id}` },
+    { url: `https://videostr.net/embed/movie/${id}` },
+    { url: `https://www.2embed.cc/embed/${id}` },
+  ]
+}
 
 const listCache = new Map<string, SlimMeta[]>()
 
@@ -49,7 +72,8 @@ export function MoviesApp() {
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')
   const [list, setList] = useState<ListState>({ metas: [], error: null, loading: true })
-  const [playing, setPlaying] = useState<{ title: string; src: string } | null>(null)
+  const [playing, setPlaying] = useState<Playing | null>(null)
+  const [opening, setOpening] = useState(false)
 
   // Search waits for a pause in typing: a key per letter would ask the catalog
   // for every prefix of a title before anyone finishes the word.
@@ -91,15 +115,17 @@ export function MoviesApp() {
     }
   }, [key, type, search])
 
-  const play = (meta: SlimMeta) => {
+  const open = (id: string, title: string, index: number) => {
+    if (opening) return
+    setOpening(true)
     void (async () => {
-      const path = type === 'series' ? 'tv' : 'movie'
       try {
+        const servers = serversFor(type, id)
         const response = await fetch('/api/proxy/session', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ url: `https://vidlink.pro/${path}/${meta.id}` }),
+          body: JSON.stringify({ url: servers[index]?.url ?? servers[0].url }),
         })
         const body = (await response.json().catch(() => null)) as
           | { session?: { proxyPath?: string }; message?: string }
@@ -110,14 +136,21 @@ export function MoviesApp() {
           return
         }
         const src = frameChoice.origin ? new URL(proxyPath, frameChoice.origin).href : proxyPath
-        setPlaying({ title: meta.name, src })
+        setPlaying({ id, title, src, servers, index })
+        setList((prev) => ({ ...prev, error: null }))
       } catch {
         setList((prev) => ({ ...prev, error: 'That title could not be opened.' }))
+      } finally {
+        setOpening(false)
       }
     })()
   }
 
   if (playing) {
+    const switchTo = (index: number) => {
+      if (index !== playing.index) open(playing.id, playing.title, index)
+    }
+
     return (
       <main className="fixed inset-0 z-50 flex flex-col bg-black" aria-label="Movies">
         <div className="flex h-11 shrink-0 items-center gap-2 px-2">
@@ -130,6 +163,22 @@ export function MoviesApp() {
             Movies
           </button>
           <span className="min-w-0 truncate text-[13.5px] font-medium text-white">{playing.title}</span>
+          <span className="ml-auto flex items-center gap-1">
+            {playing.servers.map((server, index) => (
+              <button
+                key={server.url}
+                type="button"
+                onClick={() => switchTo(index)}
+                className={`h-7 rounded-control px-2 text-[12px] font-medium transition-colors ${
+                  index === playing.index
+                    ? 'bg-white/20 text-white'
+                    : 'text-white/60 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {index + 1}
+              </button>
+            ))}
+          </span>
         </div>
         <iframe
           src={playing.src}
@@ -180,12 +229,17 @@ export function MoviesApp() {
       ) : (
         <div className="mt-6 grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-6">
           {list.metas.map((meta) => (
-            <PosterCard key={meta.id} meta={meta} onPlay={() => play(meta)} />
+            <PosterCard key={meta.id} meta={meta} onPlay={() => open(meta.id, meta.name, 0)} />
           ))}
         </div>
       )}
       {!list.loading && !list.error && !list.metas.length ? (
         <p className="mt-8 text-[13px] text-muted">Nothing found. Try another spelling.</p>
+      ) : null}
+      {opening ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80">
+          <Loader2 className="size-6 animate-spin text-muted" />
+        </div>
       ) : null}
     </main>
   )
