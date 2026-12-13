@@ -1732,7 +1732,10 @@ function diag(kind,detail){
   // A game frame can block its own main thread, so the message channel and the
   // console may both be unreadable. The Worker keeps the last reports per token
   // and answers them over GET, which works even then.
-  if(!diagSeen[kind]&&diagQueue.length<8){
+  // A healthy frame sends nothing: "frame-ready" alone used to cost one counted
+  // Worker request and one stored row per game open, and it always said the same
+  // thing. Only a failure is worth a request, and the console still gets both.
+  if(kind!=='frame-ready'&&!diagSeen[kind]&&diagQueue.length<8){
     diagSeen[kind]=1;diagQueue.push(payload);
   }
   try{console.warn('[ink-diag]',kind,JSON.stringify(detail))}catch(error){}
