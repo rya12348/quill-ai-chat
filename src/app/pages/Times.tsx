@@ -18,6 +18,8 @@ type Game = {
   name: string
   line: string
   to: string
+  /** Optional tile mark, served from /apps — Poople carries the mascot. */
+  icon?: string
   played: (raw: string) => boolean
 }
 
@@ -54,6 +56,7 @@ const GAMES: Game[] = [
     name: 'Poople',
     line: 'Walk a four-letter word to POOP, one letter at a time.',
     to: '/times/poople',
+    icon: '/apps/poople.png',
     played: (raw) => (JSON.parse(raw) as { done?: boolean } | null)?.done === true,
   },
   {
@@ -123,7 +126,10 @@ export function Times() {
               className="flex items-center gap-3 rounded-tile border border-line bg-surface p-3.5 transition-colors hover:bg-surface-2"
             >
               <div className="min-w-0 flex-1">
-                <p className="font-display text-[16px] font-semibold text-fg">{game.name}</p>
+                <p className="flex items-center gap-2 font-display text-[16px] font-semibold text-fg">
+                  {game.icon && <img src={game.icon} alt="" width={22} height={22} className="shrink-0" />}
+                  {game.name}
+                </p>
                 <p className="mt-0.5 text-[12.5px] leading-snug text-muted">{game.line}</p>
               </div>
               <span

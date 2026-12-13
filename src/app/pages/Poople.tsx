@@ -134,7 +134,10 @@ export function Poople() {
       <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">
         <Link to="/times" className="hover:text-fg">Ink Times</Link> · #{day}
       </p>
-      <h1 className="mt-1 font-display text-[22px] font-semibold tracking-[-0.02em] text-fg">Poople</h1>
+      <h1 className="mt-1 flex items-center justify-center gap-2 font-display text-[22px] font-semibold tracking-[-0.02em] text-fg">
+        <img src="/apps/poople.png" alt="" width={26} height={26} />
+        Poople
+      </h1>
       <p className="mt-1.5 max-w-[420px] text-[13px] text-muted">
         Walk <strong className="text-fg">{start}</strong> to <strong className="text-fg">{POOP}</strong>. Each word must be
         exactly one letter different from the last, and the fewest steps wins the day.
