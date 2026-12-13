@@ -2558,17 +2558,27 @@ scan(document.documentElement);
 // movie. Remove any anchor with no visible text that is positioned over the
 // whole page — nothing a reader wants to press lives there.
 function stripClickjack(){
-  var candidates=document.querySelectorAll('a[target="_blank"],div');
+  var candidates=document.querySelectorAll('a[target="_blank"],div,iframe');
   for(var i=0;i<candidates.length;i++){
     var a=candidates[i];
     if((a.textContent||'').trim())continue;
     if(a.childElementCount>0)continue;
     if(a.tagName==='A'&&(a.querySelector&&a.querySelector('img,canvas,svg,video')))continue;
     var box=a.getBoundingClientRect();
-    if(box.width<innerWidth*0.9||box.height<innerHeight*0.6)continue;
     var style=getComputedStyle(a);
     if(style.pointerEvents==='none'||style.visibility==='hidden'||style.display==='none')continue;
+    // Ad networks (tagivi's invoke_layer) also plant banner-sized click
+    // catchers over the play button: an iframe whose id is container-<uuid>
+    // and its empty transparent click div. Anything of that shape dies.
+    if(a.tagName==='IFRAME'){
+      if(/^container-[0-9a-f]{16,}/i.test(a.id||'')){a.remove();continue}
+      continue;
+    }
+    var covers=box.width>=innerWidth*0.9&&box.height>=innerHeight*0.6;
+    var banner=box.width>=300&&box.height>=100&&parseInt(style.zIndex,10)>=9&&(style.position==='fixed'||style.position==='absolute');
+    if(!covers&&!banner)continue;
     if(style.backgroundColor!=='rgba(0, 0, 0, 0)'||style.backgroundImage!=='none')continue;
+    console.log('[clickjack-scan] removed',{tag:a.tagName,id:a.id,w:Math.round(box.width),h:Math.round(box.height),z:style.zIndex,pos:style.position,cls:(a.className+'').slice(0,60)});
     a.remove();
   }
 }
@@ -2698,6 +2708,8 @@ function directoryHost(url){
   }
   return ''
 }
+// Both hosts a file can be on, so the two shims (the page's and the network's)
+// and their repair helpers cannot disagree about this page.
 function repairHost(url){
   try{
     if(!invented(url))return url;
@@ -3261,16 +3273,19 @@ function invented(url){
 function repairHost(url){
   try{
     if(!invented(url))return url;
-    var first='';
-    try{first=url.pathname.split('/').filter(Boolean)[0]||''}catch(error){}
+    var host=directoryHost(url)||(siteOrigin?new URL(siteOrigin).host:'');
     var list=[];
     try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){}
-    for(var i=0;first&&i<list.length;i++){
+    for(var i=0;host&&i<list.length;i++){
       var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
-      // Same escape as directoryHost above, for the same reason: this regex is
-      // read once by the template literal and once by the shim.
-      var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
-      if(match&&match[2].indexOf(first+'/')===0)return new URL(url.pathname+url.search+url.hash,'https://'+match[1])
+      // One level of backslashes here, because this literal is read once (the
+      // page shim's copy needs two). Written for the wrong level it arrived as
+      // "//p/", a comment, and the rest of the line never parsed.
+      var match=/\/p\/https?:\/([^/?#]+)\/([^?#]*)/.exec(raw);
+      // The first directory the page loads from is its own site's: the file
+      // that made the page ask for an invented host is on that host.
+      if(match&&match[1]!==host)continue;
+      return new URL(url.pathname+url.search+url.hash,'https://'+host)
     }
     if(!host)return url;
     return new URL(url.pathname+url.search+url.hash,'https://'+host)
