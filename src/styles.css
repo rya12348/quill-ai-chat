@@ -1595,3 +1595,43 @@ body {
     transform: translateX(4px);
   }
 }
+
+/* Poople, played in the palette of the ladder at poople.io: outlined
+   boxes, and a column match flipping to the site's own brown. */
+.poople {
+  --pp-highlight: #915d36;
+  --pp-error: #ee5151;
+}
+
+html.dark .poople {
+  --pp-highlight: #67320b;
+  --pp-error: #c62828;
+}
+
+.poople .poople-box {
+  border-color: var(--color-line-strong);
+  color: var(--color-fg);
+  background-color: transparent;
+}
+
+.poople .poople-box-highlight {
+  animation: highlight-flip 0.5s forwards linear;
+}
+
+/* The flip the real board plays: the box folds shut in the letter's colour
+   and opens again brown, landing on the highlight. */
+@keyframes highlight-flip {
+  0% {
+    transform: scaleX(1);
+    animation-timing-function: ease-in;
+  }
+  50% {
+    transform: scaleX(0);
+    background-color: var(--pp-highlight);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: scaleX(1);
+    background-color: var(--pp-highlight);
+  }
+}
