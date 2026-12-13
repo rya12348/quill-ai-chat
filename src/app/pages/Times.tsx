@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { ArrowLeft, Play } from 'lucide-react'
 
 import { dayKey, dayNumber } from '../../shared/daily'
+import { sponsoredOfferPath } from '../../shared/ads'
 import { cx } from '../lib/cx'
 // The mascot from poople.io, inlined as a data URI so no cache between here
 // and the reader can swap an HTML shell in for the PNG file.
@@ -106,6 +108,51 @@ export function Times() {
   const date = new Date()
   const masthead = date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 
+  // The shelf's tiles open the same gate the Arcade's do: the Play press is a
+  // link to Ink's own sponsored redirect — a first-party page no blocker can
+  // pick out of the layout — and the game starts either way, in this tab.
+  const navigate = useNavigate()
+  const [gate, setGate] = useState<Game | null>(null)
+  const [offer] = useState(() => sponsoredOfferPath())
+
+  if (gate) {
+    return (
+      <main className="fixed inset-0 z-50 flex flex-col bg-bg" aria-label="Game">
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-2">
+          <button
+            type="button"
+            onClick={() => setGate(null)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-control px-2 text-[13px] font-medium text-muted transition-colors hover:bg-surface hover:text-fg"
+          >
+            <ArrowLeft className="size-4" />
+            Ink Times
+          </button>
+          <span className="min-w-0 truncate text-[13.5px] font-medium text-fg">{gate.name}</span>
+        </div>
+        <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-6">
+          <div className="w-full max-w-[380px] overflow-hidden rounded-card border border-line bg-surface p-5 text-center shadow-card">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">Today on Ink</p>
+            <h2 className="mt-1 font-display text-[24px] font-semibold tracking-[-0.02em] text-fg">{gate.name}</h2>
+            <p className="mt-1 text-[13px] leading-snug text-muted">{gate.line}</p>
+            <a
+              href={offer}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              onClick={() => {
+                setGate(null)
+                navigate(gate.to)
+              }}
+              className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
+            >
+              <Play className="size-4" />
+              Play
+            </a>
+          </div>
+        </div>
+      </main>
+    )
+  }
+
   return (
     <main className="mx-auto w-full max-w-[560px] flex-1 overflow-y-auto px-3 pb-16 pt-6">
       <header className="border-b border-line pb-4 text-center">
@@ -126,6 +173,10 @@ export function Times() {
             <Link
               key={game.key}
               to={game.to}
+              onClick={(event) => {
+                event.preventDefault()
+                setGate(game)
+              }}
               className="flex items-center gap-3 rounded-tile border border-line bg-surface p-3.5 transition-colors hover:bg-surface-2"
             >
               <div className="min-w-0 flex-1">
