@@ -914,7 +914,10 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
     if (!(error instanceof SiteError)) console.error(error)
     const failure = error instanceof SiteError ? error : new SiteError(502, 'That request could not be completed.')
     const wantsScript = c.req.header('sec-fetch-dest') === 'script'
-    return new Response(wantsScript ? null : failure.message, {
+    // A page reads a failed call's body as the site's answer. "Internal Server
+    // Error" is not one, and Reddit's own feed scripts threw on it and stopped
+    // building the page; a one-word line reads as the empty answer it is.
+    return new Response(wantsScript ? null : 'Request failed.', {
       status: failure.status,
       headers: {
         'content-type': wantsScript ? 'text/javascript; charset=utf-8' : 'text/plain; charset=utf-8',
@@ -1402,10 +1405,19 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
           gameHosts: ['games.poki.com'],
           parentNavigation,
         })
+    // The bridge is a head script (it has to exist before the page's own), and
+    // the page render inserts a <style> right after <body>. A web server that
+    // ignores a <script> in <head> and starts the body at a real tag instead
+    // then cut the bridge off before its closing tag, and the page's own first
+    // script reported "repairHost is not defined": the browser found the bridge
+    // inside the body, after markup, and ran it with its statements truncated.
+    // Removing it here and letting installFrameBridge place it again keeps one
+    // copy, in front of every tag the page has.
+    const bridgedHtml = bridged === page.html ? page.html : bridged.replace(/<script>\(function\(\)\{[\s\S]*?\}\)\(\)<\/script>/g, '')
     const html =
       pokiWrapper && !localLanding
-        ? installPokiAutostart(bridged, `${new URL(`/api/poki-game/start/${token}`, proxyOrigin).href}?url=${encodeURIComponent(pokiWrapper)}`)
-        : bridged
+        ? installPokiAutostart(bridgedHtml, `${new URL(`/api/poki-game/start/${token}`, proxyOrigin).href}?url=${encodeURIComponent(pokiWrapper)}`)
+        : bridgedHtml
     // A bot-check interstitial cannot be proxied past - it is bound to the site's
     // own origin and cookie. Say that, instead of framing a widget that will spin.
     if (isChallengeWall(page.html))

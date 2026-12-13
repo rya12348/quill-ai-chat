@@ -2588,6 +2588,8 @@ function stripClickjack(){
 try{new MutationObserver(function(){stripClickjack()}).observe(document.documentElement,{childList:true,subtree:true})}catch(error){}
 document.addEventListener('DOMContentLoaded',function(){stripClickjack()},{once:true});
 setInterval(function(){stripClickjack()},1500);
+// TEMP DIAG: identify textless childless divs that survive the scan
+try{var _seen={};setInterval(function(){var els=document.querySelectorAll('div');for(var i=0;i<els.length;i++){var el=els[i];if((el.textContent||'').trim()||el.childElementCount>0)continue;if(el.offsetWidth<60||el.offsetHeight<30)continue;var id=el.id||el.className||'_';if(_seen[id])continue;_seen[id]=1;var s=getComputedStyle(el);var b=el.getBoundingClientRect();console.log('[adshell-diag]',JSON.stringify({id:el.id,cls:(el.className+'').slice(0,40),w:Math.round(b.width),h:Math.round(b.height),x:Math.round(b.x),y:Math.round(b.y),pos:s.position,z:s.zIndex,bg:s.backgroundColor,bgimg:s.backgroundImage.slice(0,40),pe:s.pointerEvents,op:s.opacity,vis:s.visibility}))}},2000)}catch(e){}
 // A player that copied a game's HTML into its frame leaves an inert document:
 // point the frame at the game's real address through the capability proxy.
 setTimeout(function(){
@@ -2666,7 +2668,7 @@ function isHttp(url){return url.protocol==='http:'||url.protocol==='https:'}
 function isProxy(url){return url.href===proxy||url.href.indexOf(proxy+'?')===0}
 // Everything a page loads has to come back through the capability route. The
 // document's own tags are rewritten on the server, but ad loaders, analytics
-// and anti-block probes build fresh <script>/<img>/<link> elements at runtime
+// and anti-block probes build fresh script, img and link elements at runtime
 // with absolute addresses; those used to leave the browser and reach the site's
 // real domain, which is exactly what a network filter sees and blocks.
 var proxyPath=new URL(proxy).pathname;
@@ -2689,34 +2691,12 @@ function invented(url){
     return own.indexOf(parts[parts.length-1])>=0
   }catch(error){return false}
 }
-// The file is on the host this page already loads that directory from, which is
-// named by the script or stylesheet that brought the code in.
-function directoryHost(url){
-  var first='';
-  try{first=url.pathname.split('/').filter(Boolean)[0]||''}catch(error){return ''}
-  if(!first)return '';
-  var list=[];
-  try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){return ''}
-  for(var i=0;i<list.length;i++){
-    var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
-    // A regex source is read twice before the browser sees it: once by this
-    // file's own template literal and once by the shim. A slash written as two
-    // survives both; written as one it arrived as "//p/", which starts a
-    // comment, so the rest of the line never parsed and the frame's whole
-    // script died with "Unexpected token 'if'".
-    var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
-    if(!match)continue;
-    if(match[2].indexOf(first+'/')!==0)continue;
-    return match[1]
-  }
-  return ''
-}
-// Both hosts a file can be on, so the two shims (the page's and the network's)
-// and their repair helpers cannot disagree about this page.
+// A file that names a host built out of this page's own labels is on the site
+// the page really came from (those hosts do not exist), so it is read there.
 function repairHost(url){
   try{
     if(!invented(url))return url;
-    var host=directoryHost(url)||(origin?new URL(origin).host:'');
+    var host=origin?new URL(origin).host:'';
     if(!host)return url;
     return new URL(url.pathname+url.search+url.hash,'https://'+host)
   }catch(error){return url}
@@ -3276,24 +3256,11 @@ function invented(url){
 function repairHost(url){
   try{
     if(!invented(url))return url;
-    // Same fallback as the page shim's copy: the document's own host. The call
-    // site (an iframe's src) runs in a scope of its own, so the page shim's
-    // helpers are not reachable from here.
+    // The document's own host, written out of reach of any regex: a slash in a
+    // regex here would have to be written as two, and a doubled slash right
+    // before a line's // comment is an escape that turns the comment into code
+    // and kills the whole script.
     var host=siteOrigin?new URL(siteOrigin).host:'';
-    var list=[];
-    try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){}
-    for(var i=0;host&&i<list.length;i++){
-      var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
-      // Same escape as directoryHost above: each of these literals is read
-      // twice before the browser sees it (once by the template literal, once
-      // by the shim), so one slash must be written as two. Written as one it
-      // arrived as "//p/", a comment, and the rest of the line never parsed.
-      var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
-      // The first directory the page loads from is its own site's: the file
-      // that made the page ask for an invented host is on that host.
-      if(match&&match[1]!==host)continue;
-      return new URL(url.pathname+url.search+url.hash,'https://'+host)
-    }
     if(!host)return url;
     return new URL(url.pathname+url.search+url.hash,'https://'+host)
   }catch(error){return url}
@@ -3426,11 +3393,10 @@ function answerLooksLikeChallenge(response){
   return response.status===403||response.status===503||response.status===429||response.status===200;
 }
 function proxiedFetch(input,init){
-  var native=function(){return nativeFetch.apply(this,arguments)};
   try{
     var raw=typeof input==='string'||input instanceof URL?String(input):(input&&typeof input.url==='string'?input.url:null);
     var next=raw==null?null:proxied(raw);
-    if(next==null||next===raw)return native.apply(this,arguments);
+    if(next==null||next===raw)return nativeFetch.apply(this,arguments);
     var call=function(){
       return input instanceof Request
         ?nativeFetch.call(this,new Request(next,input),uncredentialed(init))
@@ -3454,7 +3420,7 @@ function proxiedFetch(input,init){
         // body carries the challenge signature.
         if(body.length>20000||!/(?:cf-|challenge|just a moment|enable javascript)/i.test(body))return response;
         var directTarget=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:next);
-        return native.call(this,directTarget,init).then(function(direct){
+        return nativeFetch.call(window,directTarget,init).then(function(direct){
           // The direct retry answers the cases where only the gateway's
           // address is the problem. When the wall also stands in this browser
           // — the API challenges everything not on its own origin — the call
@@ -3469,8 +3435,11 @@ function proxiedFetch(input,init){
         });
       })}catch(error){return response}
     });
-  }catch(error){}
-  return native.apply(this,arguments);
+  }catch(error){
+    // Any failure inside the rewrite (a header CollabLand cannot copy, an
+    // Init object it refuses) still leaves a fetch the page can use.
+    return nativeFetch.apply(this,arguments);
+  }
 }
 if(typeof nativeFetch==='function'){
   window.fetch=function(input,init){
