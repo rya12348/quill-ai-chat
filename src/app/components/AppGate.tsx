@@ -1,27 +1,19 @@
-import { ArrowLeft, ChevronRight, Play } from 'lucide-react'
+import { ArrowLeft, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { ADCASH_VIDEO, REWARDED_VIDEO_OFFER, sponsoredOfferPair } from '../../shared/ads'
+import { ADCASH_VIDEO, REWARDED_VIDEO_OFFER } from '../../shared/ads'
 import { siteIconFallback, siteIconPath, type InkSite } from '../../shared/sites'
-import { openSponsoredWindow } from '../lib/sponsored-tab'
 import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
 
 /**
  * The sheet an app opens on.
  *
- * A tile is somebody deciding they want one particular thing, which is the one
- * click on Ink worth selling. It is sold twice and neither press is a fake: the
- * first opens a sponsored page in a new tab, the second opens the other one and
- * the app itself, so the app is reached by the same press that was going to open
- * it anyway.
+ * A tile is somebody deciding they want one particular thing. One press opens
+ * the app: no sponsor page opens beside it.
  *
- * Both presses are buttons, not links: an anchor here was intercepted by the
- * page's own ad script and sent Ink's tab to the offer instead of opening a new
- * one. `openSponsoredWindow` is the helper written for that — the tab is asked
- * for from the click handler, and if the browser refuses it the gate simply
- * moves on. The app's page is not requested at all until the second press: a
- * proxy session is a Worker request, and there is no point spending it on a tile
- * nobody went on to open.
+ * It is a button, not a link, so nothing can navigate Ink itself. The app's page
+ * is not requested until the press: a proxy session is a Worker request, and
+ * there is no point spending it on a tile nobody went on to open.
  */
 export function AppGate({
   site,
@@ -32,10 +24,6 @@ export function AppGate({
   onOpen: () => void
   onExit: () => void
 }) {
-  // One pair per opened sheet, so the two networks split the clicks and the links
-  // do not change under a finger already moving towards them.
-  const [offers] = useState(() => sponsoredOfferPair())
-  const [step, setStep] = useState<0 | 1>(0)
   // Zero asks for the built file (static, so the CDN answers it), one asks the
   // Worker for a host the build did not bake, two gives up and shows a monogram.
   const [iconTry, setIconTry] = useState(0)
@@ -80,37 +68,16 @@ export function AppGate({
           </div>
 
           <div className="p-4">
-            <p className="mb-3 text-center text-[12px] font-medium text-muted">
-              {step === 0 ? 'Open a sponsor to continue' : 'One more, then it opens'}
-            </p>
+            <button
+              type="button"
+              onClick={onOpen}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
+            >
+              <Play className="size-4" />
+              Play
+            </button>
 
-            {step === 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  openSponsoredWindow(offers[0])
-                  setStep(1)
-                }}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
-              >
-                Continue
-                <ChevronRight className="size-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  openSponsoredWindow(offers[1])
-                  onOpen()
-                }}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
-              >
-                <Play className="size-4" />
-                Play
-              </button>
-            )}
-
-            {video && step === 0 && (
+            {video && (
               <button
                 type="button"
                 onClick={() => setWatching(true)}

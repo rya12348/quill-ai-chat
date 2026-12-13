@@ -88,18 +88,14 @@ export function rewardedVideoOn(): boolean {
 /**
  * The network tags this build loads.
  *
- * Two of the three are on: Monetag's in-page push card and Adsterra's social
- * bar. Both pay on a page view instead of a click — the push card is a small
- * card in a corner, the social bar a strip along the edge — so neither takes a
- * Play press, and together they are the money that arrives without a click.
+ * Empty: no banner and no pop unit loads. The push card, the vignette and the
+ * social bar all show on their own and cannot be taken off a page once they
+ * appear, so Ink loads none of them.
  *
- * The vignette (zone 12416625) stays off. It covers the page for a moment and
- * hides the shelf, and the shelf is where a visit turns into a game.
- *
- * A tag not named here keeps its entry in `AD_NETWORK_TAGS` and its loader in
- * `ad-tags.ts`. Add its id to this list to load it again; nothing else changes.
+ * Every entry keeps its place in `AD_NETWORK_TAGS` and its loader in
+ * `ad-tags.ts`. Add an id here to load that unit again; nothing else changes.
  */
-export const NETWORK_BANNER_IDS: readonly string[] = ['monetag-inpage-push', 'adsterra-social-bar']
+export const NETWORK_BANNER_IDS: readonly string[] = []
 
 /** True when a tag in `AD_NETWORK_TAGS` may load in this build. */
 export function networkTagOn(tag: AdNetworkTag): boolean {

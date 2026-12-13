@@ -1,11 +1,9 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
-import { sponsoredOfferPath } from '../../shared/ads'
 import { cardFor, type Sponsor } from '../../shared/sponsors'
 import { siteCode } from '../../shared/sites'
 import { cx } from '../lib/cx'
-import { openSponsoredTab } from '../lib/sponsored-tab'
 
 export type Placement = 'shelfTop' | 'shelfBottom'
 
@@ -76,55 +74,14 @@ function SponsorCard({ card, tall }: { card: Sponsor; tall: boolean }) {
 }
 
 /**
- * The one paid route a school filter cannot pre-block.
- *
- * An ad frame is refused before it is requested, because the network's domain is
- * on the blocker's list. A click is not: this points at `/go/offer` on Ink, and
- * the worker answers with a redirect to the network's landing page.
- */
-function OfferLink() {
-  // Half the clicks go to each network; which one is decided per page view.
-  const href = sponsoredOfferPath()
-  return (
-    <a
-      data-ink-offer
-      href={href}
-      target="_blank"
-      onClick={(event) => openSponsoredTab(event, href)}
-      rel="noopener noreferrer sponsored"
-      className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-faint underline-offset-2 transition-colors hover:text-muted hover:underline"
-    >
-      Sponsored offer
-      <ChevronRight className="size-3" />
-    </a>
-  )
-}
-
-/**
  * A display slot on the shelf.
  *
- * A sold sponsor fills it. With nothing sold the slot is only the sponsored
- * click-through: Ink's own pages are not advertised here, because a card about
- * one of Ink's pages is not an ad, it is clutter in the one place a person is
- * trying to get to the games.
+ * Only a sold sponsor fills it, and Ink draws that card itself: no network tag,
+ * no sponsored link and no tab. With nothing sold the slot is nothing at all.
  */
 export function AdSlot({ placement }: { placement: Placement }) {
   const card = cardFor(placement)
+  if (!card) return null
 
-  if (!card) {
-    return (
-      <div className="mt-4 flex justify-end">
-        <OfferLink />
-      </div>
-    )
-  }
-
-  return (
-    <div>
-      <SponsorCard card={card} tall={placement === 'shelfBottom'} />
-      <div className="flex justify-end">
-        <OfferLink />
-      </div>
-    </div>
-  )
+  return <SponsorCard card={card} tall={placement === 'shelfBottom'} />
 }

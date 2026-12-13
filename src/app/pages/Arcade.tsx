@@ -2,7 +2,6 @@ import { ArrowLeft, ChevronRight, Flame, Loader2, Maximize2, Search, Shuffle, Tr
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
-import { sponsoredOfferPath } from '../../shared/ads'
 import { deviceId, playerName } from '../../shared/daily-board'
 import { homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
 import { refreshAdTagsForGameStart } from '../lib/ad-tags'
@@ -33,8 +32,6 @@ import {
 } from '../../shared/sites'
 import { cx } from '../lib/cx'
 import { InkScene } from '../components/InkScene'
-import { AdSlot } from '../components/AdSlot'
-import { NativeAdCard } from '../components/AdUnit'
 import { GameGate } from '../components/GameGate'
 import { AppGate } from '../components/AppGate'
 import { Dialog } from '../components/ui'
@@ -435,17 +432,6 @@ function AppTile({
 }
 
 /**
- * The click that opens a game is the click that pays.
- *
- * The sponsored tab opens with the tile itself, so there is no sheet and no
- * second question between somebody and the game they picked. It has to happen
- * inside the click: a popup blocker refuses a tab opened any later.
- */
-function openSponsored(): void {
-  window.open(sponsoredOfferPath(), '_blank', 'noopener,noreferrer')
-}
-
-/**
  * One tile of the shelf.
  *
  * `top` is the big row under the sky: a fixed height, and the first one takes
@@ -470,7 +456,6 @@ function Tile({
   return (
     <Link
       to={gamePath(game)}
-      onClick={openSponsored}
       aria-label={game.title}
       className={cx(
         'group relative block overflow-hidden rounded-lg bg-surface transition-transform duration-150 hover:z-10 hover:shadow-dialog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
@@ -830,7 +815,6 @@ export function Arcade() {
     const pool = showingTop ? CATALOG : games
     if (!pool.length) return
     const pick = pool[Math.floor(Math.random() * pool.length)]
-    openSponsored()
     navigate(gamePath(pick))
   }
 
@@ -1072,14 +1056,6 @@ export function Arcade() {
           </section>
         )}
 
-        {/* Above the fold, and now the native banner rather than the 300×250.
-            Adsterra's statistics for this site: the native unit earned $18.58
-            CPM on 24 impressions while the 300×250 earned $0.00 on 381. There
-            is one native container per page on purpose — the script fills the
-            element carrying its own id, so a second copy would only fill the
-            first. */}
-        <NativeAdCard />
-
         {/* Ink's own two games. They used to be two full-width cards stacked,
             which pushed the Apps row off the screen, so they are now one compact
             bar each, side by side. */}
@@ -1209,7 +1185,6 @@ export function Arcade() {
                 <Link
                   key={game.slug}
                   to={gamePath(game)}
-                  onClick={openSponsored}
                   className="flex w-[178px] shrink-0 items-center gap-2 rounded-control border border-line bg-surface p-1.5 transition-colors hover:border-line-strong hover:bg-surface-2"
                 >
                   <img
@@ -1290,11 +1265,6 @@ export function Arcade() {
               </span>
             </div>
           )}
-          {/* The 300×250 that used to sit here earned $0.00 on 381 impressions
-              while the native card above the fold paid $18.58 CPM on 24. It is
-              the one unit that can go without costing anything. */}
-          <AdSlot placement="shelfTop" />
-          <AdSlot placement="shelfBottom" />
         </section>
       </div>
     </main>

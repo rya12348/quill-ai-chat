@@ -17,53 +17,14 @@
  *   its version hash: 1,500 pages must not land in every visitor's cache, and a
  *   regenerated page must not rotate the shell's cache name.
  *
- * The ad block is the native card the shelf uses, in Adsterra's own container
- * and with Adsterra's own tag, plus the per-page-view tag, each loaded from the
- * network's own host. The 300×250 it replaces earned $0.00 on 381 impressions
- * in five days while the native card earned $18.58 CPM on 24, and a stranger
- * who arrived by searching for a game's name is the only visitor these pages
- * will ever have: sending them to the unit that pays nothing is throwing away
- * the whole point of generating them. The
- * unit sits directly under the game's stage, because below the fold it is the
- * same $0.00 unit with extra scrolling.
- *
- * The game itself is still behind the Play press and the sponsor link is
- * `/go/offer2` (Adsterra) on this origin, so a crawler and a bounced visit cost
- * nothing. The static page cannot rotate between the two networks, so it takes
- * the one that pays more.
+ * These pages carry no ad unit and no sponsor link: the same rule as the shelf,
+ * where no network tag loads and no offer opens.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, ADSTERRA_OFFER_PATH, BANNER_ADS, networkTagOn } from '../src/shared/ads'
 import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
-
-/**
- * The one network tag that earns on a page view rather than a click.
- *
- * Every `/play/` page is a place a search sent somebody: they arrive, press
- * Play, and the visit is over. A native card is asked for once and a click is
- * never guaranteed, so the per-page-view tag is what those visits are worth —
- * and it is the network's own tag, unchanged, from the network's own host.
- */
-const PAGE_VIEW_TAG = AD_NETWORK_TAGS.find((tag) => tag.perPageView && networkTagOn(tag))
-
-/**
- * The native card, only while the shelf shows one.
- *
- * These pages are static, so the switches in `src/shared/ads.ts` never reached
- * them: the shelf stopped loading the banner and every `/play/` page kept
- * loading it. One switch, one meaning, on every page Ink serves.
- */
-const NATIVE_BANNER = BANNER_ADS
-  ? `<div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>
-        <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>`
-  : ''
-const PAGE_VIEW_TAG_SCRIPT = PAGE_VIEW_TAG
-  ? `<script async data-cfasync="false" src="${PAGE_VIEW_TAG.src}" data-ink-ad-tag="${PAGE_VIEW_TAG.id}"${PAGE_VIEW_TAG.zone ? ` data-zone="${PAGE_VIEW_TAG.zone}"` : ''}></script>\n    `
-  : ''
-
 import { CATALOG, gameFrameUrl, gameThumbUrl, gameSourceUrl, type CatalogGame } from '../src/shared/games'
 
 const ORIGIN = 'https://www.inkbrowser.dpdns.org'
@@ -272,13 +233,6 @@ function page(game: CatalogGame): string {
         <img src="${cover}" alt="${escapeHtml(name)}" width="640" height="360" />
         <button id="play" type="button">Play ${escapeHtml(name)}</button>
       </div>
-
-      <div class="ad">
-        <span>Sponsored</span>
-        ${NATIVE_BANNER}
-        <a class="offer" href="${ADSTERRA_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
-      </div>
-    ${PAGE_VIEW_TAG_SCRIPT}
 
       <h2>About ${escapeHtml(name)}</h2>
       <p>${escapeHtml(own ?? about(game, name))}</p>

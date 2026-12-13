@@ -1,7 +1,7 @@
 import { ArrowLeft, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { ADCASH_VIDEO, REWARDED_VIDEO_OFFER, sponsoredOfferPath } from '../../shared/ads'
+import { ADCASH_VIDEO, REWARDED_VIDEO_OFFER } from '../../shared/ads'
 import { gameThumbUrl, type CatalogGame } from '../../shared/games'
 import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
 
@@ -31,9 +31,6 @@ export function GameGate({
   onStart: () => void
   onExit: () => void
 }) {
-  // One coin toss per open sheet, so the two networks split the clicks and the
-  // link does not change under a finger already moving towards it.
-  const [offer] = useState(() => sponsoredOfferPath())
   // A second way in that costs no click: the video pays per view, and the game
   // starts when it ends. Offered only when a video unit exists.
   const [watching, setWatching] = useState(false)
@@ -73,22 +70,16 @@ export function GameGate({
           </div>
 
           <div className="p-4">
-            {/*
-              A plain `target="_blank"` link, with no script in the way. The tab is
-              the browser's own decision, so Ink is never navigated to the offer and
-              a refused tab costs the visitor nothing: the click handler starts the
-              game either way.
-            */}
-            <a
-              href={offer}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
+            {/* One press starts the game. No offer opens, so nothing leaves
+                the tab and the game is the only thing that changes. */}
+            <button
+              type="button"
               onClick={() => onStart()}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
             >
               <Play className="size-4" />
               Play
-            </a>
+            </button>
 
             {video && (
               <button
