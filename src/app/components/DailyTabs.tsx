@@ -3,10 +3,6 @@ import { Link } from 'react-router'
 import { cx } from '../lib/cx'
 
 const TABS = [
-  { key: 'tangle', to: '/daily', label: 'Tangle' },
-  { key: 'fake', to: '/daily/fake', label: 'Real or fake' },
-  { key: 'join', to: '/daily/join', label: 'Join' },
-  { key: 'wheel', to: '/daily/wheel', label: 'Wheel' },
   { key: 'case', to: '/daily/case', label: 'Case File' },
   { key: 'board', to: '/daily/board', label: 'Board' },
 ] as const

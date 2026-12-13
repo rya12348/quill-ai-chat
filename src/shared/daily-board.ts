@@ -9,7 +9,7 @@ import { dayKey } from './daily'
  * two people in the same room can tell their rows apart.
  */
 
-export const DAILY_TOTAL = 5
+export const DAILY_TOTAL = 1
 export const DAILY_ROWS = 50
 
 /** One row as the Worker sends it. */
@@ -138,18 +138,6 @@ export function doneToday(now = new Date()): number {
   }
 
   let done = 0
-
-  const tangle = read(`ink-tangle:${day}`) as { final?: unknown; solved?: unknown } | null
-  if (tangle?.final === true) done += 1
-
-  const fake = read(`ink-fake:${day}`)
-  if (Array.isArray(fake) && fake.length >= 5) done += 1
-
-  const join = read(`ink-join:${day}`) as { solved?: unknown; lost?: unknown } | null
-  if (join?.lost === true || (Array.isArray(join?.solved) && join.solved.length >= 4)) done += 1
-
-  const wheel = read(`ink-wheel:${day}`)
-  if (Array.isArray(wheel) && wheel.some((word) => typeof word === 'string' && word.length >= 7)) done += 1
 
   const caseFile = read(`ink-case:${day}`) as { status?: unknown } | null
   if (caseFile?.status === 'solved' || caseFile?.status === 'failed') done += 1

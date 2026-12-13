@@ -28,11 +28,7 @@ import { BrowserView } from './pages/BrowserView'
 import { Buffy } from './pages/Buffy'
 import { BuffyCode } from './pages/BuffyCode'
 import { Chat } from './pages/Chat'
-import { Daily } from './pages/Daily'
 import { DailyBoard } from './pages/DailyBoard'
-import { RealOrFake } from './pages/Fake'
-import { Join } from './pages/Join'
-import { Wheel } from './pages/Wheel'
 import { Humanizer } from './pages/Humanizer'
 import { Privacy, Terms } from './pages/Legal'
 import { Library } from './pages/Library'
@@ -260,7 +256,12 @@ function Gate() {
               needs the whole window, and the game is about the browser, so no
               sidebar sits beside it. */}
           <Route path="back" element={<BackGame />} />
-          <Route path="daily" element={<Daily />} />
+          {/* Only Case File is left on the daily shelf. Old daily links and
+              bookmarks land there instead of a page that no longer exists. */}
+          <Route path="daily" element={<Navigate to="/daily/case" replace />} />
+          <Route path="daily/fake" element={<Navigate to="/daily/case" replace />} />
+          <Route path="daily/join" element={<Navigate to="/daily/case" replace />} />
+          <Route path="daily/wheel" element={<Navigate to="/daily/case" replace />} />
           {/* A real website with no address bar, and one question: where? */}
           <Route
             path="geo"
@@ -270,11 +271,8 @@ function Gate() {
               </Suspense>
             }
           />
-          <Route path="daily/fake" element={<RealOrFake />} />
           {/* The board: everyone's name, today's count and streak in one list. */}
           <Route path="daily/board" element={<DailyBoard />} />
-          <Route path="daily/join" element={<Join />} />
-          <Route path="daily/wheel" element={<Wheel />} />
           <Route
             path="daily/case"
             element={

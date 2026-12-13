@@ -11,7 +11,7 @@ import { cx } from '../lib/cx'
 /**
  * The daily board.
  *
- * Five dailies a day, one row a browser: the name, today's count and the streak
+ * One daily a day, one row a browser: the name, today's count and the streak
  * sit side by side in the list, so nothing is hidden behind a tap. A new device
  * gets a made name of its own ("Amber Otter 47") the first time the board opens,
  * and the name can be changed from here.
