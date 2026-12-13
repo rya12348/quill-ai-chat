@@ -1,4 +1,5 @@
 import { rewritePokiUrls } from './poki-game'
+import { ASSET_VERSION } from '../shared/build-stamp'
 import { attachSessionCookies, captureSessionCookies } from './proxy-session'
 
 // Live-site builds are fetched on the server and shown from Ink's origin.
@@ -276,7 +277,11 @@ export function assetProxyPath(proxyUrl: string, raw: string): string | undefine
   // it unchanged sent `lang=en&amp;modules=…` to the site, which answered an
   // empty stylesheet: a wiki article loaded without its CSS.
   const search = url.search.replace(/&amp;/gi, '&')
-  return `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${search ? `?q=${encodeURIComponent(search.slice(1))}` : ''}`
+  // The content behind this address is Ink's rewrite of the site's file, so it
+  // changes whenever the proxy code ships. Version the address with the build
+  // so a browser that cached an older rewrite can never serve it again.
+  const version = `v=${ASSET_VERSION}`
+  return `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${search ? `?q=${encodeURIComponent(search.slice(1))}&${version}` : `?${version}`}`
 }
 
 export type SiteAsset = {
@@ -1440,7 +1445,17 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
     }
   })()
   if (!assetRoot) return rewritten
-  return rewritten.replace(/(["'])\/_next\//g, (_match, quote: string) => `${quote}${assetRoot}/_next/`)
+  // The whole quoted address is matched, not just the prefix, so the version
+  // query can land at the end of it. A Next.js page ships its boot chunk list
+  // here; those script tags are the site's only path into hydration, and a
+  // browser that cached them under an older Ink build stayed dead however long
+  // it waited. The bare `/​_next/` root keeps no version — a runtime builds
+  // further addresses from it and inherits its own script tag's query.
+  return rewritten.replace(/(["'])\/_next\/[^"']+\1/g, (match, quote: string) => {
+    const inner = match.slice(1, -1)
+    if (inner.includes('?')) return `${quote}${assetRoot}${inner}${quote}`
+    return `${quote}${assetRoot}${inner}?v=${ASSET_VERSION}${quote}`
+  })
 }
 
 /**
