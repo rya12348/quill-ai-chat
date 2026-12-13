@@ -17,6 +17,31 @@ const FETCH_TIMEOUT = 20_000
 // applies to the forty requests that follow.
 const PAGE_TIMEOUT = 30_000
 const PROXY_TOKEN = /^[a-f0-9]{48}$/
+// A gateway that admits only the site's own exact origin — movy.sx's stream
+// API sits behind exactly such a rule — also distinguishes www from the bare
+// apex, and the address a person types is often the apex. The canonical
+// origin is whatever the site's own redirect chain lands on.
+export async function canonicalSiteUrl(raw: string): Promise<string | undefined> {
+  const first = normalizeSiteUrl(raw)
+  if (!first) return undefined
+  try {
+    const probe = await fetch(first, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: { 'user-agent': SITE_USER_AGENT },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT),
+    })
+    await probe.body?.cancel()
+    if (!/^https?:/i.test(probe.url)) return first
+    const landed = new URL(probe.url)
+    if (landed.protocol !== 'http:' && landed.protocol !== 'https:') return first
+    if (landed.username || landed.password) return first
+    landed.hash = ''
+    return normalizeSiteUrl(landed.href) ?? first
+  } catch {
+    return first
+  }
+}
 const HTML_TYPE = /text\/html|application\/xhtml\+xml/i
 const PRIVATE_HOST = /^(?:localhost|.*\.localhost|.*\.local|.*\.internal|.*\.home\.arpa|.*\.lan|.*\.intranet)$/i
 // Wildcard DNS services can resolve a public-looking name to loopback/private

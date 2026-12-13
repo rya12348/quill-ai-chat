@@ -5,7 +5,7 @@ import { privateJson } from '../auth'
 import { now } from '../db'
 import { RATE_WINDOWS, rateLimit, tooManyRequests } from '../rate-limit'
 import type { AppContext } from '../env'
-import { normalizeSiteUrl, webProxyPath, webProxyToken } from '../site-proxy'
+import { canonicalSiteUrl, normalizeSiteUrl, webProxyPath, webProxyToken } from '../site-proxy'
 
 export const proxy = new Hono<AppContext>()
 
@@ -31,10 +31,17 @@ proxy.post('/session', async (c) => {
   }
 
   const requested = typeof body.url === 'string' ? body.url.slice(0, 2_000) : ''
-  const target = normalizeSiteUrl(requested)
+  let target = normalizeSiteUrl(requested)
   if (!target) {
     return privateJson(c, { error: 'invalid_url', message: 'Enter a website address.' }, 400)
   }
+  // The site's pages really live wherever its own redirect chain lands:
+  // movy.sx answers the apex with a redirect to https://www.movy.sx/, and a
+  // gateway that admits only the page's exact origin — its stream API does —
+  // answers the apex with a wall. Canonicalize once, when the session is
+  // recorded; the token lookup below then also reuses tokens per real site.
+  const canonical = await canonicalSiteUrl(target)
+  if (canonical) target = canonical
 
   // The capability route fetches the page when it is opened, so a session only
   // records the address. Google gets its own title because /proxy opens on
