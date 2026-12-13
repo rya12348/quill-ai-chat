@@ -3273,7 +3273,10 @@ function invented(url){
 function repairHost(url){
   try{
     if(!invented(url))return url;
-    var host=directoryHost(url)||(siteOrigin?new URL(siteOrigin).host:'');
+    // Same fallback as the page shim's copy: the document's own host. The call
+    // site (an iframe's src) runs in a scope of its own, so the page shim's
+    // helpers are not reachable from here.
+    var host=siteOrigin?new URL(siteOrigin).host:'';
     var list=[];
     try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){}
     for(var i=0;host&&i<list.length;i++){
