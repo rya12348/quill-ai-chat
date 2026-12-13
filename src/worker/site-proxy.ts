@@ -789,6 +789,18 @@ export function rewriteAssetContent(
     // string) agree with the addresses the HTML already ships.
     const siteRootPrefix = `${proxyUrl.replace(/\/$/, '')}/p/${target.protocol.slice(0, -1)}/${target.host}/`
     js = js.replace(/(["'`])\/_next\//g, (_match, quote: string) => `${quote}${siteRootPrefix}_next/`)
+    // A site's data host may ship client modules beside its data, and a script
+    // that fetched the data imports those modules by the data host's absolute
+    // address — a cross-origin import the host answers without the CORS header
+    // a module needs, so the graph dies before the player starts. Route every
+    // quoted address of a known data host through this proxy's copy of it;
+    // same-origin from the frame's side, and its own relative imports resolve
+    // against the proxy path and keep arriving through Ink.
+    for (const dataHost of ['themoviedb.dpdns.org', 'themoviedb.vidsrc.su']) {
+      const dataBase = `${proxyUrl.replace(/\/$/, '')}/p/https/${dataHost}/`
+      const hostLiteral = new RegExp(`(["'\`])https://${dataHost.replace(/\./g, '\\.')}(/[^"'\`\\s\\\\]*)\\1`, 'g')
+      js = js.replace(hostLiteral, (_match, quote: string, rest: string) => `${quote}${dataBase}${rest.slice(1)}${quote}`)
+    }
     // FreezeNova's game.js sends an embedded frame to its ad wrapper. Keep the
     // leaderboard helpers, but drop the redirect so the game itself stays up.
     if (/\/assets\/scripts\/game\.js$/i.test(target.pathname)) {
@@ -1185,15 +1197,17 @@ function clientHeaders(reader?: Request | undefined, destination = 'document'): 
   if (!headers.has('sec-ch-ua')) headers.set('sec-ch-ua', SITE_CH_UA)
   if (!headers.has('sec-ch-ua-mobile')) headers.set('sec-ch-ua-mobile', '?0')
   if (!headers.has('sec-ch-ua-platform')) headers.set('sec-ch-ua-platform', '"Windows"')
-  // What the browser would say about the kind of request this is. A route that
-  // sets its own destination later wins, because it sets after this. An empty
-  // destination means the caller knows better and will set its own.
-  if (destination) {
-    headers.set('sec-fetch-dest', destination)
-    if (destination === 'document') {
-      headers.set('sec-fetch-mode', headers.get('sec-fetch-mode') ?? 'navigate')
-      headers.set('upgrade-insecure-requests', '1')
-    }
+  // A browser doing a plain GET always names itself as the destination it is
+  // fetching for; a header a fetch() omitted would give the request away as much
+  // as a wrong one. So a document load is completed into exactly the set Chrome
+  // sends, and any other destination is left to the route that knows it.
+  if (destination === 'document') {
+    if (!headers.has('accept')) headers.set('accept', 'text/html,application/xhtml+xml;q=0.9,image/avif,image/webp,*/*;q=0.8')
+    headers.set('sec-fetch-dest', 'document')
+    headers.set('sec-fetch-mode', headers.get('sec-fetch-mode') ?? 'navigate')
+    headers.set('sec-fetch-site', headers.get('sec-fetch-site') ?? 'none')
+    headers.set('sec-fetch-user', headers.get('sec-fetch-user') ?? '?1')
+    headers.set('upgrade-insecure-requests', '1')
   }
   return headers
 }
