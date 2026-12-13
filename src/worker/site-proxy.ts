@@ -577,6 +577,14 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
     if (ECHOED_CLIENT_HEADERS.has(key)) return
     headers.set(key, value)
   })
+  // What a fetch() from the site's own page says about itself: the destination
+  // is a type the browser cannot name ("empty"), and the mode is "cors". A
+  // destination the page did not send is a header it never wrote.
+  if (!request.headers.get('sec-fetch-dest')) {
+    headers.delete('sec-fetch-dest')
+    headers.set('sec-fetch-dest', 'empty')
+  }
+  if (!headers.has('sec-fetch-mode') && method !== 'GET' && method !== 'HEAD') headers.set('sec-fetch-mode', 'cors')
   const body =
     method === 'GET' || method === 'HEAD' ? undefined : await request.arrayBuffer()
   if (body && body.byteLength > MAX_ASSET_BYTES) throw new SiteError(413, 'That request is too large to preview.')

@@ -25,7 +25,7 @@ import type { AppContext, Env } from './env'
 import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
-import { fetchSitePage, fetchSiteRequest, fetchSiteStream, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
+import { fetchArchivedPicture, fetchSitePage, fetchSiteRequest, fetchSiteStream, readCachedAsset, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
 import { account } from './routes/account'
 import { analytics } from './routes/analytics'
 import { analysis } from './routes/analysis'
@@ -843,6 +843,23 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
   const limit = await rateLimit(c.get('db'), 'proxy:net', c.req.raw, 4_000, RATE_WINDOWS.proxy, token, 25)
   if (!limit.allowed) return tooManyRequests(c, limit)
   try {
+    // The same copy the file route keeps answers a runtime request too, so a
+    // page whose scripts re-read a JSON file, a level or a sprite does not ask
+    // the site for it again on every visit.
+    const kept = await readCachedAsset(target, c.req.raw)
+    if (kept) {
+      const type = kept.contentType.toLowerCase()
+      return new Response(kept.body, {
+        status: 200,
+        headers: {
+          ...capabilityHeaders(c.req.raw),
+          'content-type': kept.contentType,
+          'cache-control':
+            CACHEABLE_ASSET_TYPE.test(type) ? ASSET_CACHE : DATA_ASSET_TYPE.test(type) ? DATA_CACHE : 'private, max-age=3600',
+          'x-ink-cache': 'hit',
+        },
+      })
+    }
     // API calls, media ranges and game assets are streamed: buffering them
     // capped a game at 40 MB and made every byte arrive at the end.
     const siteOrigin = live ? new URL(live).origin : undefined
@@ -960,6 +977,20 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   }
   const proxyOrigin = proxyOriginFor(c.env, c.req.raw)
   const proxyUrl = new URL(webProxyPath(token), proxyOrigin).href
+  // A file nobody has to be signed in for is answered from the Worker's own copy
+  // when there is one: the upstream request is the slow part and the flaky part,
+  // and a page that used to load keeps loading after the site starts refusing.
+  const cached = await readCachedAsset(target, c.req.raw)
+  if (cached) {
+    const type = cached.contentType.toLowerCase()
+    const headers: Record<string, string> = {
+      ...capabilityHeaders(c.req.raw),
+      'content-type': cached.contentType,
+      'cache-control': CACHEABLE_ASSET_TYPE.test(type) ? ASSET_CACHE : 'private, max-age=3600',
+      'x-ink-cache': 'hit',
+    }
+    return new Response(cached.body, { status: 200, headers })
+  }
   // The page's own path, so a root-absolute path in its scripts
   // ("/web-gta/assets/…") is pointed at the proxy's copy of that file.
   const page = await liveEmbedUrl(c.get('db'), token)
@@ -1239,6 +1270,43 @@ app.get('/api/web-proxy/:token/alive', requireDb, async (c) => {
   return c.body(null, (await isLiveEmbed(c.get('db'), token)) ? 204 : 404, headers)
 })
 
+/**
+ * A picture a proxied page could not get from the site.
+ *
+ * The document route gives each picture tag a fallback (see pictureFallback, in
+ * site-proxy): if the browser reports that the image failed, the tag asks here
+ * instead, and this answers with the Worker's own copy of that file or with the
+ * archive's (the original bytes, from the site's own snapshots). Neither is
+ * generated, so a picture that never loaded stays that way.
+ *
+ * No token: the address is the only thing asked for, the answer is the picture
+ * itself, and nothing that is not a public image is fetched. It is meant to be
+ * reachable from any frame, including a sandboxed one whose opaque origin cannot
+ * carry a capability.
+ */
+app.get('/api/ink-image', async (c) => {
+  const target = normalizeSiteUrl(c.req.query('u') ?? '')
+  if (!target) return c.body(null, 400, { 'cache-control': 'no-store' })
+  // A browser paints this, so the answer must be the picture: an HTML error page
+  // would be shown as a broken image with a console error of its own.
+  const limited = await rateLimit(c.get('db'), 'ink-image', c.req.raw, 600, RATE_WINDOWS.proxy, 'image', 60)
+  try {
+    const picture = await fetchArchivedPicture(target, c.req.raw.signal)
+    return new Response(picture.body, {
+      status: 200,
+      headers: {
+        'content-type': picture.contentType,
+        'cache-control': 'public, max-age=86400',
+        'x-content-type-options': 'nosniff',
+        'access-control-allow-origin': '*',
+      },
+    })
+  } catch {
+    if (!limited.allowed) return c.body(null, 429, { 'cache-control': 'no-store' })
+    return c.body(null, 404, { 'cache-control': 'no-store' })
+  }
+})
+
 app.get('/api/web-proxy/:token', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
@@ -1284,7 +1352,7 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
       }
       return c.body(renderProxyPage(renderSearchResults(query, target, results), target, proxyUrl, parentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)), 200, proxyPageHeaders(c.req.raw))
     }
-    const page = await fetchSitePage(target, c.req.raw.signal, token)
+    const page = await fetchSitePage(target, c.req.raw.signal, token, c.req.raw)
     // A Poki game page builds its game frame from its own ad-gated loader, and
     // behind the proxy that loader never answers: the page rendered its shell
     // and no game ever appeared, so a tile clicked in the Apps browser looked
@@ -1342,6 +1410,30 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
     // own origin and cookie. Say that, instead of framing a widget that will spin.
     if (isChallengeWall(page.html))
       return c.body(renderChallengePage(page.finalUrl), 200, proxyPageHeaders(c.req.raw))
+    // The same route is where a page's relative stylesheets and modules land
+    // (`<base>` points at the capability URL), and the browser asked for a file,
+    // not for a document. It gets the stylesheet or the module itself, through
+    // the same batching shim the page's own runtime calls use. A browser that
+    // navigates to the capability URL says "document" and gets the page.
+    const subresource = (c.req.header('sec-fetch-dest') ?? '').toLowerCase()
+    if (subresource === 'style' || subresource === 'script') {
+      const file = await fetchSiteRequest(page.finalUrl, new Request(page.finalUrl, {
+        method: 'GET',
+        headers: { 'sec-fetch-dest': subresource, accept: subresource === 'style' ? 'text/css,*/*;q=0.1' : '*/*' },
+        signal: c.req.raw.signal,
+      }), token).catch(() => null)
+      if (file?.status === 200) {
+        const type = /javascript|ecmascript/i.test(file.contentType) ? 'text/javascript' : file.contentType
+        return new Response(rewriteAssetContent(file.body, type, page.finalUrl, proxyUrl), {
+          status: 200,
+          headers: {
+            ...capabilityHeaders(c.req.raw),
+            'content-type': `${subresource === 'style' ? 'text/css' : type.includes('javascript') ? 'text/javascript' : type}; charset=utf-8`,
+            'cache-control': REWRITTEN_CACHE,
+          },
+        })
+      }
+    }
     return c.body(renderProxyPage(html, page.finalUrl, proxyUrl, parentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)), 200, proxyPageHeaders(c.req.raw))
   } catch (error) {
     if (!(error instanceof SiteError)) console.error(error)
