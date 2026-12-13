@@ -24,11 +24,13 @@ export type InkSite = {
 
 export const INK_SITES: InkSite[] = [
   { id: 'unblocker', name: 'Unblocker', app: '/proxy', color: '#4285F4' },
-  // The tile Operator asked for by name. Its player is an ordinary
-  // self-hosted page (no DRM, no key system), and the proxy's document
-  // render now carries it: subpage documents get the full render and the
-  // runtime shims rewrite its hydrated srcset images.
-  { id: 'movies', name: 'Movies', url: 'https://movy.sx/', color: '#FA541C', icon: '/apps/movies.png' },
+  // Both tiles are kept: Tubi plays (its app runs through the proxy end to
+  // end — catalog, pages, player), and it carries the studio films. movy.sx
+  // has the newer catalog but its stream API fingerprints clients and answers
+  // only its own origin, so no proxy anywhere can start its player; the tile
+  // stays for browsing.
+  { id: 'movies', name: 'Movies', url: 'https://tubitv.com/', color: '#FA541C', icon: '/apps/movies.png' },
+  { id: 'movy', name: 'movy.sx', url: 'https://movy.sx/', color: '#E8683A', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
   // The stranger-chat client is served from Ink itself (`/talk/`), not proxied.
