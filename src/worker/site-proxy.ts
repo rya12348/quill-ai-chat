@@ -468,7 +468,7 @@ export type SiteStream = {
   contentType: string
 }
 
-export async function fetchSiteStream(target: string, request: Request, token?: string): Promise<SiteStream> {
+export async function fetchSiteStream(target: string, request: Request, token?: string, siteOrigin?: string): Promise<SiteStream> {
   const next = normalizeSiteUrl(target)
   if (!next) throw new SiteError(400, 'That address is not on a public website.')
   const method = request.method.toUpperCase()
@@ -489,9 +489,21 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
   let current = next
   try {
     for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
-      headers.set('referer', new URL(current).origin + '/')
-      if (method === 'GET' || method === 'HEAD') headers.delete('origin')
-      else headers.set('origin', new URL(current).origin)
+      // A browser fetch from the site's own page carries its Origin header
+      // (cross-origin) and the page's Referer. The Worker used to strip Origin
+      // and point Referer at the API's own host, so a gateway that admits only
+      // the site's own origin — movy.sx's stream API sits behind exactly such
+      // a rule — answered the Worker with a challenge no browser ever sees.
+      // Send what the site's own page would send.
+      const currentOrigin = new URL(current).origin
+      if (siteOrigin && currentOrigin !== siteOrigin) {
+        headers.set('origin', siteOrigin)
+        headers.set('referer', siteOrigin + '/')
+      } else {
+        headers.set('referer', currentOrigin + '/')
+        if (method === 'GET' || method === 'HEAD') headers.delete('origin')
+        else headers.set('origin', currentOrigin)
+      }
       if (token) attachSessionCookies(token, new URL(current), headers)
       const response = await fetch(current, { method, headers, body, redirect: 'manual', signal })
       if (token) captureSessionCookies(token, new URL(current), response)

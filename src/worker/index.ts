@@ -795,7 +795,7 @@ app.options('/api/web-proxy/:token/net', (c) => c.body(null, 204, capabilityHead
 app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
-  const row = await c.get('db').prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
+  const row = await c.get('db').prepare(`SELECT token, url FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string; url: string | null }>()
   if (!row) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   const target = normalizeSiteUrl(c.req.query('url') ?? '')
   if (!target) return c.body('That address is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
@@ -813,7 +813,8 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
   try {
     // API calls, media ranges and game assets are streamed: buffering them
     // capped a game at 40 MB and made every byte arrive at the end.
-    const result = await fetchSiteStream(target, c.req.raw, token)
+    const siteOrigin = row.url ? new URL(row.url).origin : undefined
+    const result = await fetchSiteStream(target, c.req.raw, token, siteOrigin)
     const type = result.contentType.toLowerCase()
     // A portal that fetches a game's page and writes it into a frame itself
     // never passes through a document route, so the page kept its own
