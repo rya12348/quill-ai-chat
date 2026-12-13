@@ -1993,16 +1993,39 @@ var proxyPath=new URL(proxy).pathname;
 // game loader) and its screen frame failed and the player never left "Loading".
 // A host built out of this page's own labels is this page's own file, so it is
 // read from the site the page really came from.
+function invented(url){
+  try{
+    var host=url.hostname.toLowerCase(),here=location.hostname.toLowerCase();
+    if(!host||host===here)return false;
+    var parts=host.split('.'),own=here.split('.');
+    if(parts.length<2||own.length<2)return false;
+    if(parts[0]!==own[0])return false;
+    return own.indexOf(parts[parts.length-1])>=0
+  }catch(error){return false}
+}
+// The file is on the host this page already loads that directory from, which is
+// named by the script or stylesheet that brought the code in.
+function directoryHost(url){
+  var first='';
+  try{first=url.pathname.split('/').filter(Boolean)[0]||''}catch(error){return ''}
+  if(!first)return '';
+  var list=[];
+  try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){return ''}
+  for(var i=0;i<list.length;i++){
+    var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
+    var match=/\/p\/https?:\/([^/?#]+)\/([^?#]*)/.exec(raw);
+    if(!match)continue;
+    if(match[2].indexOf(first+'/')!==0)continue;
+    return match[1]
+  }
+  return ''
+}
 function repairHost(url){
   try{
-    if(!origin)return url;
-    var host=url.hostname.toLowerCase(),here=location.hostname.toLowerCase();
-    if(host===here)return url;
-    var parts=host.split('.'),own=here.split('.');
-    if(parts.length<2||own.length<2)return url;
-    if(parts[0]!==own[0])return url;
-    if(own.indexOf(parts[parts.length-1])<0)return url;
-    return new URL(url.pathname+url.search+url.hash,origin)
+    if(!invented(url))return url;
+    var host=directoryHost(url)||(origin?new URL(origin).host:'');
+    if(!host)return url;
+    return new URL(url.pathname+url.search+url.hash,'https://'+host)
   }catch(error){return url}
 }
 function rewriteAsset(value){
@@ -2486,15 +2509,29 @@ function owned(raw){
 // A page that invents a companion host out of its own address (the DS emulator
 // swaps the site's name for its own) names a host that cannot exist. That file
 // is on the page's own site, so the request is read there instead of failing.
+function invented(url){
+  try{
+    var host=url.hostname.toLowerCase(),here=location.hostname.toLowerCase();
+    if(!host||host===here)return false;
+    var parts=host.split('.'),own=here.split('.');
+    if(parts.length<2||own.length<2)return false;
+    if(parts[0]!==own[0])return false;
+    return own.indexOf(parts[parts.length-1])>=0
+  }catch(error){return false}
+}
 function repairHost(url){
   try{
+    if(!invented(url))return url;
+    var first='';
+    try{first=url.pathname.split('/').filter(Boolean)[0]||''}catch(error){}
+    var list=[];
+    try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){}
+    for(var i=0;first&&i<list.length;i++){
+      var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
+      var match=/\/p\/https?:\/([^/?#]+)\/([^?#]*)/.exec(raw);
+      if(match&&match[2].indexOf(first+'/')===0)return new URL(url.pathname+url.search+url.hash,'https://'+match[1])
+    }
     if(!siteOrigin)return url;
-    var host=url.hostname.toLowerCase(),here=location.hostname.toLowerCase();
-    if(host===here)return url;
-    var parts=host.split('.'),own=here.split('.');
-    if(parts.length<2||own.length<2)return url;
-    if(parts[0]!==own[0])return url;
-    if(own.indexOf(parts[parts.length-1])<0)return url;
     return new URL(url.pathname+url.search+url.hash,siteOrigin)
   }catch(error){return url}
 }
