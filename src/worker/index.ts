@@ -121,11 +121,14 @@ function permissionsPolicy(env: Env, request: Request): string {
  *
  * The daily allowance is one number, and the dashboard does not say which path
  * spent it. This keeps a small, sampled tally so the question "where did the
- * 100,000 go" has an answer that is not a guess. One request in eight is
- * counted, into one row per day and path: a few thousand writes a day against
- * a 100,000 budget, and no row per visitor.
+ * 100,000 go" has an answer that is not a guess. One request in thirty-two is
+ * counted, into one row per day and path: about 1,500 writes a day against a
+ * 100,000 budget, and no row per visitor. One in eight cost about 6,000 writes
+ * and 6,000 reads a day, which is a large share of the database budget spent
+ * measuring itself; 47,000 daily requests still leave 1,500 samples, enough to
+ * see every path that matters.
  */
-const REQUEST_SAMPLE = 1 / 8
+const REQUEST_SAMPLE = 1 / 32
 let sampleTableReady = false
 
 /** A path with its per-session ids folded, so rows stay few and readable. */
@@ -679,25 +682,32 @@ const MAX_PROXY_DIAGNOSTICS = 40
 const PROXY_DIAGNOSTICS_TTL = 60 * 60_000
 
 /**
- * Whether a preview token exists, remembered for a minute inside one isolate.
+ * A preview token and the address saved with it, remembered inside one isolate.
  *
- * A proxied page asks this once for every file it loads — about 30,000 times a
- * day, more than every other read query together — and the answer cannot change
- * for a token that exists. A deleted token keeps its answer for at most a
- * minute, the same grace the signed-in session cache uses.
+ * A proxied page asks about its own token once for every file it loads — about
+ * 30,000 times a day, more than every other read query together — and neither
+ * answer changes once the token is written. One map answers both the "does this
+ * token exist" check and the "which page does it open" check, so a token is
+ * read from the database once per isolate instead of once per file. A deleted
+ * token keeps working for at most five minutes, the same grace the signed-in
+ * session cache uses.
  */
-const LIVE_EMBED_TTL = 60_000
-const liveEmbeds = new Map<string, number>()
+const LIVE_EMBED_TTL = 5 * 60_000
+const liveEmbeds = new Map<string, { url: string | null; until: number }>()
+
+async function liveEmbedUrl(db: D1Database, token: string): Promise<string | null> {
+  const now = Date.now()
+  const held = liveEmbeds.get(token)
+  if (held && held.until > now) return held.url
+  const row = await db.prepare(`SELECT url FROM build_embeds WHERE token = ?`).bind(token).first<{ url: string }>()
+  const url = row?.url ?? null
+  if (liveEmbeds.size > 2_000) liveEmbeds.clear()
+  liveEmbeds.set(token, { url, until: now + LIVE_EMBED_TTL })
+  return url
+}
 
 async function isLiveEmbed(db: D1Database, token: string): Promise<boolean> {
-  const now = Date.now()
-  const until = liveEmbeds.get(token)
-  if (until && until > now) return true
-  const row = await db.prepare(`SELECT token FROM build_embeds WHERE token = ?`).bind(token).first<{ token: string }>()
-  if (!row) return false
-  if (liveEmbeds.size > 2_000) liveEmbeds.clear()
-  liveEmbeds.set(token, now + LIVE_EMBED_TTL)
-  return true
+  return (await liveEmbedUrl(db, token)) !== null
 }
 
 app.post('/api/web-proxy/:token/diag', requireDb, async (c) => {
@@ -941,14 +951,10 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   const proxyUrl = new URL(webProxyPath(token), proxyOrigin).href
   // The page's own path, so a root-absolute path in its scripts
   // ("/web-gta/assets/…") is pointed at the proxy's copy of that file.
-  const page = await c
-    .get('db')
-    .prepare(`SELECT url FROM build_embeds WHERE token = ?`)
-    .bind(token)
-    .first<{ url: string }>()
+  const page = await liveEmbedUrl(c.get('db'), token)
   let sitePath = '/'
   try {
-    sitePath = new URL(page?.url ?? '').pathname
+    sitePath = new URL(page ?? '').pathname
   } catch {
     /* an unknown page path leaves the root alone */
   }
@@ -1195,9 +1201,9 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
   const token = c.req.param('token')
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   const db = c.get('db')
-  const row = await db.prepare(`SELECT url FROM build_embeds WHERE token = ?`).bind(token).first<{ url: string }>()
-  if (!row) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
-  const storedUrl = normalizeSiteUrl(row.url)
+  const savedUrl = await liveEmbedUrl(db, token)
+  if (!savedUrl) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
+  const storedUrl = normalizeSiteUrl(savedUrl)
   if (!storedUrl) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   // The token started on one saved site, but it can browse onward to any
   // public HTTP(S) page so search results and ordinary links stay inside the

@@ -120,19 +120,21 @@ plays.post('/', async (c) => {
 plays.get('/', async (c) => {
   const db = c.get('db')
   const day = dayKey()
-  const [rows, total, players] = await Promise.all([
+  const [rows, players] = await Promise.all([
     db
       // Apps are counted in the same table, and a tile only knows its own count
       // if its row is in this list. A day is bounded by the catalogue plus the
       // apps, so a few hundred rows is a few kilobytes and every tile that was
       // opened today is in it.
-      .prepare(`SELECT code, plays FROM game_plays WHERE day = ? ORDER BY plays DESC, code ASC LIMIT 200`)
+      // The day's total comes back on the same rows through a window function,
+      // so the shelf costs one read instead of two. It is summed before LIMIT,
+      // so a day with more tiles than the list still reports its whole total.
+      .prepare(
+        `SELECT code, plays, SUM(plays) OVER () AS total FROM game_plays
+          WHERE day = ? ORDER BY plays DESC, code ASC LIMIT 200`,
+      )
       .bind(day)
-      .all<{ code: string; plays: number }>(),
-    db
-      .prepare(`SELECT COALESCE(SUM(plays), 0) AS plays FROM game_plays WHERE day = ?`)
-      .bind(day)
-      .first<{ plays: number }>(),
+      .all<{ code: string; plays: number; total: number }>(),
     db
       // The whole board, not just the head of it: the panel lists every player,
       // and a hundred rows is still a few kilobytes on a response that is cached
@@ -152,7 +154,7 @@ plays.get('/', async (c) => {
   c.header('Cache-Control', 'public, max-age=900')
   return c.json({
     day,
-    plays: Number(total?.plays ?? 0),
+    plays: Number(rows.results?.[0]?.total ?? 0),
     games: (rows.results ?? []).map((row) => ({ code: String(row.code), plays: Number(row.plays ?? 0) })),
     players: (players.results ?? []).map((row) => ({
       name: String(row.name),
