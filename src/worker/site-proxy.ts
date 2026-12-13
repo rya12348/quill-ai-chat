@@ -2588,8 +2588,6 @@ function stripClickjack(){
 try{new MutationObserver(function(){stripClickjack()}).observe(document.documentElement,{childList:true,subtree:true})}catch(error){}
 document.addEventListener('DOMContentLoaded',function(){stripClickjack()},{once:true});
 setInterval(function(){stripClickjack()},1500);
-// TEMP DIAG: identify textless childless divs that survive the scan
-try{var _seen={};setInterval(function(){var els=document.querySelectorAll('div');for(var i=0;i<els.length;i++){var el=els[i];if((el.textContent||'').trim()||el.childElementCount>0)continue;if(el.offsetWidth<60||el.offsetHeight<30)continue;var id=el.id||el.className||'_';if(_seen[id])continue;_seen[id]=1;var s=getComputedStyle(el);var b=el.getBoundingClientRect();console.log('[adshell-diag]',JSON.stringify({id:el.id,cls:(el.className+'').slice(0,40),w:Math.round(b.width),h:Math.round(b.height),x:Math.round(b.x),y:Math.round(b.y),pos:s.position,z:s.zIndex,bg:s.backgroundColor,bgimg:s.backgroundImage.slice(0,40),pe:s.pointerEvents,op:s.opacity,vis:s.visibility}))}},2000)}catch(e){}
 // A player that copied a game's HTML into its frame leaves an inert document:
 // point the frame at the game's real address through the capability proxy.
 setTimeout(function(){
