@@ -24,11 +24,12 @@ export type InkSite = {
 
 export const INK_SITES: InkSite[] = [
   { id: 'unblocker', name: 'Unblocker', app: '/proxy', color: '#4285F4' },
-  // vidlink.pro carries the studio films: an IMDb-id player (same class of site
-  // as movy.sx, whose stream API fingerprints clients and answers only its own
-  // origin). Its whole app — player included — runs through the proxy; Tubi
-  // before it stalled on its own ad layer.
-  { id: 'movies', name: 'Movies', url: 'https://vidlink.pro/', color: '#FA541C', icon: '/apps/movies.png' },
+  // The Movies app is Ink's own catalog page (/movies): titles come from a
+  // metadata relay the Worker asks for, and playback runs through the proxy
+  // with the vidlink player — the one player that survives the frame. movy.sx
+  // fingerprints clients and answers only its own origin; Tubi stalls on its
+  // own ad layer.
+  { id: 'movies', name: 'Movies', app: '/movies', color: '#FA541C', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
   // The stranger-chat client is served from Ink itself (`/talk/`), not proxied.

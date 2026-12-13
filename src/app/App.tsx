@@ -9,6 +9,8 @@ import { ButterPack } from './pages/ButterPack'
 import { ButterPacks } from './pages/ButterPacks'
 import { KrillionSource } from './pages/KrillionSource'
 import { default as Nordle } from './pages/Nordle'
+import { default as Strands } from './pages/Strands'
+import StrandsUnlimited from './pages/StrandsUnlimited'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { BacktickNewTab } from './components/BacktickNewTab'
@@ -47,6 +49,7 @@ import { Settings } from './pages/Settings'
 import { SharedChat } from './pages/SharedChat'
 import { SetupNeeded } from './pages/SignIn'
 import { WebBrowser } from './pages/WebBrowser'
+import { MoviesApp } from './pages/MoviesApp'
 
 // PDF libraries are large and only needed on the PDF tools page. Keep them out
 // of the initial chat bundle so opening Ink does not download them first.
@@ -312,6 +315,7 @@ function Gate() {
           {/* A shortcut carries its site in the path, so it survives a dropped
               query string and can never fall back to Google. */}
           <Route path="proxy/*" element={<WebBrowser />} />
+          <Route path="movies" element={<MoviesApp />} />
           <Route path="review" element={<Review />} />
           {/* The dive is the front door, the way krillion.io is: the party
               sits one step in, at /butter/party. */}
@@ -331,6 +335,9 @@ function Gate() {
           <Route path="krillion-source" element={<KrillionSource />} />
           {/* Ink's own Wordle: /nordle is the whole game, like /butter is. */}
           <Route path="nordle" element={<Nordle />} />
+          {/* The Times' Strands, with every puzzle open under /strands/unlimited. */}
+          <Route path="strands" element={<Strands />} />
+          <Route path="strands/unlimited" element={<StrandsUnlimited />} />
           <Route path="room" element={<Room />} />
           <Route path="settings" element={<Settings />} />
         </Route>
@@ -365,3 +372,4 @@ export function App() {
     </QueryClientProvider>
   )
 }
+

@@ -46,6 +46,7 @@ import { conversations } from './routes/conversations'
 import { messages } from './routes/messages'
 import { pages, pageView } from './routes/pages'
 import { player } from './routes/player'
+import { movies } from './routes/movies'
 import { plays } from './routes/plays'
 import { proof } from './routes/proof'
 import { projects } from './routes/projects'
@@ -56,6 +57,7 @@ import { duel } from './routes/duel'
 import { room } from './routes/room'
 import { settings } from './routes/settings'
 import { shares } from './routes/shares'
+import { strands } from './routes/strands'
 import { traffic } from './routes/traffic'
 import { contentOriginCandidates, isContentHost } from '../shared/proxy-origin'
 import { isTalkHost } from '../shared/talk-host'
@@ -1619,10 +1621,12 @@ app.route('/api/traffic', traffic)
 app.route('/api/plays', plays)
 // Streaks and the boards, keyed to the anonymous visitor like the traffic counts.
 app.route('/api/player', player)
+app.route('/api/movies', movies)
 // Today's real Connections board, carried same-origin so the browser never
 // touches the source behind a filter.
 app.route('/api/conections', conections)
 app.route('/api/nordle', nordle)
+app.route('/api/strands', strands)
 // The published page itself: a short random address, no auth, its own policy.
 app.route('/p', pageView)
 // Mounted before the party router: the dive is public and needs no database,
