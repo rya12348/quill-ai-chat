@@ -2719,6 +2719,16 @@ function proxiedFetch(input,init){
         :nativeFetch.call(this,next,uncredentialed(init));
     };
     return call.call(this).then(function(response){
+      if(response.status===403&&!answerLooksLikeChallenge(response)){
+        var retryTarget=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:raw);
+        // The gateway was refused where the visitor's browser may not be: an
+        // API that fingerprints its clients answers the Worker with 403 and a
+        // real browser with the data (Tubi's user-signals endpoint is one).
+        // Ask in person before giving the refusal to the page.
+        return nativeFetch.call(window,retryTarget,uncredentialed(init)).then(function(direct){
+          return direct.status!==403?direct:response;
+        }).catch(function(){return response});
+      }
       if(!answerLooksLikeChallenge(response))return response;
       try{return response.clone().text().then(function(body){
         // A challenge page is small; a proxied answer that is genuinely HTML
