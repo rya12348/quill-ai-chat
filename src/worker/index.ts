@@ -38,6 +38,7 @@ import { butter } from './routes/butter'
 import { butterDive } from './routes/butter-dive'
 import { butterPacks } from './routes/butter-packs'
 import { chat } from './routes/chat'
+import { conections } from './routes/conections'
 import { humanizer } from './routes/humanizer'
 import { localAuth } from './routes/local-auth'
 import { conversations } from './routes/conversations'
@@ -1620,6 +1621,9 @@ app.route('/api/traffic', traffic)
 app.route('/api/plays', plays)
 // Streaks and the boards, keyed to the anonymous visitor like the traffic counts.
 app.route('/api/player', player)
+// Today's real Connections board, carried same-origin so the browser never
+// touches the source behind a filter.
+app.route('/api/conections', conections)
 // The published page itself: a short random address, no auth, its own policy.
 app.route('/p', pageView)
 // Mounted before the party router: the dive is public and needs no database,

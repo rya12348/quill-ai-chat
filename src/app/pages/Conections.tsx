@@ -5,17 +5,7 @@ import { ChallengeBar, ChallengeNotice } from '../components/ChallengeBar'
 import { DailyTabs } from '../components/DailyTabs'
 import { Button } from '../components/ui'
 import { cx } from '../lib/cx'
-import {
-  boardFor,
-  conectionFor,
-  GROUP_COLORS,
-  GROUP_SIZE,
-  MAX_MISTAKES,
-  oneAway,
-  shareText,
-  dayNumber,
-  type BoardWord,
-} from '../../shared/conections'
+import { boardFor, conectionFor, GROUP_COLORS, GROUP_SIZE, MAX_MISTAKES, oneAway, shareText, dayNumber, type Conection, type BoardWord } from '../../shared/conections'
 
 /**
  * Conections: sixteen words, four groups of four, four mistakes.
@@ -56,33 +46,64 @@ function loadProgress(key: string): Progress {
 }
 
 export function Conections() {
-  const puzzle = useMemo(() => conectionFor(), [])
+  // Today's board is the real one, carried same-origin by the Worker; Ink's
+  // own bank answers if the source cannot be reached. It is a tiny same-origin
+  // read, so the page renders a quiet loading line instead of a board that
+  // would be replaced mid-play.
+  const [puzzle, setPuzzle] = useState<Conection | null>(null)
   const day = useMemo(() => dayNumber(), [])
-  const storageKey = `ink-conections:${day}`
 
-  const [progress, setProgress] = useState<Progress>(() => loadProgress(storageKey))
+  const [progress, setProgress] = useState<Progress>(() => EMPTY)
   const [selected, setSelected] = useState<BoardWord[]>([])
   const [salt, setSalt] = useState(0)
   const [toast, setToast] = useState('')
   const [shaking, setShaking] = useState(false)
 
   useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const response = await fetch('/api/conections/today', { credentials: 'same-origin' })
+        if (!response.ok) return
+        const body = (await response.json()) as { puzzle?: unknown }
+        const fetched = body.puzzle as Conection | undefined
+        if (cancelled || !fetched) return
+        setPuzzle(fetched)
+        setProgress(loadProgress(`ink-conections:${day}`))
+      } catch {
+        // Offline: the bank's board still plays.
+        if (!cancelled) {
+          setPuzzle(conectionFor())
+          setProgress(loadProgress(`ink-conections:${day}`))
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [day])
+
+  useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(progress))
+      localStorage.setItem(`ink-conections:${day}`, JSON.stringify(progress))
     } catch {
       // Private mode: the board still plays, it just does not survive a reload.
     }
-  }, [progress, storageKey])
+  }, [progress, day])
 
   const solved = progress.solved
   const finished = solved.length === 4 || progress.lost
   const won = solved.length === 4
 
+  // Until the fetch answers, the bank's board fills the screen — the same
+  // reference every render, so the useMemo below does no extra work.
+  const current = puzzle ?? conectionFor()
+
   /** The board: today's layout, reshuffled on demand, solved words removed. */
   const board = useMemo(() => {
-    const words = boardFor(puzzle, undefined, salt)
+    const words = boardFor(current, undefined, salt)
     return words.filter((tile) => !solved.includes(tile.group))
-  }, [puzzle, salt, solved])
+  }, [current, salt, solved])
 
   const say = useCallback((message: string) => {
     setToast(message)
@@ -137,9 +158,9 @@ export function Conections() {
 
   // Solved groups stay on top however the game ends; a loss reveals only the
   // ones the player never found.
-  const solvedGroups = solved.map((group) => puzzle.groups[group])
+  const solvedGroups = solved.map((group) => current.groups[group])
   const lostGroups = progress.lost
-    ? puzzle.groups.filter((_, group) => !solved.includes(group))
+    ? current.groups.filter((_, group) => !solved.includes(group))
     : []
 
   const share = shareText(day, progress.guesses, won)
@@ -153,15 +174,15 @@ export function Conections() {
         <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-faint">#{day}</span>
       </div>
       <p className="mt-1.5 text-[13px] text-muted">
-        Pick four words that belong together. Four groups hide in the sixteen — the easier ones warm up
-        the harder ones. Four wrong guesses and the board is over.
+        Today's board is the famous one — same sixteen words, same four groups. Pick four that belong
+        together; four wrong guesses and the board is over.
       </p>
       <ChallengeNotice done={finished} />
 
       {/* Solved groups snap out in difficulty color, easiest first. */}
       <div className="mt-4 flex flex-col gap-2" aria-live="polite">
         {[...solvedGroups, ...lostGroups].map((group) => {
-          const color = GROUP_COLORS[puzzle.groups.indexOf(group)]
+          const color = GROUP_COLORS[current.groups.indexOf(group)]
           return (
             <div key={group.title} className="rounded-tile p-3 text-center" style={{ backgroundColor: color }}>
               <p className="text-[12.5px] font-bold uppercase tracking-[0.06em] text-[#121212]">{group.title}</p>
