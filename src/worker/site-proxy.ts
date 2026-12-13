@@ -2686,7 +2686,12 @@ function directoryHost(url){
   try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){return ''}
   for(var i=0;i<list.length;i++){
     var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
-    var match=/\/p\/https?:\/([^/?#]+)\/([^?#]*)/.exec(raw);
+    // A regex source is read twice before the browser sees it: once by this
+    // file's own template literal and once by the shim. A slash written as two
+    // survives both; written as one it arrived as "//p/", which starts a
+    // comment, so the rest of the line never parsed and the frame's whole
+    // script died with "Unexpected token 'if'".
+    var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
     if(!match)continue;
     if(match[2].indexOf(first+'/')!==0)continue;
     return match[1]
