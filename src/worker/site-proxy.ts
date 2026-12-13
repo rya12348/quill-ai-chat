@@ -3267,7 +3267,9 @@ function repairHost(url){
     try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){}
     for(var i=0;first&&i<list.length;i++){
       var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
-      var match=/\/p\/https?:\/([^/?#]+)\/([^?#]*)/.exec(raw);
+      // Same escape as directoryHost above, for the same reason: this regex is
+    // read once by the template literal and once by the shim.
+    var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
       if(match&&match[2].indexOf(first+'/')===0)return new URL(url.pathname+url.search+url.hash,'https://'+match[1])
     }
     if(!siteOrigin)return url;
