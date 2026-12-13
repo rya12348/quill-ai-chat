@@ -2185,6 +2185,13 @@ window.open=function(url){
   if(!url)return nativeOpen.apply(window,arguments);
   var next;try{next=new URL(url,document.baseURI)}catch(_){return nativeOpen.apply(window,arguments)}
   if(!isHttp(next)||isProxy(next))return nativeOpen.apply(window,arguments);
+  // A different host asking for a window is an ad's popup — the movie site's
+  // player opens one on every Play. Routing it through the gateway navigated
+  // THIS frame to the ad, which rendered as a blank white page over the movie.
+  // The site's own destinations stay in the frame (a game's next level, a
+  // search); everything else becomes a real popup, which a blocked popup
+  // simply swallows — exactly right for an ad.
+  if(next.origin!==origin)return nativeOpen.apply(window,arguments);
   open(next);
   return null;
 };
@@ -2197,6 +2204,12 @@ window.addEventListener('click',function(event){
   if(!href||href.charAt(0)==='#'||link.hasAttribute('download')||link.hasAttribute('data-stet-external'))return;
   var url;try{url=new URL(href,document.baseURI)}catch(_){return}
   if(!isHttp(url))return;
+  // A link to another host is not this page's business: hand it to a real
+  // popup (which the popup blocker swallows when it is an ad) rather than
+  // navigating the proxied frame away from what the person was doing — the
+  // default action would walk the frame straight out of the proxy onto the
+  // real domain, which is exactly what a network filter reads.
+  if(url.origin!==origin){event.preventDefault();event.stopPropagation();try{nativeOpen.call(window,url.href)}catch(error){}return}
   event.preventDefault();event.stopPropagation();open(url);
 },true);
 window.addEventListener('click',function(event){
