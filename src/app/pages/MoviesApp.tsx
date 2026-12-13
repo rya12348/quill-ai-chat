@@ -26,35 +26,35 @@ type Playing = { id: string; title: string; src: string; servers: Server[]; inde
  * fetch its player page; several other embed services refuse a datacenter
  * IP before their player even loads.
  */
-const openTmdb = async (type: 'movie' | 'series', imdbId: string): Promise<string | null> => {
+const openTmdb = async (imdbId: string): Promise<string | null> => {
   try {
     const response = await fetch(`/api/movies/tmdb/${imdbId}`, { credentials: 'same-origin' })
     if (!response.ok) return null
     const body = (await response.json().catch(() => null)) as { tmdb?: string } | null
     if (!body?.tmdb) return null
-    return type === 'series'
-      ? `https://vidsrc.su/embed/tv/${body.tmdb}/1-1`
-      : `https://vidsrc.su/embed/movie/${body.tmdb}`
+    return body.tmdb
   } catch {
     return null
   }
 }
 
 async function serversFor(type: 'movie' | 'series', id: string): Promise<Server[]> {
-  const canonical = await openTmdb(type, id)
+  const tmdb = await openTmdb(id)
   if (type === 'series') {
     return [
-      ...(canonical ? [{ url: canonical }] : []),
+      ...(tmdb ? [{ url: `https://vidsrc.su/embed/tv/${tmdb}/1-1` }] : []),
       { url: `https://vidsrc.su/embed/tv/${id}/1-1` },
-      { url: `https://vidlink.pro/tv/${id}` },
+      ...(tmdb ? [{ url: `https://vidlink.pro/tv/${tmdb}` }] : []),
       { url: `https://videostr.net/embed/tv/${id}/1-1` },
     ]
   }
   return [
-    ...(canonical ? [{ url: canonical }] : []),
+    ...(tmdb ? [{ url: `https://vidsrc.su/embed/movie/${tmdb}` }] : []),
     { url: `https://vidsrc.su/embed/movie?imdb=${id}` },
-    { url: `https://vidlink.pro/movie/${id}` },
-    { url: `https://videostr.net/embed/movie/${id}` },
+    // vidlink indexes by TMDB id; an IMDb id lands on "couldn't find
+    // this content".
+    ...(tmdb ? [{ url: `https://vidlink.pro/movie/${tmdb}` }] : []),
+    ...(tmdb ? [{ url: `https://videostr.net/embed/movie/${tmdb}` }] : []),
     { url: `https://www.2embed.cc/embed/${id}` },
   ]
 }
