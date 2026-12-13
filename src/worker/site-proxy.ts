@@ -2520,6 +2520,11 @@ function addNetworkShim(html: string, proxyUrl: string, siteOrigin: string): str
 var proxy=${JSON.stringify(proxyUrl)};
 var siteOrigin=${JSON.stringify(siteOrigin)};
 var appOrigin=new URL(proxy).origin;
+// The genuine popup opener, captured before Ink's own navigation shim replaces
+// window.open: the verification popup for a challenge wall must show the wall
+// itself, top-level at the API's host, not a proxied copy of it.
+var nativeWindowOpen=window.open;
+var challengeWindows={};
 // Ink's own asset and capability paths belong to this origin even when a tag
 // writes them root-relative: the document's <base> is the site's host, so
 // resolving one there would send the request to the site, which answers with
@@ -2619,6 +2624,46 @@ var challengeWindows={};
 // call can succeed. It fires only on a proxied answer that looks like a
 // challenge, so ordinary proxied traffic never splits.
 var challengeProbe=/^text\\/html/i;
+// The wall: open the challenge in a small top-level window where the checkbox
+// works, poll the direct call, and give every waiting caller the answer once
+// the clearance cookie lands. If the popup is blocked (no user activation left
+// by the time the wall was met), a banner asks for one click.
+function challengeVerifyBanner(href){
+  if(document.getElementById('ink-verify-banner'))return;
+  var bar=document.createElement('div');
+  bar.id='ink-verify-banner';
+  bar.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483647;background:#17171c;color:#fff;padding:12px 18px;border-radius:12px;font:14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45);display:flex;gap:14px;align-items:center';
+  var label=document.createElement('span');label.textContent='This video needs a quick check.';
+  var btn=document.createElement('button');btn.textContent='Verify';
+  btn.style.cssText='background:#fff;color:#111;border:0;border-radius:8px;padding:6px 14px;font:600 14px system-ui,sans-serif;cursor:pointer';
+  btn.onclick=function(){try{nativeWindowOpen.call(window,href,'ink-verify','width=460,height=650')}catch(error){}bar.remove()};
+  bar.appendChild(label);bar.appendChild(btn);
+  (document.body||document.documentElement).appendChild(bar);
+}
+function challengeSolve(target,fallback){
+  var u;try{u=new URL(target,location.href)}catch(error){fallback();return}
+  var opened=challengeWindows[u.origin];
+  if(!opened||opened.closed){
+    try{opened=nativeWindowOpen.call(window,u.href,'ink-verify','width=460,height=650')}catch(error){opened=null}
+    if(!opened)challengeVerifyBanner(u.href);
+    challengeWindows[u.origin]=opened;
+  }
+  return new Promise(function(resolve){
+    var tries=0;
+    var poll=setInterval(function(){
+      tries++;
+      if(tries>300){clearInterval(poll);fallback();return}
+      nativeFetch.call(window,target,uncredentialed()).then(function(fresh){
+        if(!answerLooksLikeChallenge(fresh)){
+          clearInterval(poll);
+          var w=challengeWindows[u.origin];
+          if(w&&!w.closed){try{w.close()}catch(error){}}
+          resolve(fresh);
+        }
+      }).catch(function(){/* still walled; keep polling */});
+    },2000);
+  });
+}
 function answerLooksLikeChallenge(response){
   var type=response.headers&&response.headers.get?String(response.headers.get('content-type')||''):'';
   if(!challengeProbe.test(type))return false;
@@ -2642,33 +2687,19 @@ function proxiedFetch(input,init){
         // (an RSS document, a JSON parse gone odd) stays untouched unless the
         // body carries the challenge signature.
         if(body.length>20000||!/(?:cf-|challenge|just a moment|enable javascript)/i.test(body))return response;
-        return native.call(this,typeof input==='string'?input:input,init).then(function(direct){
-          // The direct retry answers for the cases where only the gateway's
+        var directTarget=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:next);
+        return native.call(this,directTarget,init).then(function(direct){
+          // The direct retry answers the cases where only the gateway's
           // address is the problem. When the wall also stands in this browser
           // — the API challenges everything not on its own origin — the call
           // needs a human at Cloudflare's checkbox, so offer that.
           if(!answerLooksLikeChallenge(direct))return direct;
-          var target=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:next);
-          return new Promise(function(resolve){
-            var u;try{u=new URL(target,location.href)}catch(error){resolve(direct);return}
-            var existing=challengeWindows[u.origin];
-            if(!existing||existing.closed){
-              try{challengeWindows[u.origin]=nativeOpen.call(window,u.href,'ink-verify','width=440,height=640')}catch(error){}
-            }
-            var tries=0;
-            var poll=setInterval(function(){
-              tries++;
-              if(tries>150){clearInterval(poll);resolve(direct);return}
-              nativeFetch.call(window,target,uncredentialed(init)).then(function(fresh){
-                if(!answerLooksLikeChallenge(fresh)){
-                  clearInterval(poll);
-                  var w=challengeWindows[u.origin];
-                  if(w&&!w.closed){try{w.close()}catch(error){}}
-                  resolve(fresh);
-                }
-              }).catch(function(){/* still walled; keep polling */});
-            },2000);
-          });
+          return challengeSolve(directTarget,function(){return direct});
+        },function(){
+          // The blocked call rejects outright (the challenge answer carries no
+          // CORS allowance, so the browser hides it) — that is exactly the
+          // walled case, and the only way through is in person.
+          return challengeSolve(directTarget,function(){throw new TypeError('Failed to fetch')});
         });
       })}catch(error){return response}
     });
