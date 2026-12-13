@@ -546,11 +546,16 @@ const MAX_REWRITE_BYTES = 4_000_000
  * the way out, so they get an hour rather than a week; documents stay `no-store`.
  */
 const ASSET_CACHE = 'private, max-age=604800, immutable'
-// Three days, not one. The address holds the capability token, so a new preview
-// session gets a new URL and can never read an older copy; the only thing the
-// short life bought was a repeat play of the same game re-downloading its
-// scripts and styles through the Worker, one counted request each.
-const REWRITTEN_CACHE = 'private, max-age=259200, immutable'
+// One hour, not three days, and never `immutable`. The address holds the
+// capability token, so a new preview session gets a new URL — but the CONTENT
+// behind a given URL is the Worker's own rewrite of the site's file, and that
+// changes every time Ink's proxy code ships. An immutable long cache made
+// every proxy fix take days to reach a browser that had already visited
+// (a Next.js runtime served before the chunk-root fix kept a site dead for
+// three days no matter what the Worker sent afterwards). An hour bounds how
+// stale a rewritten file can be while still sparing a repeat play most of
+// its requests.
+const REWRITTEN_CACHE = 'private, max-age=3600, must-revalidate'
 // `application/octet-stream` is in the first list on purpose: a game engine's
 // data files are usually served as a bare binary, not as wasm or an image, and
 // those are the largest things a WebGL game asks for. A day for code, a week for
@@ -995,6 +1000,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
       if (CACHEABLE_ASSET_TYPE.test(type)) headers['cache-control'] = ASSET_CACHE
       else if (REWRITTEN_ASSET_TYPE.test(type)) headers['cache-control'] = REWRITTEN_CACHE
       else if (DATA_ASSET_TYPE.test(type) && namedFile(target)) headers['cache-control'] = DATA_CACHE
+      else if (/text\/html/i.test(type)) headers['cache-control'] = 'private, no-store'
     }
     return new Response(result.stream, { status: result.status, headers })
   } catch (error) {
