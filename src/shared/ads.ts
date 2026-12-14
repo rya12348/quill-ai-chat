@@ -88,14 +88,19 @@ export function rewardedVideoOn(): boolean {
 /**
  * The network tags this build loads.
  *
- * Empty: no banner and no pop unit loads. The sponsored click-through behind
- * a Play press is a different path and stays: Ink earns on the sponsor link and
- * its smartlink, not on a card or a strip over the page.
+ * One: Monetag's in-page push card. It is the only format that pays on the page
+ * view itself, it drops a corner card instead of taking a click, and it cannot
+ * hijack a Play press the way an OnClick popunder did. With every tag off, the
+ * account went from 795 impressions a day to 30 and its revenue to zero, so the
+ * per-page-view card is what the shelf loads.
+ *
+ * The vignette and the social bar stay off: the vignette hides the shelf, and
+ * the social bar earned little for the space.
  *
  * Every entry keeps its place in `AD_NETWORK_TAGS` and its loader in
- * `ad-tags.ts`. Add an id here to load that unit again; nothing else changes.
+ * `ad-tags.ts`. Add an id here to load that unit too; nothing else changes.
  */
-export const NETWORK_BANNER_IDS: readonly string[] = []
+export const NETWORK_BANNER_IDS: readonly string[] = ['monetag-inpage-push']
 
 /** True when a tag in `AD_NETWORK_TAGS` may load in this build. */
 export function networkTagOn(tag: AdNetworkTag): boolean {
