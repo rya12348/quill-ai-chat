@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 
 import { HUMANIZER_MAX_CHARS, HUMANIZER_MIN_CHARS, HUMANIZER_VOICE_MAX_CHARS, HUMANIZER_VOICE_MIN_CHARS } from '../../shared/config'
 import type { HumanizerLength, HumanizerPurpose, HumanizerStrength, HumanizerTone } from '../../shared/types'
+import { NativeAdCard } from '../components/AdUnit'
 import { Button, useToast } from '../components/ui'
 import { refreshAdTagsForSection } from '../lib/ad-tags'
 import { useHumanize } from '../lib/api'
@@ -477,6 +478,11 @@ export function Humanizer() {
             )}
           </section>
         </div>
+
+        {/* A finished pass is a new screen, and this page carried no Adsterra
+            unit at all. It sits below the two panels, so the card never comes
+            between a person and the box they opened the page to use. */}
+        <NativeAdCard className="mt-4 px-1" />
 
         {notice ? (
           <div role="status" className="mt-3 flex items-start gap-2 rounded-control border border-warning/25 bg-warning-soft px-3 py-2 text-[12.5px] leading-relaxed text-warning">

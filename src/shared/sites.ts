@@ -31,6 +31,7 @@ export const INK_SITES: InkSite[] = [
   // library is free, legal and serves ordinary video files, which play.
   { id: 'movies', name: 'Movies', url: 'https://publicdomainmovie.net/', color: '#FA541C', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
+  { id: 'florr', name: 'florr.io', url: 'https://florr.io/', color: '#2FA84F' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
   // The stranger-chat client is served from Ink itself (`/talk/`), not proxied.
   // Its own page is a static file whose only outside call is a websocket to the

@@ -88,9 +88,9 @@ export function rewardedVideoOn(): boolean {
 /**
  * The network tags this build loads.
  *
- * Empty: no banner and no pop unit loads. The push card, the vignette and the
- * social bar all show on their own and cannot be taken off a page once they
- * appear, so Ink loads none of them.
+ * Empty: no banner and no pop unit loads. The sponsored click-through behind
+ * a Play press is a different path and stays: Ink earns on the sponsor link and
+ * its smartlink, not on a card or a strip over the page.
  *
  * Every entry keeps its place in `AD_NETWORK_TAGS` and its loader in
  * `ad-tags.ts`. Add an id here to load that unit again; nothing else changes.
