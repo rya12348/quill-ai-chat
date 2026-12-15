@@ -322,6 +322,15 @@ function page(game: CatalogGame): string {
           navigator.clipboard.writeText(url).then(function () { share.textContent = 'Link copied' }).catch(function () {})
         })
         button.addEventListener('click', function () {
+          // The Play press is the one click a visitor already decided to make,
+          // so it opens the sponsor in a new tab exactly as the arcade's game
+          // gate does. Asking for the tab inside the click handler keeps the
+          // browser's user gesture; a refused popup leaves the page as it was.
+          try {
+            window.open(${JSON.stringify(ADSTERRA_OFFER_PATH)}, '_blank', 'noopener,noreferrer')
+          } catch (error) {
+            // The browser refused the tab: the game still loads below.
+          }
           // Pressing Play is this document's second page view: the visit
           // arrived on the game's own page, and Play hands the screen over to
           // the game. Monetag's in-page push spends one card per script load,
@@ -486,6 +495,7 @@ function indexPage(): string {
       <ul class="grid">${items}</ul>
     </main>
     <footer>Ink · <a href="/">every app and game</a></footer>
+    ${TAG_SCRIPTS}
   </body>
 </html>
 `
@@ -541,6 +551,7 @@ function genrePage(category: string, games: CatalogGame[]): string {
       <ul class="grid">${others}</ul>
     </main>
     <footer>Ink · <a href="/">every app and game</a> · <a href="/play/">all ${CATALOG.length.toLocaleString()} games</a></footer>
+    ${TAG_SCRIPTS}
   </body>
 </html>
 `
