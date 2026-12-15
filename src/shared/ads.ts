@@ -88,16 +88,23 @@ export function rewardedVideoOn(): boolean {
 /**
  * The network tags this build loads.
  *
- * Two of the three are on: Monetag's in-page push card and Adsterra's social
- * bar. Both pay on a page view instead of a click — the push card is a small
- * card in a corner, the social bar a strip along the edge — so neither takes a
- * Play press, and together they are the money that arrives without a click.
+ * Two: Monetag's in-page push card, and Adsterra's social bar.
  *
- * The vignette (zone 12416625) stays off. It covers the page for a moment and
- * hides the shelf, and the shelf is where a visit turns into a game.
+ * The push card is the one format that pays on the page view itself: it drops a
+ * corner card instead of taking a click, so it cannot hijack a Play press. With
+ * every tag off, the account went from 795 impressions a day to 30 and its
+ * revenue to zero.
  *
- * A tag not named here keeps its entry in `AD_NETWORK_TAGS` and its loader in
- * `ad-tags.ts`. Add its id to this list to load it again; nothing else changes.
+ * The social bar is the one unit that still takes a click for the account, which
+ * is what a day of 127 impressions and no clicks was missing. It is a strip at
+ * the edge of the page, not a frame in the layout, so an empty response leaves
+ * the shelf as it was.
+ *
+ * The vignette stays off: it covers the shelf, and a pop-up is what the shelf
+ * was asked to lose.
+ *
+ * Every entry keeps its place in `AD_NETWORK_TAGS` and its loader in
+ * `ad-tags.ts`. Add an id here to load that unit too; nothing else changes.
  */
 export const NETWORK_BANNER_IDS: readonly string[] = ['monetag-inpage-push', 'adsterra-social-bar']
 

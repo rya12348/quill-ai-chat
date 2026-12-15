@@ -46,11 +46,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   </head>
   <body>
-    <!-- Monetag OnClick (zone 12398538) used to sit here and it clickjacked the
-         page: with `window.open` replaced by a stub it still took the whole tab to
-         its smartlink on the first click, so pressing Play on a game left Ink
-         instead of starting the game. The paid click now comes only from Ink's own
-         `/go/offer`, which cannot navigate this tab. -->
+    <!-- No network ad script loads here any more: no banner, no push card and no
+         pop. Monetag OnClick (zone 12398538) used to sit here and it clickjacked
+         the page, taking the whole tab to its smartlink on the first click. -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -17,20 +17,12 @@
  *   its version hash: 1,500 pages must not land in every visitor's cache, and a
  *   regenerated page must not rotate the shell's cache name.
  *
- * The ad block is the native card the shelf uses, in Adsterra's own container
- * and with Adsterra's own tag, plus the per-page-view tag, each loaded from the
- * network's own host. The 300×250 it replaces earned $0.00 on 381 impressions
- * in five days while the native card earned $18.58 CPM on 24, and a stranger
- * who arrived by searching for a game's name is the only visitor these pages
- * will ever have: sending them to the unit that pays nothing is throwing away
- * the whole point of generating them. The
- * unit sits directly under the game's stage, because below the fold it is the
- * same $0.00 unit with extra scrolling.
- *
- * The game itself is still behind the Play press and the sponsor link is
- * `/go/offer2` (Adsterra) on this origin, so a crawler and a bounced visit cost
- * nothing. The static page cannot rotate between the two networks, so it takes
- * the one that pays more.
+ * These pages carry the same network tags the shelf loads, and no pop unit: a
+ * game page is where most visits land, so a unit that is on the shelf and not
+ * here is a unit nobody sees. The paid elements are those tags and the sponsor
+ * link to `/go/offer2` (Adsterra) on this origin, behind the Play press. That is
+ * the smartlink, so a crawler and a bounced visit cost nothing. The static page
+ * cannot rotate between the two networks, so it takes the one that pays more.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -50,6 +42,22 @@ import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
 const PAGE_VIEW_TAG = AD_NETWORK_TAGS.find((tag) => tag.perPageView && networkTagOn(tag))
 
 /**
+ * Every tag the shelf loads, on the pages a search sends people to.
+ *
+ * These pages used to carry the per-page-view tag alone. A game page is where
+ * most visits land, so the unit that takes a click — the social bar — was on
+ * the shelf and nowhere a visitor actually arrived: two days of impressions and
+ * no clicks. The list is the same one `NETWORK_BANNER_IDS` turns on, so a unit
+ * is on or off on every page Ink serves, not just the app shell.
+ */
+const TAG_SCRIPTS = AD_NETWORK_TAGS.filter(networkTagOn)
+  .map(
+    (tag) =>
+      `<script async data-cfasync="false" src="${tag.src}" data-ink-ad-tag="${tag.id}"${tag.zone ? ` data-zone="${tag.zone}"` : ''}></script>\n    `,
+  )
+  .join('')
+
+/**
  * The native card, only while the shelf shows one.
  *
  * These pages are static, so the switches in `src/shared/ads.ts` never reached
@@ -60,9 +68,8 @@ const NATIVE_BANNER = BANNER_ADS
   ? `<div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>
         <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>`
   : ''
-const PAGE_VIEW_TAG_SCRIPT = PAGE_VIEW_TAG
-  ? `<script async data-cfasync="false" src="${PAGE_VIEW_TAG.src}" data-ink-ad-tag="${PAGE_VIEW_TAG.id}"${PAGE_VIEW_TAG.zone ? ` data-zone="${PAGE_VIEW_TAG.zone}"` : ''}></script>\n    `
-  : ''
+/** The per-page-view tag's id, so the Play press asks that one for a card. */
+const PAGE_VIEW_TAG_ID = PAGE_VIEW_TAG ? PAGE_VIEW_TAG.id : ''
 
 import { CATALOG, gameFrameUrl, gameThumbUrl, gameSourceUrl, type CatalogGame } from '../src/shared/games'
 
@@ -278,7 +285,7 @@ function page(game: CatalogGame): string {
         ${NATIVE_BANNER}
         <a class="offer" href="${ADSTERRA_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
       </div>
-    ${PAGE_VIEW_TAG_SCRIPT}
+    ${TAG_SCRIPTS}
 
       <h2>About ${escapeHtml(name)}</h2>
       <p>${escapeHtml(own ?? about(game, name))}</p>
@@ -323,7 +330,7 @@ function page(game: CatalogGame): string {
           // while the tab is hidden.
           if (!askedForCard && document.visibilityState === 'visible') {
             askedForCard = true
-            var first = document.querySelector('script[data-ink-ad-tag]')
+            var first = document.querySelector('script[data-ink-ad-tag="' + ${JSON.stringify(PAGE_VIEW_TAG_ID)} + '"]')
             if (first) {
               var again = document.createElement('script')
               again.async = true

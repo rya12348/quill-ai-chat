@@ -1,5 +1,4 @@
 import { rewritePokiUrls } from './poki-game'
-import { ASSET_VERSION } from '../shared/build-stamp'
 import { attachSessionCookies, captureSessionCookies } from './proxy-session'
 
 // Live-site builds are fetched on the server and shown from Ink's origin.
@@ -17,54 +16,14 @@ const FETCH_TIMEOUT = 20_000
 // applies to the forty requests that follow.
 const PAGE_TIMEOUT = 30_000
 const PROXY_TOKEN = /^[a-f0-9]{48}$/
-// A gateway that admits only the site's own exact origin — movy.sx's stream
-// API sits behind exactly such a rule — also distinguishes www from the bare
-// apex, and the address a person types is often the apex. The canonical
-// origin is whatever the site's own redirect chain lands on.
-export async function canonicalSiteUrl(raw: string): Promise<string | undefined> {
-  const first = normalizeSiteUrl(raw)
-  if (!first) return undefined
-  try {
-    const probe = await fetch(first, {
-      method: 'GET',
-      redirect: 'follow',
-      headers: { 'user-agent': SITE_USER_AGENT },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT),
-    })
-    await probe.body?.cancel()
-    if (!/^https?:/i.test(probe.url)) return first
-    const landed = new URL(probe.url)
-    if (landed.protocol !== 'http:' && landed.protocol !== 'https:') return first
-    if (landed.username || landed.password) return first
-    landed.hash = ''
-    return normalizeSiteUrl(landed.href) ?? first
-  } catch {
-    return first
-  }
-}
 const HTML_TYPE = /text\/html|application\/xhtml\+xml/i
 const PRIVATE_HOST = /^(?:localhost|.*\.localhost|.*\.local|.*\.internal|.*\.home\.arpa|.*\.lan|.*\.intranet)$/i
 // Wildcard DNS services can resolve a public-looking name to loopback/private
 // space. The Worker cannot inspect the DNS answer, so refuse the known helpers.
 const PRIVATE_DNS_SUFFIX = /(?:^|\.)(?:nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me|vcap\.me)$/i
 const TRANSIENT_REDIRECTS = new Set([301, 302, 303, 307, 308])
-// Sites fingerprint the client beyond the User-Agent string: Chrome's brand
-// GREASE list, the platform hint and the request's own metadata are compared
-// against the version the UA claims. A UA of one Chrome with client hints of
-// another is a contradiction no real browser produces, and bot protection
-// (Cloudflare, Akamai, DataDome) reads exactly that contradiction. Everything
-// here therefore names the same version, and one place changes it.
-const SITE_BROWSER_VERSION = '131'
 const SITE_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-const SITE_CH_UA = `"Google Chrome";v="${SITE_BROWSER_VERSION}", "Chromium";v="${SITE_BROWSER_VERSION}", "Not_A Brand";v="24"`
-// A visitor's User-Agent and client hints are theirs, but not every one of them
-// describes a person browsing: an automation suite announces itself on purpose,
-// and a site that checks for it is meant to work. Forwarding that string would
-// have the proxy declared a bot and refused - reddit.com answers exactly that
-// UA with a 403 - so an automated one is presented as what it is pretending to
-// be: the browser it is driving.
-const AUTOMATED_AGENT = /(?:headless|phantomjs|puppeteer|playwright|selenium|webdriver|electron|node|curl|wget|python|python-requests|go-http-client|java\/|axios)/i
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
 
 export class SiteError extends Error {
   constructor(
@@ -317,11 +276,7 @@ export function assetProxyPath(proxyUrl: string, raw: string): string | undefine
   // it unchanged sent `lang=en&amp;modules=…` to the site, which answered an
   // empty stylesheet: a wiki article loaded without its CSS.
   const search = url.search.replace(/&amp;/gi, '&')
-  // The content behind this address is Ink's rewrite of the site's file, so it
-  // changes whenever the proxy code ships. Version the address with the build
-  // so a browser that cached an older rewrite can never serve it again.
-  const version = `v=${ASSET_VERSION}`
-  return `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${search ? `?q=${encodeURIComponent(search.slice(1))}&${version}` : `?${version}`}`
+  return `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${search ? `?q=${encodeURIComponent(search.slice(1))}` : ''}`
 }
 
 export type SiteAsset = {
@@ -333,19 +288,17 @@ export async function fetchSiteAsset(
   target: string,
   abort?: AbortSignal,
   token?: string,
-  reader?: Request,
 ): Promise<SiteAsset> {
   let current = normalizeSiteUrl(target)
   if (!current) throw new SiteError(400, 'That asset is not on a public website.')
   const signal = abort ? AbortSignal.any([abort, AbortSignal.timeout(FETCH_TIMEOUT)]) : AbortSignal.timeout(FETCH_TIMEOUT)
   try {
     for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
-      // The reader's own Accept says what the file is for, and a CDN picks the
-      // modern format from it: keeping it is both faster and less remarkable
-      // than a fixed "*/*" from every reader at once.
-      const headers = clientHeaders(reader, '')
-      if (!headers.has('accept')) headers.set('accept', '*/*')
-      headers.delete('sec-fetch-dest')
+      const headers = new Headers({
+        accept: '*/*',
+        'accept-language': 'en-US,en;q=0.9',
+        'user-agent': SITE_USER_AGENT,
+      })
       // An asset that the site serves only to a signed-in visitor (a session
       // token in a cookie, a consent flag) needs the same jar the page uses.
       if (token) attachSessionCookies(token, new URL(current), headers)
@@ -515,131 +468,33 @@ export type SiteStream = {
   contentType: string
 }
 
-/**
- * Serve a file from the Worker's own copy when one is kept for its address.
- *
- * A request that carries no credentials and asks for no range is the same for
- * everyone, so the copy is the answer: nothing upstream, nothing counted beyond
- * the request the browser already made, and the page opens on a warm edge. A
- * document is never answered from here - it goes through the page cache, which
- * rewrites it - and neither is a HEAD or a POST.
- */
-export async function readCachedAsset(target: string, request: Request): Promise<SiteAsset | null> {
-  if (request.method !== 'GET') return null
-  if (request.headers.get('cookie') || request.headers.get('authorization')) return null
-  if (request.headers.get('range')) return null
-  if (request.headers.get('cache-control')?.includes('no-cache')) return null
-  const next = normalizeSiteUrl(target)
-  if (!next || !assetShareable(next, 'GET', request)) return null
-  const stored = await cachedAsset(next)
-  if (!stored || stored instanceof Response) return null
-  if (!contentShape(stored.contentType)) return null
-  if (!assetCopyUsable(next, stored)) return null
-  return { body: stored.body, contentType: stored.contentType }
-}
-
-/**
- * The picture at this address, taken from the site itself or, when the site
- * refuses the Worker, from its archive.
- *
- * This is the second chance a broken image tag has (see pictureFallback). It is
- * not a general proxy: only an address that names a picture this proxy already
- * tried to load is honoured.
- */
-export async function fetchArchivedPicture(target: string, abort?: AbortSignal): Promise<SiteAsset> {
-  const next = normalizeSiteUrl(target)
-  if (!next) throw new SiteError(400, 'That picture is not on a public website.')
-  if (!IMAGE_PATH.test(safePath(next))) throw new SiteError(400, 'That address is not a picture.')
-  const signal = abort ? AbortSignal.any([abort, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000)
-  const kept = await cachedAsset(next, true)
-  if (kept && kept instanceof Response && assetCopyUsable(next, kept)) {
-    return { body: await kept.arrayBuffer(), contentType: kept.headers.get('content-type') ?? 'application/octet-stream' }
-  }
-  const archived = await archivePicture(next, signal)
-  if (archived) {
-    await storeAsset(next, archived.body, archived.contentType)
-    return { body: archived.body, contentType: archived.contentType }
-  }
-  throw new SiteError(502, 'That picture could not be loaded.')
-}
-
-export async function fetchSiteStream(target: string, request: Request, token?: string, siteOrigin?: string): Promise<SiteStream> {
+export async function fetchSiteStream(target: string, request: Request, token?: string): Promise<SiteStream> {
   const next = normalizeSiteUrl(target)
   if (!next) throw new SiteError(400, 'That address is not on a public website.')
-  // The invoke_layer kit (tagivi) is the ad network behind the movie embeds:
-  // it plants the invisible full-frame click catchers that eat the play
-  // button, the container-<uuid> iframes, and the popup tabs. The players
-  // never depend on it, so the proxy answers the kit's script with an empty
-  // file and the layer never exists to fight.
-  const kitHost = new URL(next).hostname
-  if (kitHost === 'tagivi.com' || kitHost.endsWith('.tagivi.com')) {
-    return {
-      stream: null,
-      status: 200,
-      headers: new Headers({ 'content-type': 'application/javascript; charset=utf-8' }),
-      contentType: 'application/javascript; charset=utf-8',
-    }
-  }
   const method = request.method.toUpperCase()
   if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].includes(method)) {
     throw new SiteError(405, 'That request method is not allowed.')
   }
-  const headers = clientHeaders(request, 'empty')
+  const headers = new Headers()
   request.headers.forEach((value, name) => {
     const key = name.toLowerCase()
     if (BLOCKED_REQUEST_HEADERS.has(key) || key.startsWith('sec-')) return
-    if (ECHOED_CLIENT_HEADERS.has(key)) return
     headers.set(key, value)
   })
-  // What a fetch() from the site's own page says about itself: the destination
-  // is a type the browser cannot name ("empty"), and the mode is "cors". A
-  // destination the page did not send is a header it never wrote.
-  if (!request.headers.get('sec-fetch-dest')) {
-    headers.delete('sec-fetch-dest')
-    headers.set('sec-fetch-dest', 'empty')
-  }
-  if (!headers.has('sec-fetch-mode') && method !== 'GET' && method !== 'HEAD') headers.set('sec-fetch-mode', 'cors')
+  if (!headers.has('user-agent')) headers.set('user-agent', SITE_USER_AGENT)
   const body =
     method === 'GET' || method === 'HEAD' ? undefined : await request.arrayBuffer()
   if (body && body.byteLength > MAX_ASSET_BYTES) throw new SiteError(413, 'That request is too large to preview.')
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(FETCH_TIMEOUT)])
   let current = next
   try {
-    let refusal = 0
-    let warmed = false
     for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
-      // A browser fetch from the site's own page carries its Origin header
-      // (cross-origin) and the page's Referer. The Worker used to strip Origin
-      // and point Referer at the API's own host, so a gateway that admits only
-      // the site's own origin — movy.sx's stream API sits behind exactly such
-      // a rule — answered the Worker with a challenge no browser ever sees.
-      // Send what the site's own page would send.
-      const currentOrigin = new URL(current).origin
-      if (siteOrigin && currentOrigin !== siteOrigin) {
-        headers.set('origin', siteOrigin)
-        headers.set('referer', siteOrigin + '/')
-      } else {
-        headers.set('referer', currentOrigin + '/')
-        if (method === 'GET' || method === 'HEAD') headers.delete('origin')
-        else headers.set('origin', currentOrigin)
-      }
-      // The destination changes as the request walks a redirect chain: the
-      // first hop is whatever the page asked for, a later hop is a navigation.
-      // Sending the page's own "script" hint on a redirect is a shape no
-      // browser produces.
-      if (method === 'GET') headers.set('sec-fetch-dest', redirect === 0 ? destination(request) : 'empty')
+      headers.set('referer', new URL(current).origin + '/')
+      if (method === 'GET' || method === 'HEAD') headers.delete('origin')
+      else headers.set('origin', new URL(current).origin)
       if (token) attachSessionCookies(token, new URL(current), headers)
       const response = await fetch(current, { method, headers, body, redirect: 'manual', signal })
       if (token) captureSessionCookies(token, new URL(current), response)
-      // The same warm-up the document route does: a refusal that filled the jar
-      // is a clearance to ask again, once.
-      if ((response.status === 403 || response.status === 429) && !warmed) {
-        warmed = true
-        refusal = response.status
-        await response.body?.cancel()
-        await new Promise((resolve) => setTimeout(resolve, 120))
-        continue
-      }
       if (TRANSIENT_REDIRECTS.has(response.status)) {
         const location = response.headers.get('location')
         await response.body?.cancel()
@@ -656,28 +511,12 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
         continue
       }
       const empty = method === 'HEAD' || response.status === 204 || response.status === 304
-      const contentType = response.headers.get('content-type') ?? 'application/octet-stream'
-      const answer = {
+      return {
         stream: empty ? null : response.body,
-        status: warmed && refusal && !response.ok ? refusal : response.status,
+        status: response.status,
         headers: response.headers,
-        contentType,
+        contentType: response.headers.get('content-type') ?? 'application/octet-stream',
       }
-      // A file the site told every browser it may keep is kept here too, so the
-      // next visit starts with a warm edge instead of a cold upstream request
-      // that the site may refuse. Only a plain GET with no credentials and no
-      // answer of its own lifetime is duplicated.
-      if (
-        !warmed &&
-        response.ok &&
-        !empty &&
-        assetShareable(current, method, request) &&
-        !response.headers.has('set-cookie') &&
-        contentShape(contentType)
-      ) {
-        await keepAsset(current, answer, signal)
-      }
-      return answer
     }
     throw new SiteError(502, 'The site redirected too many times.')
   } catch (error) {
@@ -685,57 +524,6 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
     if (signal.aborted) throw new SiteError(504, 'That request took too long.')
     throw new SiteError(502, 'That request could not be completed.')
   }
-}
-
-/** True when something may keep this answer's bytes for later. */
-function contentShape(contentType: string): boolean {
-  const type = contentType.toLowerCase()
-  if (type.startsWith('text/event-stream') || type.startsWith('multipart/')) return false
-  return /^(?:image|font|audio|video|text)\/|^application\/(?:javascript|json|wasm|x-font|octet-stream|gltf-binary|vnd\.unityweb)/.test(type)
-}
-
-/**
- * Save one answer's bytes without holding the caller's response.
- *
- * The stream is read through a side branch: the caller still gets the whole,
- * unmodified body, and the copy is written only when it finished cleanly, so a
- * half-downloaded file is never kept as if it were the whole.
- */
-async function keepAsset(url: string, answer: SiteStream, _signal: AbortSignal): Promise<void> {
-  if (!answer.stream) return
-  const length = Number(answer.headers.get('content-length') ?? '0')
-  if (length > ASSET_CACHE_MAX_BYTES) return
-  try {
-    const [forStore, forCaller] = answer.stream.tee()
-    answer.stream = forCaller
-    const body = await new Response(forStore).arrayBuffer()
-    if (!body.byteLength || body.byteLength > ASSET_CACHE_MAX_BYTES) return
-    await storeAsset(url, body, answer.contentType)
-  } catch {
-    // A copy that could not be kept costs only the next request's time.
-  }
-}
-
-/**
- * The Sec-Fetch-Dest a browser gives the request this route is forwarding.
- *
- * Taken from the one thing the browser states plainly: what it said it would
- * accept. A page's script asks for JavaScript, its picture for an image, its
- * data call for JSON. Anything unclear is "empty", which is what a browser
- * writes for a fetch() whose purpose it does not know either.
- */
-function destination(request: Request): string {
-  const asked = (request.headers.get('sec-fetch-dest') ?? '').toLowerCase()
-  if (asked && asked !== 'empty') return asked
-  const type = (request.headers.get('content-type') ?? '').toLowerCase()
-  if (type.includes('json')) return 'empty'
-  const accept = (request.headers.get('accept') ?? '').toLowerCase()
-  if (accept.includes('javascript') || accept.includes('ecmascript')) return 'script'
-  if (accept.includes('text/css')) return 'style'
-  if (accept.includes('image/') || accept.includes('image/avif')) return 'image'
-  if (accept.includes('text/html')) return 'document'
-  if (accept.includes('font/')) return 'font'
-  return 'empty'
 }
 
 function encodeText(text: string): ArrayBuffer {
@@ -805,43 +593,6 @@ export function rewriteAssetContent(
       js = js
         .replace(absoluteLiteral, (_match, quote: string, rest: string) => `${quote}${assetBase}${rest}${quote}`)
         .replace(rootLiteral, (_match, quote: string, rest: string) => `${quote}${assetBase}${rest}${quote}`)
-    }
-    // Next.js's client runtime (Turbopack and webpack both) hardcodes its
-    // chunk root as the root-relative string "/_next/" and loads the rest of
-    // its graph from there. Left alone that resolves against this proxy's
-    // origin, where nothing serves it: the chunks the page's own loader
-    // appended worked because they were rewritten to absolute proxy paths,
-    // and then the runtime silently loaded nothing and the page never
-    // hydrated — no error, the movie page's Play button just never woke up.
-    // Point the literal at the proxy's copy of the site so both the runtime's
-    // own loads and its loaded-chunk bookkeeping (it matches on this exact
-    // string) agree with the addresses the HTML already ships.
-    const siteRootPrefix = `${proxyUrl.replace(/\/$/, '')}/p/${target.protocol.slice(0, -1)}/${target.host}/`
-    js = js.replace(/(["'`])\/_next\//g, (_match, quote: string) => `${quote}${siteRootPrefix}_next/`)
-    // A site's data host may ship client modules beside its data, and a script
-    // that fetched the data imports those modules by the data host's absolute
-    // address — a cross-origin import the host answers without the CORS header
-    // a module needs, so the graph dies before the player starts. Route every
-    // quoted address of a known data host through this proxy's copy of it;
-    // same-origin from the frame's side, and its own relative imports resolve
-    // against the proxy path and keep arriving through Ink.
-    for (const dataHost of ['themoviedb.dpdns.org', 'themoviedb.vidsrc.su']) {
-      const dataBase = `${proxyUrl.replace(/\/$/, '')}/p/https/${dataHost}`
-      const hostLiteral = new RegExp(`(["'\`])https://${dataHost.replace(/\./g, '\\.')}((?:/[^"'\`\\s\\\\]*)?)\\1`, 'g')
-      js = js.replace(hostLiteral, (_match, quote: string, rest: string) => `${quote}${dataBase}${rest}${quote}`)
-    }
-    // The data host's client modules sign their data calls with the request's
-    // own pathname, and the player hands them the proxy's — a signature over
-    // /p/https/<host>/… that the host's API answers "invalid signature" to,
-    // because it verifies the real /api/… path. Let the signer's URL-parse
-    // step see the real path again: unwrap this proxy's copy prefix, keeping
-    // the site-relative fallback for relative URLs.
-    const signedPathSeed = 'n=new URL(r).pathname'
-    if (js.includes(signedPathSeed)) {
-      js = js.replace(
-        signedPathSeed,
-        'n=function(u){try{const p=new URL(u),m=p.pathname.match(/\\/p\\/https\\/[^/]+(\\/.*)$/);return m?m[1]:p.pathname}catch(_){const t=u.match(/\\/api\\/tmdb\\/.*/);return t?t[0]:u}}(r)',
-      )
     }
     // FreezeNova's game.js sends an embedded frame to its ad wrapper. Keep the
     // leaderboard helpers, but drop the redirect so the game itself stays up.
@@ -1193,86 +944,29 @@ function endsDocument(chunk: Uint8Array): boolean {
 }
 
 /**
- * What a reader's own browser would have sent, filled in where it sent nothing.
+ * The request a Chrome tab sends when a reader opens a page.
  *
- * A real page load from this proxy arrives with the reader's genuine client
- * hints, its own Accept, Accept-Language and fetch metadata. Replacing them
- * with a fixed invented set made every request through Ink look like one client
- * from one place with one set of preferences, which is the shape of a crawler.
- * Forwarding them keeps the reader's own fingerprint and varies it per reader,
- * so no single signature can be filtered out of the site's answers.
- *
- * Cookies, Origin and authorization are never taken from the browser: the jar
- * holds the session, and a preview host's credentials must not reach a site.
+ * A site's front door often classifies the request before it serves anything:
+ * no client hints or fetch metadata can mean a bot, so the page is refused with
+ * a 403 even though the request is a real page load. These are the headers the
+ * browser itself would have sent, so the site answers with the page it gives a
+ * reader.
  */
-const ECHOED_CLIENT_HEADERS = new Set([
-  'user-agent',
-  'accept',
-  'accept-language',
-  'sec-ch-ua',
-  'sec-ch-ua-mobile',
-  'sec-ch-ua-platform',
-  'sec-ch-ua-platform-version',
-  'sec-ch-ua-arch',
-  'sec-ch-ua-bitness',
-  'sec-ch-ua-model',
-  'sec-ch-ua-full-version',
-  'sec-ch-ua-full-version-list',
-  'sec-fetch-site',
-  'sec-fetch-mode',
-  'sec-fetch-user',
-  'device-memory',
-  'dnt',
-])
-
-function clientHeaders(reader?: Request | undefined, destination = 'document'): Headers {
-  const headers = new Headers()
-  reader?.headers.forEach((value, name) => {
-    const key = name.toLowerCase()
-    if (!ECHOED_CLIENT_HEADERS.has(key)) return
-    // A header is a string; a multi-megabyte one is not a hint.
-    if (value.length > 1_000) return
-    headers.set(key, value)
+function pageRequestHeaders(current: string): Headers {
+  return new Headers({
+    accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
+    'accept-language': 'en-US,en;q=0.9',
+    referer: new URL(current).origin + '/',
+    'user-agent': SITE_USER_AGENT,
+    'sec-ch-ua': '"Chromium";v="130", "Google Chrome";v="130", "Not?A_Brand";v="99"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'sec-fetch-dest': 'document',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-site': 'none',
+    'sec-fetch-user': '?1',
+    'upgrade-insecure-requests': '1',
   })
-  // One fallback per header, and no mixture: a UA of one browser with hints of
-  // another is a contradiction a real browser never sends, and it is what bot
-  // protection actually checks.
-  if (AUTOMATED_AGENT.test(headers.get('user-agent') ?? '')) {
-    headers.set('user-agent', SITE_USER_AGENT)
-    headers.set('sec-ch-ua', SITE_CH_UA)
-  }
-  if (!headers.has('user-agent')) headers.set('user-agent', SITE_USER_AGENT)
-  if (!headers.has('accept-language')) headers.set('accept-language', 'en-US,en;q=0.9')
-  if (!headers.has('sec-ch-ua')) headers.set('sec-ch-ua', SITE_CH_UA)
-  if (!headers.has('sec-ch-ua-mobile')) headers.set('sec-ch-ua-mobile', '?0')
-  if (!headers.has('sec-ch-ua-platform')) headers.set('sec-ch-ua-platform', '"Windows"')
-  // A browser doing a plain GET always names itself as the destination it is
-  // fetching for; a header a fetch() omitted would give the request away as much
-  // as a wrong one. So a document load is completed into exactly the set Chrome
-  // sends, and any other destination is left to the route that knows it.
-  if (destination === 'document') {
-    if (!headers.has('accept')) headers.set('accept', 'text/html,application/xhtml+xml;q=0.9,image/avif,image/webp,*/*;q=0.8')
-    headers.set('sec-fetch-dest', 'document')
-    headers.set('sec-fetch-mode', headers.get('sec-fetch-mode') ?? 'navigate')
-    headers.set('sec-fetch-site', headers.get('sec-fetch-site') ?? 'none')
-    headers.set('sec-fetch-user', headers.get('sec-fetch-user') ?? '?1')
-    headers.set('upgrade-insecure-requests', '1')
-  }
-  return headers
-}
-
-/**
- * True when this answer is a bot wall rather than the page.
- *
- * The check is shared by the page route and the asset routes because both meet
- * the wall: a Cloudflare "Just a moment" can answer any request, and a document
- * served in its place put Cloudflare's own wiggle of text inside Ink's frame. A
- * wall is answered exactly like a page that did not load - a blank frame - and
- * never as content.
- */
-function looksLikeWall(html: string): boolean {
-  const head = html.slice(0, 60_000)
-  return isChallengeWall(html) || /(?:cf_chl_opt|__cf_chl_|cf_chl_jschl_tk|challenge-platform\/h\/b)/.test(head)
 }
 
 /**
@@ -1357,216 +1051,6 @@ function shareableAddress(url: string): boolean {
 }
 
 /**
- * The picture tag a proxied document carries for one image.
- *
- * The `onerror` is the only thing that tells a page a picture did not arrive,
- * so it stays dormant unless it is needed, and then asks Ink for the picture at
- * that address: the proxy serves its own copy, or the archive's.
- */
-function pictureFallback(src: string): string {
-  const literal = JSON.stringify(src).replace(/"/g, '&quot;')
-  return ` onerror="this.removeAttribute('onerror');this.src='/api/ink-image?u=${encodeURIComponent(src)}'" data-ink-src=${literal}`
-}
-
-/**
- * Give every picture in a document a second chance.
- *
- * A site that answers Ink's address with a refusal (a challenge, a rate limit, a
- * quiet block) has still served that picture to browsers, and its archive copy
- * is the original bytes. The page's own tags are the socket this rides in: the
- * picture tag keeps its address, and the fallback only fires if the browser
- * reports an error for it. A tag with an error handler of the site's own keeps
- * its own behaviour untouched.
- */
-function addPictureFallback(html: string, finalUrl: string, proxyUrl: string): string {
-  const rewriteMarkup = (markup: string): string =>
-    markup.replace(/<img\b[^>]*>/gi, (tag: string) => {
-      if (/\bonerror\s*=/i.test(tag) || /\bdata-ink-src\s*=/i.test(tag)) return tag
-      const raw = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)
-      if (!raw) return tag
-      const src = raw[1] ?? raw[2] ?? raw[3] ?? ''
-      if (!src || /^(?:data:|blob:|javascript:|#)/i.test(src)) return tag
-      let absolute: URL
-      try {
-        absolute = new URL(src, finalUrl)
-      } catch {
-        return tag
-      }
-      if (absolute.protocol !== 'http:' && absolute.protocol !== 'https:') return tag
-      // Only an address this proxy answers for: a direct origin means the tag
-      // was left alone on purpose (a challenge widget, the site's own host).
-      if (!assetProxyPath(proxyUrl, absolute.href)) return tag
-      if (!IMAGE_PATH.test(absolute.pathname)) return tag
-      return tag.replace(/\s*\/?>$/, (end) => `${pictureFallback(absolute.href)}${end}`)
-    })
-  return rewriteOutsideInlineScripts(html, rewriteMarkup)
-}
-
-/**
- * The Worker's own copy of a file, so a page's assets survive the site's own
- * limits.
- *
- * A script, a stylesheet and a picture never change under one address, and they
- * are nearly all of what a page loads. Two things follow. A repeat visit asks
- * the site for none of them, because the browser keeps them (the routes already
- * say so) - and a visit whose browser holds nothing asked the site for each one
- * again, one by one, right as it also asked for the document. And when a site
- * starts answering 403 to the Worker's address while still serving a browser
- * (Cloudflare's rate limit, a quiet block), the copy taken while it was serving
- * is what keeps a page that used to work working, instead of every asset in it
- * failing at once.
- *
- * Only a duplicate-free, cookieless, successful GET is kept: an answer that sets
- * a cookie belongs to one session, and an answer with a query string can be
- * anything. Same-site callers send no Origin, which keeps one copy answering
- * every reader.
- */
-const ASSET_CACHE_TTL = 7 * 24 * 60 * 60_000
-const ASSET_CACHE_MAX_BYTES = 6_000_000
-const ASSET_CACHE_AT = 'x-ink-asset-at'
-
-type StoredAsset = { body: ArrayBuffer; contentType: string; at: number }
-
-async function assetStore(): Promise<Cache | null> {
-  return pageStore()
-}
-
-function assetCacheKey(url: string): Request {
-  return new Request(`${ASSET_CACHE_KEY}${encodeURIComponent(url)}`)
-}
-
-function assetShareable(url: string, method: string, request: Request): boolean {
-  if (method !== 'GET') return false
-  // A same-site request carries no Origin; a cross-site CORS request does, and
-  // its answer may depend on who asked.
-  if (request.headers.get('origin')) return false
-  try {
-    return !new URL(url).search
-  } catch {
-    return false
-  }
-}
-
-/**
- * A file's copy, or undefined when there is none.
- *
- * `peek` only reads: it is how a request asks whether going upstream can be
- * skipped, so the store is opened once and the body is not pulled into memory
- * unless the caller is going to answer with it.
- */
-async function cachedAsset(url: string, peek = false): Promise<StoredAsset | Response | null> {
-  const store = await assetStore()
-  if (!store) return null
-  try {
-    const response = await store.match(assetCacheKey(url))
-    if (!response) return null
-    if (peek) return response
-    const body = await response.arrayBuffer()
-    return {
-      body,
-      contentType: response.headers.get('content-type') ?? 'application/octet-stream',
-      at: Number(response.headers.get(ASSET_CACHE_AT) ?? '0'),
-    }
-  } catch {
-    return null
-  }
-}
-
-async function storeAsset(url: string, body: ArrayBuffer, contentType: string, stream?: ReadableStream<Uint8Array>): Promise<void> {
-  if (body.byteLength > ASSET_CACHE_MAX_BYTES) return
-  const store = await assetStore()
-  if (!store) return
-  try {
-    await store.put(
-      assetCacheKey(url),
-      new Response(stream ?? body, {
-        headers: {
-          'content-type': contentType,
-          [ASSET_CACHE_AT]: String(Date.now()),
-          'cache-control': `max-age=${Math.floor(ASSET_CACHE_TTL / 1_000)}`,
-        },
-      }),
-    )
-  } catch {
-    // A copy that could not be kept costs only the next request's time.
-  }
-}
-
-/**
- * A stale copy is not a wrong copy: it is the file at an address whose content
- * only changes when its name does. A CDN answers 403 to the Worker for an hour
- * and a game's texture would be a broken box; its copy from yesterday is the
- * texture. A site's front door (a stylesheet named without a content hash) can
- * change under its own address, so a wall falls back to a copy a day old at
- * most, never a week's.
- */
-function assetCopyUsable(url: string, stored: StoredAsset | Response): boolean {
-  const at = stored instanceof Response ? Number(stored.headers.get(ASSET_CACHE_AT) ?? '0') : stored.at
-  if (!at || Date.now() - at > ASSET_CACHE_TTL) return false
-  if (/\.(?:css|js)$/i.test(safePath(url))) return Date.now() - at <= 24 * 60 * 60_000
-  return true
-}
-
-function safePath(url: string): string {
-  try {
-    return new URL(url).pathname
-  } catch {
-    return url
-  }
-}
-
-/**
- * A picture saved as a page.
- *
- * When a site refuses the Worker, the picture itself may still be recoverable
- * from the site's own snapshot service: the Internet Archive keeps every
- * popular image under the same address with a timestamp slot. Asking for the
- * nearest snapshot returns the original bytes with their own type, which is
- * exactly what the tag needs. Nothing else is faked: if the archive has no copy,
- * the answer is the same 403 as before.
- */
-const ARCHIVE_HOSTS = /(?:^|\.)(?:web\.archive\.org|archive\.ph)$/i
-const IMAGE_PATH = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i
-const PICTURE_TYPE = /^image\//i
-
-/** The archive's own snapshot address for a picture, or undefined. */
-function archiveSnapshot(url: string): string | undefined {
-  let target: URL
-  try {
-    target = new URL(url)
-  } catch {
-    return undefined
-  }
-  if (ARCHIVE_HOSTS.test(target.hostname)) return undefined
-  if (!IMAGE_PATH.test(target.pathname)) return undefined
-  return `https://web.archive.org/web/2im_/${target.href}`
-}
-
-async function archivePicture(url: string, signal: AbortSignal): Promise<{ body: ArrayBuffer; contentType: string } | null> {
-  const snapshot = archiveSnapshot(url)
-  if (!snapshot) return null
-  try {
-    const response = await fetch(snapshot, {
-      headers: { 'user-agent': SITE_USER_AGENT, accept: 'image/*,*/*;q=0.8' },
-      redirect: 'follow',
-      signal,
-    })
-    const type = response.headers.get('content-type') ?? ''
-    if (!response.ok || !PICTURE_TYPE.test(type)) {
-      await response.body?.cancel()
-      return null
-    }
-    const body = await response.arrayBuffer()
-    if (!body.byteLength || body.byteLength > ASSET_CACHE_MAX_BYTES) return null
-    return { body, contentType: type }
-  } catch {
-    return null
-  }
-}
-
-const ASSET_CACHE_KEY = 'https://ink-assets-v1.invalid/'
-
-/**
  * Fetches the page a preview opens.
  *
  * `token` is the preview's capability, and passing it gives the document the
@@ -1575,12 +1059,7 @@ const ASSET_CACHE_KEY = 'https://ink-assets-v1.invalid/'
  * on the next one - most news sites and game portals - answered the second page
  * as a stranger before this.
  */
-export async function fetchSitePage(
-  target: string,
-  abort?: AbortSignal,
-  token?: string,
-  reader?: Request,
-): Promise<SitePage> {
+export async function fetchSitePage(target: string, abort?: AbortSignal, token?: string): Promise<SitePage> {
   let current = normalizeSiteUrl(target)
   if (!current) throw new SiteError(400, 'That address is not a public website.')
   // Google's home page is a script app. The preview strips its scripts (they
@@ -1589,14 +1068,11 @@ export async function fetchSitePage(
   // it opens the preview's result list.
   const googleHome = googleLandingFallback(current)
   if (googleHome) return { html: googleHome, finalUrl: 'https://www.google.com/', title: 'Google' }
-  // The reader's own fingerprint, so the site is answered as it would answer
-  // that person's browser rather than as it answers one invented client.
-  const base = clientHeaders(reader, 'document')
   // A page a stranger would see the same of is asked for without this
   // session's cookies, so one copy can answer every session.
   const stored = (() => {
     if (!shareableAddress(current)) return null
-    const headers = new Headers(base)
+    const headers = pageRequestHeaders(current)
     if (token) attachSessionCookies(token, new URL(current), headers)
     return headers.has('cookie') ? null : current
   })()
@@ -1610,35 +1086,13 @@ export async function fetchSitePage(
     : AbortSignal.timeout(patience)
   let stage = 'connect'
   try {
-    let refusal = 0
-    let warmed = false
     for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
       stage = 'connect'
-      const headers = new Headers(base)
-      // The site's own page is the one place a document load names itself.
-      headers.set('referer', new URL(current).origin + '/')
-      if (redirect === 0) headers.set('sec-fetch-site', 'none')
+      const headers = pageRequestHeaders(current)
       if (token) attachSessionCookies(token, new URL(current), headers)
       const response = await fetch(current, { redirect: 'manual', signal, headers })
       stage = 'body'
       if (token) captureSessionCookies(token, new URL(current), response)
-      // A site's edge refuses the first request from an address it has never
-      // seen and admits the second: Cloudflare's own managed challenge does,
-      // placing a clearance cookie on the refusal. That cookie is the site
-      // saying "now I know you", so the page is asked for again exactly once,
-      // with the jar the refusal just filled - whether the challenge was
-      // recognised or the answer was a plain refusal. Only a refusal is retried;
-      // a 404 or a 500 is the site's final word.
-      const refused = response.status === 403 || response.status === 429 || response.status === 503
-      if (refused && !warmed && redirect < MAX_REDIRECTS) {
-        // One small pause, the way a browser re-asks a refused request. An edge
-        // that refuses by rate never admits two calls in the same instant.
-        warmed = true
-        refusal = response.status
-        await response.body?.cancel()
-        await new Promise((resolve) => setTimeout(resolve, 120))
-        continue
-      }
       if (TRANSIENT_REDIRECTS.has(response.status)) {
         const location = response.headers.get('location')
         await response.body?.cancel()
@@ -1670,12 +1124,6 @@ export async function fetchSitePage(
           const googleLanding = googleLandingFallback(target) ?? googleLandingFallback(current)
           if (googleLanding) return { html: googleLanding, finalUrl: 'https://www.google.com/', title: 'Google' }
         }
-        if (warmed && refusal) {
-          throw new SiteError(
-            siteFailureStatus(refusal),
-            describeSiteFailure(refusal, current),
-          )
-        }
         throw new SiteError(
           siteFailureStatus(response.status),
           describeSiteFailure(response.status, current),
@@ -1698,8 +1146,6 @@ export async function fetchSitePage(
         finalUrl: current,
         title: titleFrom(html) || new URL(current).hostname.replace(/^www\./, ''),
       }
-      // A wall is never kept: a copy of it would outlive the challenge it was.
-      if (looksLikeWall(html)) return page
       if (stored && shareableAddress(current) && !response.headers.has('set-cookie')) {
         await storePage(current, page)
       }
@@ -1895,12 +1341,8 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
   // page around it. Left alone, `./index.html` inside an ad wrapper resolves
   // against the real host and the frame never joins the session.
   const rewriteMarkup = (markup: string): string => {
-    // A parked address rides in data-src until a click copies it into src (2embed's
-  // player). Rewriting only src leaves the raw https copy in data-src, and the
-  // click then navigates straight off the proxy onto a host a filtered network
-  // kills. Park the proxied address in data-src too, so the copy stays inside.
-  const withFrames = markup.replace(/<(iframe|frame)\b[^>]*>/gi, (tag: string) =>
-    tag.replace(/(\b(?:src|data-src)\s*=\s*)(["'])([^"']*)\2/gi, (match: string, prefix: string, quote: string, raw: string) => {
+    const withFrames = markup.replace(/<(iframe|frame)\b[^>]*>/gi, (tag: string) =>
+    tag.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/i, (match: string, prefix: string, quote: string, raw: string) => {
       if (!raw || /^(?:about:|data:|blob:|javascript:|#)/i.test(raw)) return match
       let target: URL
       try {
@@ -1955,8 +1397,7 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
     }, withSrcset)
   })
   }
-  const withPictures = addPictureFallback(html, finalUrl, proxyUrl)
-  const rewritten = rewriteOutsideInlineScripts(withPictures, rewriteMarkup)
+  const rewritten = rewriteOutsideInlineScripts(html, rewriteMarkup)
   // A Next.js app ships its route payload as inline data —
   // `self.__next_f.push([1, "…/_next/static/chunks/x.js…"])` — and those module
   // addresses are root-relative. A root-relative URL resolves against the
@@ -1975,34 +1416,7 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
     }
   })()
   if (!assetRoot) return rewritten
-  // The whole quoted address is matched, not just the prefix, so the version
-  // query can land at the end of it. A Next.js page ships its boot chunk list
-  // here; those script tags are the site's only path into hydration, and a
-  // browser that cached them under an older Ink build stayed dead however long
-  // it waited. The bare `/​_next/` root keeps no version — a runtime builds
-  // further addresses from it and inherits its own script tag's query.
-  return rewritten
-    .replace(/(["'])\/_next\/[^"']*\1/g, (match, quote: string) => {
-      const inner = match.slice(1, -1)
-      // An address inside a Next.js flight payload sits between escaped quotes
-      // (\"), so `inner` can end with the backslash of that escape. A version
-      // query wedged after it would turn `\"` into `\?v=…"` — the backslash
-      // escapes the wrong character, the bare quote ends the JS string, and the
-      // payload script dies with a syntax error before React hydrates. Such an
-      // address keeps no version: it names the same file as the real script tag
-      // beside it, which is versioned.
-      const version = inner.includes('?') || inner.endsWith('\\') ? '' : `?v=${ASSET_VERSION}`
-      return `${quote}${assetRoot}${inner}${version}${quote}`
-    })
-    // The App Router inlines its webpack runtime in the document itself, and
-    // that runtime hardcodes its chunk root as the bare string "/_next/" —
-    // nothing between the quotes. Every chunk the runtime loads later is built
-    // from that root, so a document copy left pointing at the page's origin
-    // asked this proxy's host for the site's modules and was handed Ink's own
-    // shell instead (vidlink's player hung forever on "Fetching data"). Point
-    // the root at the proxy's copy of the site, matching what the asset
-    // rewriter already does for a runtime that ships in a chunk.
-    .replace(/(["'])\/_next\/\1/g, (_match, quote: string) => `${quote}${assetRoot}/_next/${quote}`)
+  return rewritten.replace(/(["'])\/_next\//g, (_match, quote: string) => `${quote}${assetRoot}/_next/`)
 }
 
 /**
@@ -2275,7 +1689,7 @@ var workerOptions=options&&options.type==='module'&&!looksModule?undefined:optio
 // which looks like the site's path on this origin and would be answered with
 // the app's HTML. Send every such request back through the document's <base>
 // (the proxy's own asset path) so the worker reads the real files.
-var prologue='(function(){try{var nativeFetch=self.fetch&&self.fetch.bind(self);if(!nativeFetch)return;var origin='+JSON.stringify(location.origin)+',fake='+JSON.stringify(new URL(${JSON.stringify(historyUrl)},location.href).pathname)+',base='+JSON.stringify(document.baseURI)+';var siteRoot=(function(){try{var parts=base.split("/p/");if(parts.length<2)return null;return parts[0]+"/p/"+parts[1].split("/")[0]+"/"}catch(error){return null}})();self.fetch=function(input,init){try{var raw=typeof input==="string"?input:(input&&input.url)||String(input);var url=new URL(raw,base);if(url.origin===origin&&url.pathname.indexOf("/api/web-proxy/")!==0){if(url.pathname.indexOf(fake)===0){var mapped=new URL(url.pathname.slice(fake.length)+url.search+url.hash,base).href;return nativeFetch(mapped,init)}if(siteRoot){var rooted=new URL(siteRoot+url.pathname.slice(1)+url.search+url.hash,base).href;return nativeFetch(rooted,init)}}}catch(error){}return nativeFetch(input,init)}}catch(error){}})();\\n'+${JSON.stringify(SHA256_SOURCE)}+'\\n';
+var prologue='(function(){try{var nativeFetch=self.fetch&&self.fetch.bind(self);if(!nativeFetch)return;var origin='+JSON.stringify(location.origin)+',fake='+JSON.stringify(new URL(${JSON.stringify(historyUrl)},location.href).pathname)+',base='+JSON.stringify(document.baseURI)+';self.fetch=function(input,init){try{var raw=typeof input==="string"?input:(input&&input.url)||String(input);var url=new URL(raw,base);if(url.origin===origin&&url.pathname.indexOf("/api/web-proxy/")!==0&&url.pathname.indexOf(fake)===0){var mapped=new URL(url.pathname.slice(fake.length)+url.search+url.hash,base).href;return nativeFetch(mapped,init)}}catch(error){}return nativeFetch(input,init)}}catch(error){}})();\\n'+${JSON.stringify(SHA256_SOURCE)}+'\\n';
 real=new NativeWorker(URL.createObjectURL(new Blob([prologue+code],{type:'text/javascript'})),workerOptions);
 if(stub.onmessage)real.onmessage=stub.onmessage;
 if(stub.onerror)real.onerror=stub.onerror;
@@ -2525,27 +1939,8 @@ function hookNetwork(child){
 }
 function fix(frame){
   if(!frame||frame.tagName!=='IFRAME')return;
-  // A Monetag ad unit names itself container-<hex id>. Its frame parks itself
-  // over the page's own buttons and swallows every tap — on the movie site
-  // that was the Play button — and the ad network's own scripts never answer
-  // inside the proxy anyway. Remove the frame instead of re-homing it.
-  if(/^container-[0-9a-f]{12,}$/i.test(frame.id||'')){frame.remove();return}
   allowFrame(frame);
   try{hookNetwork(frame.contentWindow)}catch(error){}
-  // A click can copy a parked data-src into src faster than any observer can
-  // rewrite the result, so keep the parked address pointing at the gateway as
-  // the frame appears. The copy then starts a proxied navigation, not a raw one.
-  var parked=frame.getAttribute('data-src')||'';
-  if(parked&&!/^(?:about:|data:|blob:|javascript:)/i.test(parked)){
-    var parkedUrl;try{parkedUrl=new URL(parked,document.baseURI)}catch(error){parkedUrl=null}
-    if(parkedUrl&&(parkedUrl.protocol==='http:'||parkedUrl.protocol==='https:')){
-      parkedUrl=repairHost(parkedUrl);
-      if(!isProxy(parkedUrl)&&!(siteOrigin&&parkedUrl.origin===appOrigin)){
-        var parkedTarget=proxy+'?url='+encodeURIComponent(parkedUrl.href);
-        if(frame.getAttribute('data-src')!==parkedTarget)frame.setAttribute('data-src',parkedTarget);
-      }
-    }
-  }
   var raw=frame.getAttribute('src')||'';
   if(!raw||/^(?:about:|data:|blob:|javascript:)/i.test(raw))return;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return}
@@ -2574,18 +1969,7 @@ function fix(frame){
 function scan(root){
   if(!root||root.nodeType!==1)return;
   if(root.tagName==='IFRAME')fix(root);
-  // A script the page builds at runtime (2embed's stream list arrives as a
-  // JSONP tag with a concatenated address) keeps its raw https URL here, and
-  // a filtered network kills that call before the proxy ever sees it. Point
-  // runtime script tags through the gateway as they appear.
-  if(root.tagName==='SCRIPT'){
-    var raw=root.getAttribute('src')||'';
-    if(raw&&!/^(?:about:|data:|blob:|javascript:)/i.test(raw)){
-      var mapped=proxied(raw);
-      if(mapped!==raw)root.setAttribute('src',mapped);
-    }
-  }
-  if(root.querySelectorAll){var frames=root.querySelectorAll('iframe,script[src]');for(var i=0;i<frames.length;i++){var el=frames[i];if(el.tagName==='IFRAME')fix(el);else if(el!==root){var rs=el.getAttribute('src')||'';if(rs&&!/^(?:about:|data:|blob:|javascript:)/i.test(rs)){var mp=proxied(rs);if(mp!==rs)el.setAttribute('src',mp)}}}}
+  if(root.querySelectorAll){var frames=root.querySelectorAll('iframe');for(var i=0;i<frames.length;i++)fix(frames[i]);}
 }
 try{new MutationObserver(function(records){
   for(var i=0;i<records.length;i++){
@@ -2596,47 +1980,6 @@ try{new MutationObserver(function(records){
 }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src','sandbox']})}catch(error){}
 document.addEventListener('DOMContentLoaded',function(){scan(document.documentElement)},{once:true});
 scan(document.documentElement);
-// Player pages hide the play button under an invisible full-frame ad anchor
-// (2embed's #fc2filt wrapper): the first click opens the ad instead of the
-// movie. Remove any anchor with no visible text that is positioned over the
-// whole page — nothing a reader wants to press lives there.
-function stripClickjack(){
-  var candidates=document.querySelectorAll('a,div,iframe');
-  for(var i=0;i<candidates.length;i++){
-    var a=candidates[i];
-    if((a.textContent||'').trim())continue;
-    // Wrappers of real content survive; wrappers of nothing die. The ad
-    // anchor hides its click div one level down, so a bare childElementCount
-    // test would spare it — look through plain wrappers for media, controls
-    // and form fields instead.
-    if(a.querySelector&&a.querySelector('img,canvas,svg,video,audio,picture,source,button,input,select,textarea,iframe'))continue;
-    // Icon-font glyphs (::before/::after content) are textless too — close
-    // buttons and the like; not ad shells.
-    try{var pb=getComputedStyle(a,'::before');var pa=getComputedStyle(a,'::after');if((pb&&pb.content!=='none'&&pb.content!=='normal')||(pa&&pa.content!=='none'&&pa.content!=='normal'))continue}catch(_){}
-    var box=a.getBoundingClientRect();
-    var style=getComputedStyle(a);
-    if(style.pointerEvents==='none'||style.visibility==='hidden'||style.display==='none')continue;
-    // Ad networks (tagivi's invoke_layer) also plant banner-sized click
-    // catchers over the play button: an iframe whose id is container-<uuid>
-    // and its empty transparent click div. Anything of that shape dies.
-    if(a.tagName==='IFRAME'){
-      if(/^container-[0-9a-f]{16,}/i.test(a.id||'')){a.remove();continue}
-      continue;
-    }
-    var covers=box.width>=innerWidth*0.9&&box.height>=innerHeight*0.6;
-    // Any textless childless transparent pane floating above the content
-    // (z-index >= 9) is an ad catcher, whatever its size — tagivi plants
-    // small ones right over the play button too.
-    var floater=parseInt(style.zIndex,10)>=9&&(style.position==='fixed'||style.position==='absolute'||style.position==='relative');
-    if(!covers&&!floater)continue;
-    if(style.backgroundColor!=='rgba(0, 0, 0, 0)'||style.backgroundImage!=='none')continue;
-    console.log('[clickjack-scan] removed',{tag:a.tagName,id:a.id,w:Math.round(box.width),h:Math.round(box.height),z:style.zIndex,pos:style.position,cls:(a.className+'').slice(0,60)});
-    a.remove();
-  }
-}
-try{new MutationObserver(function(){stripClickjack()}).observe(document.documentElement,{childList:true,subtree:true})}catch(error){}
-document.addEventListener('DOMContentLoaded',function(){stripClickjack()},{once:true});
-setInterval(function(){stripClickjack()},1500);
 // A player that copied a game's HTML into its frame leaves an inert document:
 // point the frame at the game's real address through the capability proxy.
 setTimeout(function(){
@@ -2715,7 +2058,7 @@ function isHttp(url){return url.protocol==='http:'||url.protocol==='https:'}
 function isProxy(url){return url.href===proxy||url.href.indexOf(proxy+'?')===0}
 // Everything a page loads has to come back through the capability route. The
 // document's own tags are rewritten on the server, but ad loaders, analytics
-// and anti-block probes build fresh script, img and link elements at runtime
+// and anti-block probes build fresh <script>/<img>/<link> elements at runtime
 // with absolute addresses; those used to leave the browser and reach the site's
 // real domain, which is exactly what a network filter sees and blocks.
 var proxyPath=new URL(proxy).pathname;
@@ -2738,12 +2081,27 @@ function invented(url){
     return own.indexOf(parts[parts.length-1])>=0
   }catch(error){return false}
 }
-// A file that names a host built out of this page's own labels is on the site
-// the page really came from (those hosts do not exist), so it is read there.
+// The file is on the host this page already loads that directory from, which is
+// named by the script or stylesheet that brought the code in.
+function directoryHost(url){
+  var first='';
+  try{first=url.pathname.split('/').filter(Boolean)[0]||''}catch(error){return ''}
+  if(!first)return '';
+  var list=[];
+  try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){return ''}
+  for(var i=0;i<list.length;i++){
+    var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
+    var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
+    if(!match)continue;
+    if(match[2].indexOf(first+'/')!==0)continue;
+    return match[1]
+  }
+  return ''
+}
 function repairHost(url){
   try{
     if(!invented(url))return url;
-    var host=origin?new URL(origin).host:'';
+    var host=directoryHost(url)||(origin?new URL(origin).host:'');
     if(!host)return url;
     return new URL(url.pathname+url.search+url.hash,'https://'+host)
   }catch(error){return url}
@@ -2780,35 +2138,6 @@ function patchProperty(ctor,prop){
 }
 patchProperty(window.HTMLScriptElement,'src');
 patchProperty(window.HTMLImageElement,'src');
-// A srcset holds several comma-separated candidates; only a comma followed by
-// whitespace is a separator (a CDN resize path can carry a comma inside the
-// URL itself). Sites that build their image tags at runtime — a Next.js app
-// hydrating its poster grid from its route payload — put the site's own
-// root-relative paths here, and a srcset left alone resolved against this
-// proxy's origin, where nothing serves it: every image on the page 404'd.
-function rewriteSrcset(value){
-  return String(value).split(/,(\\s+)/).map(function(part){
-    if(!part||/^\\s+$/.test(part))return part;
-    var match=/^(\\s*)(\\S+)([\\s\\S]*)$/.exec(part);
-    if(!match)return part;
-    var raw=match[2];
-    if(!raw||/^(?:data:|blob:|javascript:|#)/i.test(raw))return part;
-    var next=rewriteAsset(raw);
-    return next==null?part:match[1]+next+match[3];
-  }).join('');
-}
-function patchSrcsetProperty(ctor,prop){
-  try{
-    var desc=Object.getOwnPropertyDescriptor(ctor.prototype,prop);
-    if(!desc||!desc.set)return;
-    Object.defineProperty(ctor.prototype,prop,{configurable:true,enumerable:desc.enumerable,get:desc.get,set:function(value){
-      var next=rewriteSrcset(value);
-      return desc.set.call(this,next);
-    }});
-  }catch(error){}
-}
-patchSrcsetProperty(window.HTMLImageElement,'srcset');
-patchSrcsetProperty(window.HTMLSourceElement,'srcset');
 // A frame is the frame bridge's job (installFrameBridge): it points the child
 // at the document route, where it gets its own shims and keeps the content
 // host's real origin a camera chat needs. Rewriting it to an asset path here
@@ -2843,7 +2172,6 @@ function rewriteTree(node){
       var next=rewriteAsset(node.getAttribute(attr));
       if(next!=null)nativeSetAttribute.call(node,attr,next);
     });
-    if((node.tagName==='IMG'||node.tagName==='SOURCE')&&node.hasAttribute&&node.hasAttribute('srcset'))nativeSetAttribute.call(node,'srcset',rewriteSrcset(node.getAttribute('srcset')));
   }
   if(node.querySelectorAll){
     var list=node.querySelectorAll('img[src],script[src],link[href],video[src],audio[src],source[src],embed[src],[data-src]');
@@ -2891,11 +2219,9 @@ function open(url){
   // such a URL, so submitting it looked like nothing happened.
   if(isProxy(url)){go(url.href);return}
   var target=url;
-  // A page that navigates to its own relative path resolves against whichever
-  // origin hosts this document: the app's, or the frame host the site's own
-  // path is faked onto. Both read as the site's own address — a site script
-  // never means this host by a relative URL, it has no other routes here.
-  if(target.origin===appOrigin||target.origin===location.origin)target=new URL(target.pathname+target.search+target.hash,origin);
+  // A page that navigates to its own relative path resolves against the
+  // preview's origin. Map that path back to the original site before proxying.
+  if(target.origin===appOrigin)target=new URL(target.pathname+target.search+target.hash,origin);
   // Every public HTTP(S) destination stays behind the proxy, including a
   // Google search. The server resolves a Google query to its top result and
   // shows a sandboxed result card, so a search can never open a real tab.
@@ -2907,13 +2233,6 @@ window.open=function(url){
   if(!url)return nativeOpen.apply(window,arguments);
   var next;try{next=new URL(url,document.baseURI)}catch(_){return nativeOpen.apply(window,arguments)}
   if(!isHttp(next)||isProxy(next))return nativeOpen.apply(window,arguments);
-  // A different host asking for a window is an ad's popup — the movie site's
-  // player opens one on every Play. Routing it through the gateway navigated
-  // THIS frame to the ad, which rendered as a blank white page over the movie.
-  // The site's own destinations stay in the frame (a game's next level, a
-  // search); everything else becomes a real popup, which a blocked popup
-  // simply swallows — exactly right for an ad.
-  if(next.origin!==origin)return nativeOpen.apply(window,arguments);
   open(next);
   return null;
 };
@@ -2926,12 +2245,6 @@ window.addEventListener('click',function(event){
   if(!href||href.charAt(0)==='#'||link.hasAttribute('download')||link.hasAttribute('data-stet-external'))return;
   var url;try{url=new URL(href,document.baseURI)}catch(_){return}
   if(!isHttp(url))return;
-  // A link to another host is not this page's business: hand it to a real
-  // popup (which the popup blocker swallows when it is an ad) rather than
-  // navigating the proxied frame away from what the person was doing — the
-  // default action would walk the frame straight out of the proxy onto the
-  // real domain, which is exactly what a network filter reads.
-  if(url.origin!==origin){event.preventDefault();event.stopPropagation();try{nativeOpen.call(window,url.href)}catch(error){}return}
   event.preventDefault();event.stopPropagation();open(url);
 },true);
 window.addEventListener('click',function(event){
@@ -3144,15 +2457,10 @@ function addLoadingState(html: string): string {
  * loader while fifteen ad frames fight over the main thread. The tags are
  * dropped before the page is rewritten; the page's own scripts are untouched.
  */
-const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|googletagservices\.com|analytics\.google\.com|google-analytics\.com|cloudflareinsights\.com|adtrafficquality\.google|ct\.pinterest\.com|sc-static\.net|mc\.yandex\.ru|cdn\.segment\.com|api\.segment\.io|cdn\.amplitude\.com|api\.amplitude\.com|mxpnl\.com|heapanalytics\.com|sentry-cdn\.com|nr-data\.net|adsafeprotected\.com|adsymptotic\.com|bidswitch\.net|bluekai\.com|exelator\.com|crwdcntrl\.net|mathtag\.com|yieldlab\.net|liadm\.com|agkn\.com|rlcdn\.com|tapad\.com|zeotap\.com|id5-sync\.com|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com)$/i
+const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|googletagservices\.com|analytics\.google\.com|google-analytics\.com|cloudflareinsights\.com|adtrafficquality\.google|bat\.bing\.com|ct\.pinterest\.com|sc-static\.net|mc\.yandex\.ru|cdn\.segment\.com|api\.segment\.io|cdn\.amplitude\.com|api\.amplitude\.com|mxpnl\.com|heapanalytics\.com|sentry-cdn\.com|nr-data\.net|adsafeprotected\.com|adsymptotic\.com|bidswitch\.net|bluekai\.com|exelator\.com|crwdcntrl\.net|mathtag\.com|yieldlab\.net|liadm\.com|agkn\.com|rlcdn\.com|tapad\.com|zeotap\.com|id5-sync\.com|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com)$/i
 // Consent banners (OneTrust, CookieLaw) are not on this list on purpose: their
 // script is what draws the banner, and a page whose banner never appears can
 // leave the document behind a modal it cannot dismiss.
-// bat.bing.com is not here either, for a sharper reason: a site's own loader
-// (Poki's t2.js) inserts it and then calls the global it defines from its load
-// event. Answering that script with nothing leaves the page's own code throwing
-// "UET is not defined", which the verifier counts as a broken page. The beacon
-// is proxied and answered like any other file; it is inert on its own.
 
 /**
  * Whether an address is ad or analytics machinery.
@@ -3203,10 +2511,6 @@ function stripAdMarkup(html: string): string {
     // proxy ever sees a request: the connection is opened to the real host from
     // the page's own preface. They are pure hints, so they go.
     .replace(/<link\b[^>]*\brel\s*=\s*["']?(?:dns-prefetch|preconnect|prefetch|prerender)["']?[^>]*>/gi, '')
-    // The ad network's own marker: its loader reads this to decide the page is
-    // live. The site's bundle carries the loader itself, so the loader also
-    // gets swept at runtime (see the frame fix in the network shim).
-    .replace(/<meta\b[^>]*\bname\s*=\s*["']?monetag["']?[^>]*>/gi, '')
     .replace(/<(script|iframe)\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>[\s\S]*?<\/\1\s*>/gi, (tag, _name, dq, sq, bare) => {
       const src = dq ?? sq ?? bare ?? ''
       return isAdSource(src) ? '' : tag
@@ -3260,11 +2564,6 @@ function addNetworkShim(html: string, proxyUrl: string, siteOrigin: string): str
 var proxy=${JSON.stringify(proxyUrl)};
 var siteOrigin=${JSON.stringify(siteOrigin)};
 var appOrigin=new URL(proxy).origin;
-// The genuine popup opener, captured before Ink's own navigation shim replaces
-// window.open: the verification popup for a challenge wall must show the wall
-// itself, top-level at the API's host, not a proxied copy of it.
-var nativeWindowOpen=window.open;
-var challengeWindows={};
 // Ink's own asset and capability paths belong to this origin even when a tag
 // writes them root-relative: the document's <base> is the site's host, so
 // resolving one there would send the request to the site, which answers with
@@ -3285,11 +2584,6 @@ function owned(raw){
   for(var i=0;i<ownedPrefixes.length;i++){if(raw.indexOf(ownedPrefixes[i])===0)return appOrigin+raw}
   return null;
 }
-// Some sites fetch their data from a mirror host that only answers browsers
-// on their own network: through the gateway it is refused, while the site's
-// own mirror of the same data answers. Known-dead mirrors are sent to the
-// live one before routing, so the call lands on an address that answers.
-var mirrors={'themoviedb.dpdns.org':'themoviedb.vidsrc.su'};
 // A page that invents a companion host out of its own address (the DS emulator
 // swaps the site's name for its own) names a host that cannot exist. That file
 // is on the page's own site, so the request is read there instead of failing.
@@ -3308,21 +2602,23 @@ function invented(url){
 function repairHost(url){
   try{
     if(!invented(url))return url;
-    // The document's own host, written out of reach of any regex: a slash in a
-    // regex here would have to be written as two, and a doubled slash right
-    // before a line's // comment is an escape that turns the comment into code
-    // and kills the whole script.
-    var host=siteOrigin?new URL(siteOrigin).host:'';
-    if(!host)return url;
-    return new URL(url.pathname+url.search+url.hash,'https://'+host)
+    var first='';
+    try{first=url.pathname.split('/').filter(Boolean)[0]||''}catch(error){}
+    var list=[];
+    try{list=[].slice.call(document.querySelectorAll('script[src],link[href]'))}catch(error){}
+    for(var i=0;first&&i<list.length;i++){
+      var raw=list[i].getAttribute('src')||list[i].getAttribute('href')||'';
+      var match=/\\/p\\/https?:\\/([^/?#]+)\\/([^?#]*)/.exec(raw);
+      if(match&&match[2].indexOf(first+'/')===0)return new URL(url.pathname+url.search+url.hash,'https://'+match[1])
+    }
+    if(!siteOrigin)return url;
+    return new URL(url.pathname+url.search+url.hash,siteOrigin)
   }catch(error){return url}
 }
 function proxied(raw){
   var keep=owned(raw);if(keep)return keep;
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return raw}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return raw;
-  var mirror=mirrors[url.hostname.toLowerCase()];
-  if(mirror)url=new URL(url.pathname+url.search+url.hash,'https://'+mirror);
   url=repairHost(url);
   if(alreadyProxied(url))return raw;
   // Cloudflare's /cdn-cgi/ runtime and the challenge vendors' own endpoints stay
@@ -3336,7 +2632,7 @@ function proxied(raw){
   if(ch==='recaptcha.google.com')return raw;
   if((ch==='www.google.com'||ch==='www.gstatic.com')&&cp.indexOf('/recaptcha')===0)return raw;
   if(url.origin===appOrigin&&(url.pathname.indexOf('/api/web-proxy/')===0||url.pathname.indexOf('/api/poki-game/')===0||url.pathname.indexOf('/api/poki-play/')===0||url.pathname.indexOf('/api/poki-cdn/')===0))return raw;
-  if(url.origin===appOrigin||(typeof location!=='undefined'&&url.origin===location.origin))url=new URL(url.pathname+url.search+url.hash,siteOrigin);
+  if(url.origin===appOrigin)url=new URL(url.pathname+url.search+url.hash,siteOrigin);
   return proxy+'/net?url='+encodeURIComponent(url.href);
 }
 // A sandboxed document has an opaque origin, and every storage API throws a
@@ -3381,122 +2677,14 @@ function uncredentialed(init){
   return next;
 }
 var nativeFetch=window.fetch;
-var challengeWindows={};
-// A challenge the gateway cannot pass (it answers every datacenter call with
-// one) and the visitor's browser cannot quietly retry either (the API only
-// admits its own origin). The wall is solvable in person though: a top-level
-// window at the API's own host renders Cloudflare's checkbox, and once a human
-// clears it the clearance cookie lives in this browser. Open that window once
-// per host, poll the direct call, and hand every waiting caller the answer
-// when it stops being a challenge.
-// A site's own API can refuse the proxy's server-side fetch while answering
-// the same call from the visitor's browser: the gateway goes out from a
-// datacenter address with a non-browser TLS signature, and a service in
-// front of the API (Cloudflare's, here) answers that with a challenge page
-// instead of the JSON the player asked for. When a proxied call comes back as
-// an HTML challenge rather than what the page asked for, one direct retry
-// from this frame — the visitor's own address, real TLS — is the only way the
-// call can succeed. It fires only on a proxied answer that looks like a
-// challenge, so ordinary proxied traffic never splits.
-var challengeProbe=/^text\\/html/i;
-// The wall: open the challenge in a small top-level window where the checkbox
-// works, poll the direct call, and give every waiting caller the answer once
-// the clearance cookie lands. If the popup is blocked (no user activation left
-// by the time the wall was met), a banner asks for one click.
-function challengeVerifyBanner(href){
-  if(document.getElementById('ink-verify-banner'))return;
-  var bar=document.createElement('div');
-  bar.id='ink-verify-banner';
-  bar.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483647;background:#17171c;color:#fff;padding:12px 18px;border-radius:12px;font:14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45);display:flex;gap:14px;align-items:center';
-  var label=document.createElement('span');label.textContent='This video needs a quick check.';
-  var btn=document.createElement('button');btn.textContent='Verify';
-  btn.style.cssText='background:#fff;color:#111;border:0;border-radius:8px;padding:6px 14px;font:600 14px system-ui,sans-serif;cursor:pointer';
-  btn.onclick=function(){try{nativeWindowOpen.call(window,href,'ink-verify','width=460,height=650')}catch(error){}bar.remove()};
-  bar.appendChild(label);bar.appendChild(btn);
-  (document.body||document.documentElement).appendChild(bar);
-}
-function challengeSolve(target,fallback){
-  var u;try{u=new URL(target,location.href)}catch(error){fallback();return}
-  var opened=challengeWindows[u.origin];
-  if(!opened||opened.closed){
-    try{opened=nativeWindowOpen.call(window,u.href,'ink-verify','width=460,height=650')}catch(error){opened=null}
-    if(!opened)challengeVerifyBanner(u.href);
-    challengeWindows[u.origin]=opened;
-  }
-  return new Promise(function(resolve){
-    var tries=0;
-    var poll=setInterval(function(){
-      tries++;
-      if(tries>300){clearInterval(poll);fallback();return}
-      nativeFetch.call(window,target,uncredentialed()).then(function(fresh){
-        if(!answerLooksLikeChallenge(fresh)){
-          clearInterval(poll);
-          var w=challengeWindows[u.origin];
-          if(w&&!w.closed){try{w.close()}catch(error){}}
-          resolve(fresh);
-        }
-      }).catch(function(){/* still walled; keep polling */});
-    },2000);
-  });
-}
-function answerLooksLikeChallenge(response){
-  var type=response.headers&&response.headers.get?String(response.headers.get('content-type')||''):'';
-  if(!challengeProbe.test(type))return false;
-  return response.status===403||response.status===503||response.status===429||response.status===200;
-}
-function proxiedFetch(input,init){
-  try{
-    var raw=typeof input==='string'||input instanceof URL?String(input):(input&&typeof input.url==='string'?input.url:null);
-    var next=raw==null?null:proxied(raw);
-    if(next==null||next===raw)return nativeFetch.apply(this,arguments);
-    var call=function(){
-      return input instanceof Request
-        ?nativeFetch.call(this,new Request(next,input),uncredentialed(init))
-        :nativeFetch.call(this,next,uncredentialed(init));
-    };
-    return call.call(this).then(function(response){
-      if(response.status===403&&!answerLooksLikeChallenge(response)){
-        var retryTarget=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:raw);
-        // The gateway was refused where the visitor's browser may not be: an
-        // API that fingerprints its clients answers the Worker with 403 and a
-        // real browser with the data (Tubi's user-signals endpoint is one).
-        // Ask in person before giving the refusal to the page.
-        return nativeFetch.call(window,retryTarget,uncredentialed(init)).then(function(direct){
-          return direct.status!==403?direct:response;
-        }).catch(function(){return response});
-      }
-      if(!answerLooksLikeChallenge(response))return response;
-      try{return response.clone().text().then(function(body){
-        // A challenge page is small; a proxied answer that is genuinely HTML
-        // (an RSS document, a JSON parse gone odd) stays untouched unless the
-        // body carries the challenge signature.
-        if(body.length>20000||!/(?:cf-|challenge|just a moment|enable javascript)/i.test(body))return response;
-        var directTarget=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:next);
-        return nativeFetch.call(window,directTarget,init).then(function(direct){
-          // The direct retry answers the cases where only the gateway's
-          // address is the problem. When the wall also stands in this browser
-          // — the API challenges everything not on its own origin — the call
-          // needs a human at Cloudflare's checkbox, so offer that.
-          if(!answerLooksLikeChallenge(direct))return direct;
-          return challengeSolve(directTarget,function(){return direct});
-        },function(){
-          // The blocked call rejects outright (the challenge answer carries no
-          // CORS allowance, so the browser hides it) — that is exactly the
-          // walled case, and the only way through is in person.
-          return challengeSolve(directTarget,function(){throw new TypeError('Failed to fetch')});
-        });
-      })}catch(error){return response}
-    });
-  }catch(error){
-    // Any failure inside the rewrite (a header CollabLand cannot copy, an
-    // Init object it refuses) still leaves a fetch the page can use.
-    return nativeFetch.apply(this,arguments);
-  }
-}
 if(typeof nativeFetch==='function'){
   window.fetch=function(input,init){
     try{
-      return proxiedFetch(input,init);
+      if(typeof input==='string'||input instanceof URL)return nativeFetch.call(this,proxied(String(input)),uncredentialed(init));
+      if(input&&typeof input.url==='string'){
+        var next=proxied(input.url);
+        if(next!==input.url)return nativeFetch.call(this,new Request(next,input),uncredentialed(init));
+      }
     }catch(error){}
     return nativeFetch.apply(this,arguments);
   };
