@@ -88,19 +88,25 @@ export function rewardedVideoOn(): boolean {
 /**
  * The network tags this build loads.
  *
- * One: Monetag's in-page push card. It is the only format that pays on the page
- * view itself, it drops a corner card instead of taking a click, and it cannot
- * hijack a Play press the way an OnClick popunder did. With every tag off, the
- * account went from 795 impressions a day to 30 and its revenue to zero, so the
- * per-page-view card is what the shelf loads.
+ * Two: Monetag's in-page push card, and Adsterra's social bar.
  *
- * The vignette and the social bar stay off: the vignette hides the shelf, and
- * the social bar earned little for the space.
+ * The push card is the one format that pays on the page view itself: it drops a
+ * corner card instead of taking a click, so it cannot hijack a Play press. With
+ * every tag off, the account went from 795 impressions a day to 30 and its
+ * revenue to zero.
+ *
+ * The social bar is the one unit that still takes a click for the account, which
+ * is what a day of 127 impressions and no clicks was missing. It is a strip at
+ * the edge of the page, not a frame in the layout, so an empty response leaves
+ * the shelf as it was.
+ *
+ * The vignette stays off: it covers the shelf, and a pop-up is what the shelf
+ * was asked to lose.
  *
  * Every entry keeps its place in `AD_NETWORK_TAGS` and its loader in
  * `ad-tags.ts`. Add an id here to load that unit too; nothing else changes.
  */
-export const NETWORK_BANNER_IDS: readonly string[] = ['monetag-inpage-push']
+export const NETWORK_BANNER_IDS: readonly string[] = ['monetag-inpage-push', 'adsterra-social-bar']
 
 /** True when a tag in `AD_NETWORK_TAGS` may load in this build. */
 export function networkTagOn(tag: AdNetworkTag): boolean {
