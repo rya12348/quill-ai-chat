@@ -88,7 +88,30 @@ export function unlockPokiSiteLock(text: string): string {
   return text.replace(SITE_LOCK_CHECK, 'checkDomain("poki.com")')
 }
 
+// Many studio builds check the document's own hostname and try to navigate
+// `window.top` to poki.com/sitelock when it is not a Poki host. Inside Ink the
+// frame host is never a Poki host, and assigning a cross-origin top address
+// throws a SecurityError before the game even boots. Answer those hostname
+// reads with a Poki hostname instead; the script passes its own check and
+// starts. Matching covers plain and bracketed reads (`location.hostname`,
+// `window['location']['hostname']`).
+const POKI_SITE_HOSTNAME = '"www.poki.com"'
+const HOSTNAME_READ =
+  /\b(?:window|document|top|parent|self)\s*(?:\.\s*location|\[\s*['"]location['"]\s*\])\s*(?:\.\s*hostname|\[\s*['"]hostname['"]\s*\])|(?<![.\w$])location\s*(?:\.\s*hostname|\[\s*['"]hostname['"]\s*\])/g
+
+export function spoofPokiHostname(text: string): string {
+  if (!text.includes('hostname')) return text
+  return text.replace(HOSTNAME_READ, POKI_SITE_HOSTNAME)
+}
+
+// Files a game loads as bytes even when the CDN labels them `text/plain`:
+// Poki serves several of its Flash files that way, and decoding one as UTF-8
+// replaced its binary bytes with U+FFFD, so Ruffle refused the damaged movie
+// ("The compressed data was not valid"). Extension wins over the label here.
+const BINARY_PATH = /\.(?:swf|bin|dat|wasm|png|jpe?g|gif|webp|avif|ico|mp3|ogg|wav|m4a|mp4|webm|mov|zip|gz|br|zst|unityweb|data|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|pdf|wasm\.br)$/i
+
 function isTextualAsset(type: string, path: string): boolean {
+  if (BINARY_PATH.test(path)) return false
   if (TEXTUAL_TYPE.test(type)) return true
   return type === 'application/octet-stream' && TEXTUAL_PATH.test(path)
 }
@@ -584,7 +607,7 @@ export async function proxyPokiGameAsset(
     if (html.length > MAX_GAME_HTML_CHARS) {
       return new Response(html, { status: 200, headers: gameHeaders('text/html; charset=utf-8', 'private, no-store') })
     }
-    return new Response(rewritePokiUrls(addGameShims(html), appOrigin), {
+    return new Response(spoofPokiHostname(rewritePokiUrls(addGameShims(html), appOrigin)), {
       status: 200,
       headers: gameHeaders('text/html; charset=utf-8', 'private, no-store'),
     })
@@ -597,7 +620,7 @@ export async function proxyPokiGameAsset(
     if (text.length > MAX_GAME_HTML_CHARS) {
       return new Response(text, { status: 200, headers: gameHeaders(type, cache) })
     }
-    return new Response(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin)), {
+    return new Response(spoofPokiHostname(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin))), {
       status: 200,
       headers: gameHeaders(type, cache),
     })
@@ -661,7 +684,7 @@ export async function proxyPokiCdnAsset(
     if (text.length > MAX_GAME_HTML_CHARS) {
       return new Response(text, { status: 200, headers: gameHeaders(type, cache) })
     }
-    return new Response(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin)), {
+    return new Response(spoofPokiHostname(unlockPokiSiteLock(rewritePokiUrls(text, appOrigin))), {
       status: 200,
       headers: gameHeaders(type, cache),
     })

@@ -49,7 +49,7 @@ import { Settings } from './pages/Settings'
 import { SharedChat } from './pages/SharedChat'
 import { SetupNeeded } from './pages/SignIn'
 import { WebBrowser } from './pages/WebBrowser'
-import { MoviesApp } from './pages/MoviesApp'
+import { MOVIES_SITE, siteCode } from '../shared/sites'
 
 // PDF libraries are large and only needed on the PDF tools page. Keep them out
 // of the initial chat bundle so opening Ink does not download them first.
@@ -315,7 +315,7 @@ function Gate() {
           {/* A shortcut carries its site in the path, so it survives a dropped
               query string and can never fall back to Google. */}
           <Route path="proxy/*" element={<WebBrowser />} />
-          <Route path="movies" element={<MoviesApp />} />
+          <Route path="movies" element={<Navigate to={`/proxy?s=${siteCode(MOVIES_SITE)}`} replace />} />
           <Route path="review" element={<Review />} />
           {/* The dive is the front door, the way krillion.io is: the party
               sits one step in, at /butter/party. */}

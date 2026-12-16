@@ -34,7 +34,7 @@
  * with a version that unregisters and empties the caches switches the whole
  * thing off without asking anyone to clear anything.
  */
-const CACHE = 'ink-pxy-files-v2'
+const CACHE = 'ink-pxy-files-v3'
 // Same reasoning as the app's own worker: a game file does not change under its
 // address, thirty days outlasts any school week, and a build's data file is
 // routinely larger than a dozen megabytes.
@@ -49,6 +49,9 @@ const AT = 'x-ink-kept-at'
 // new one under the address the old one had.
 const TTL_HEADER = 'x-ink-ttl'
 const CODE_TTL = 3 * 24 * 60 * 60 * 1000
+// A module script carries no version query (its URL must match its relative
+// imports), so it holds only as long as the Worker's own cache-control allows.
+const MODULE_CODE_TTL = 60 * 60 * 1000
 // Engine binaries, models, fonts, images and audio: the large, content-addressed
 // files that make up most of a site's payload and practically never change
 // under a fixed address. Scripts, styles and data (js, css, json, txt, xml) are
@@ -251,7 +254,8 @@ async function serve(event, request, url) {
   const key = keyFor(url)
   // A Poki release names its version in the path, so its code is as immovable
   // as its art; only a web-proxied script gets the shorter life.
-  const ttl = url.pathname.indexOf('/api/web-proxy/') === 0 && CODE.test(url.pathname) ? CODE_TTL : TTL
+  const webCode = url.pathname.indexOf('/api/web-proxy/') === 0 && CODE.test(url.pathname)
+  const ttl = webCode ? (url.search.includes('v=') ? CODE_TTL : MODULE_CODE_TTL) : TTL
   const cache = await caches.open(CACHE)
   const held = await cache.match(key)
   if (held) {

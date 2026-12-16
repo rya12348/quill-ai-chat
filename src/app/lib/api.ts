@@ -129,9 +129,9 @@ export const useRooms = () =>
     retryDelay: (attempt) => Math.min(4_000, 500 * 2 ** attempt),
     // The room list changes when somebody creates or joins a room, and a new
     // room reaches this tab through realtime and through the activity poll
-    // instead. Three minutes of staleness costs nothing anyone can see, and the
-    // minute it used to spend was one request per open tab, all day.
-    refetchInterval: 300_000,
+    // instead. Ten minutes of staleness costs nothing anyone can see, and the
+    // shorter timers it used to spend were counted requests per open tab.
+    refetchInterval: 600_000,
     // A new room reaches this tab through realtime, the activity poll and every
     // mutation of this tab. A focus refetch was one more counted Worker request
     // per window switch for a list that was already right.
@@ -223,7 +223,7 @@ export function useRoomPeople(enabled = true) {
     // The people picker is opened, used and closed. A directory that is a
     // minute old is the same directory, and half a minute cost two requests a
     // minute for a panel nobody had open.
-    refetchInterval: enabled ? 180_000 : false,
+    refetchInterval: enabled ? 600_000 : false,
     refetchOnWindowFocus: true,
   })
 }
@@ -596,8 +596,8 @@ export const useConversation = (
       // A missing chat will not appear by refreshing it. An offline read waits
       // for the app's reconnect probe instead of retrying on the idle timer.
       if (error instanceof ApiError && (error.status === 404 || error.code === 'offline' || error.status === 0)) return false
-      // Server errors back off as well, up to one request a minute.
-      return Math.min(60_000, refetchInterval * 2 ** Math.min(failures, 4))
+      // Server errors back off as well, up to one request every five minutes.
+      return Math.min(300_000, refetchInterval * 2 ** Math.min(failures, 4))
     }
   }, [paused, refetchInterval])
 

@@ -17,14 +17,14 @@ const INCOMING_EVENT = 'ink:room:incoming'
 // One poll carries messages and invitations together. They used to be two
 // requests, every ten and fifteen seconds, and the pair was 85% of the free
 // daily request allowance.
-const POLL_INTERVAL_MS = 60_000
+const POLL_INTERVAL_MS = 120_000
 /**
  * A hidden tab asks far less often. These two polls were the largest single
  * charge on the free daily request allowance: every open Ink tab, visible or
  * hidden, asked for activity every ten seconds and invites every fifteen, which
  * is 15,800 Worker requests a day for a tab nobody was looking at. Six of those
- * spent the whole 100,000 allowance. A hidden tab now asks once a minute, which
- * still brings a background notification inside a minute.
+ * spent the whole 100,000 allowance. A hidden tab now asks every two minutes
+ * for its first three minutes hidden, then stops.
  */
 const HIDDEN_POLL_INTERVAL_MS = 120_000
 /**
@@ -40,20 +40,20 @@ const HIDDEN_STOP_MS = 3 * 60_000
  * How often a tab on any other page asks.
  *
  * The shelf is where most tabs spend their time, and a notice there arrives as
- * a toast that can wait a minute without anyone noticing. A room or a chat
- * keeps the fast cadence, because that is where a message has to appear while
- * the person is looking at it.
+ * a toast that can wait several minutes without anyone noticing. A room or a
+ * chat keeps the faster cadence, because that is where a message has to appear
+ * while the person is looking at it.
  */
-const AWAY_POLL_INTERVAL_MS = 120_000
+const AWAY_POLL_INTERVAL_MS = 600_000
 /**
  * How often a room page asks while its own socket is connected.
  *
  * The socket already delivers every message in the open room, so this poll only
  * has to catch invitations and other rooms. A minute was 1,440 requests a day
- * for a tab whose messages were never waiting on it; five minutes still brings
+ * for a tab whose messages were never waiting on it; ten minutes still brings
  * an invitation inside a room without a reload.
  */
-const CONNECTED_ROOM_POLL_MS = 300_000
+const CONNECTED_ROOM_POLL_MS = 900_000
 /**
  * A tab nobody has touched in this long is treated as hidden.
  *

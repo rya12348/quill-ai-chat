@@ -22,14 +22,16 @@ export type InkSite = {
   icon?: string
 }
 
+/** Pluto TV's free movie catalogue, opened through Ink's proxy. */
+export const MOVIES_SITE = 'https://pluto.tv/us/movies'
+
 export const INK_SITES: InkSite[] = [
   { id: 'unblocker', name: 'Unblocker', app: '/proxy', color: '#4285F4' },
-  // The Movies app is Ink's own catalog page (/movies): titles come from a
-  // metadata relay the Worker asks for, and playback runs through the proxy
-  // with the vidlink player — the one player that survives the frame. movy.sx
-  // fingerprints clients and answers only its own origin; Tubi stalls on its
-  // own ad layer.
-  { id: 'movies', name: 'Movies', app: '/movies', color: '#FA541C', icon: '/apps/movies.png' },
+  // Pluto TV's free movie catalogue, opened through Ink's proxy. Its detail
+  // pages render and its HLS player plays inside the frame; the Worker rewrites
+  // the hostname check its player uses to pick the Pluto brand. The old local
+  // catalogue page /movies now redirects to this proxied site.
+  { id: 'movies', name: 'Movies', url: MOVIES_SITE, color: '#FA541C', icon: '/apps/movies.png' },
   { id: 'poki', name: 'Poki', url: 'https://poki.com/', color: '#8B5CF6' },
   { id: 'freenova', name: 'FreeNova', url: 'https://freezenova.com/', color: '#22C55E' },
   // The stranger-chat client is served from Ink itself (`/talk/`), not proxied.

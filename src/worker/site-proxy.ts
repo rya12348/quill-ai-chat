@@ -8,7 +8,7 @@ import { attachSessionCookies, captureSessionCookies } from './proxy-session'
 // access. Only the HTML document is proxied; relative and root-relative assets
 // are pointed back at the original site so they load from the real CDN.
 
-const MAX_PAGE_BYTES = 12_000_000
+const MAX_PAGE_BYTES = 32_000_000
 const MAX_ASSET_BYTES = 40_000_000
 const MAX_REDIRECTS = 5
 const FETCH_TIMEOUT = 20_000
@@ -301,7 +301,7 @@ export function resolveProxyTarget(storedUrl: string, requested?: string): strin
  * capability, with a path that preserves their directory so relative imports
  * and CSS url() references keep working.
  */
-export function assetProxyPath(proxyUrl: string, raw: string): string | undefined {
+export function assetProxyPath(proxyUrl: string, raw: string, versioned = true): string | undefined {
   let candidate: URL
   try {
     candidate = new URL(raw)
@@ -320,8 +320,18 @@ export function assetProxyPath(proxyUrl: string, raw: string): string | undefine
   // The content behind this address is Ink's rewrite of the site's file, so it
   // changes whenever the proxy code ships. Version the address with the build
   // so a browser that cached an older rewrite can never serve it again.
-  const version = `v=${ASSET_VERSION}`
-  return `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}${search ? `?q=${encodeURIComponent(search.slice(1))}&${version}` : `?${version}`}`
+  // An ES module's URL must match every relative import of the same file, or
+  // the browser loads it twice and a circular back-import (Vite's entry chunk
+  // imported by its own lazily loaded chunks) creates a second React and dies
+  // with an invalid-hook error. Such a script tag carries no version query, so
+  // the file's own URL and its imports agree; every other asset keeps it.
+  const version = versioned ? `&v=${ASSET_VERSION}` : ''
+  // A script that reads a query parameter from its own <script src> (Pluto's
+  // player looks for onReady there) must still see it spelled as ?name=value.
+  // Keep it beside the encoded q for the Worker, which ignores unknown params.
+  const onReady = url.searchParams.has('onReady') ? `&onReady=${url.searchParams.get('onReady') ?? ''}` : ''
+  if (!search) return versioned ? `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}?v=${ASSET_VERSION}` : `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}`
+  return `${base}/p/${url.protocol.slice(0, -1)}/${url.host}${url.pathname}?q=${encodeURIComponent(search.slice(1))}${version}${onReady}`
 }
 
 export type SiteAsset = {
@@ -513,6 +523,8 @@ export type SiteStream = {
   status: number
   headers: Headers
   contentType: string
+  /** The address the answer came from after redirects, when it differs. */
+  finalUrl?: string
 }
 
 /**
@@ -657,11 +669,12 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
       }
       const empty = method === 'HEAD' || response.status === 204 || response.status === 304
       const contentType = response.headers.get('content-type') ?? 'application/octet-stream'
-      const answer = {
+      const answer: SiteStream = {
         stream: empty ? null : response.body,
         status: warmed && refusal && !response.ok ? refusal : response.status,
         headers: response.headers,
         contentType,
+        finalUrl: current,
       }
       // A file the site told every browser it may keep is kept here too, so the
       // next visit starts with a warm edge instead of a cold upstream request
@@ -790,6 +803,15 @@ export function rewriteAssetContent(
     // with `"/" + dep`. That resolves against the page's original <base>, so
     // patch the helper to make the URL absolute on the proxy origin instead.
     let js = rewritePokiUrls(decoder.decode(body), new URL(proxyUrl).origin)
+    // Pluto TV's player picks its brand from window.location.hostname:
+    // "pluto.tv" means the Pluto player, anything else falls back to Paramount+
+    // and its SmartTag setup rejects the Pluto title ("multiple assets ...").
+    // The proxied frame's hostname is Ink's, so show Pluto its own hostname.
+    if (/(^|\.)pluto\.tv$/i.test(target.hostname)) {
+      js = js
+        .replace(/\b(?:window|self|document|globalThis)\.location\.hostname\b/g, '"pluto.tv"')
+        .replace(/(^|[^.\w$])location\.hostname\b/g, '$1"pluto.tv"')
+    }
     // A game names its own files by an absolute path
     // (new URL('/web-gta/assets/world.worker.js'), import('/web-gta/assets/…')).
     // On the proxy host that path belongs to the app, not the site, so the
@@ -851,6 +873,18 @@ export function rewriteAssetContent(
     js = js.replace(
       /(function\([A-Za-z_$][\w$]*\)\s*\{\s*return|\([A-Za-z_$][\w$]*\)\s*=>)\s*(["'])\/\2\s*\+\s*([A-Za-z_$][\w$]*)/g,
       (_match, prefix: string, _quote: string, depArg: string) => `${prefix}${JSON.stringify(assetBase)} + ${depArg}`,
+    )
+    // A script fetched through a redirecting address (unpkg's unversioned
+    // package URL redirects to a versioned one) resolves its relative files
+    // against the address that was requested, not the final one. Ruffle names
+    // its Wasm binaries that way and asked for a path that does not exist.
+    // Point those names at the final file's directory instead.
+    js = js.replace(
+      /(["'`])\.\/(ruffle_web(?:-wasm_mvp)?_bg\.[A-Za-z0-9]+\.wasm)\1/g,
+      (match, quote: string, name: string) => {
+        const rewritten = assetProxyPath(proxyUrl, new URL(name, target).href)
+        return rewritten ? `${quote}${rewritten}${quote}` : match
+      },
     )
     return encodeText(js)
   }
@@ -1278,9 +1312,9 @@ function looksLikeWall(html: string): boolean {
 /**
  * The Worker's own copy of a page, kept at the edge for every visit.
  *
- * publicdomainmovie.net takes 7 to 22 seconds to build its home page. Nothing
- * is painted until the document arrives, so the Movies tile sat on a white
- * screen for that long, and one slow moment left it white for good. A new visit
+ * A slow site can take many seconds to build its home page. Nothing is painted
+ * until the document arrives, so a tile can sit on a white screen for that long,
+ * and one slow moment can leave it white for good. A new visit
  * mints a new capability token but asks the site for the same address, so one
  * copy answers every visit: a page fetched once opens at once, and a site that
  * is slow or down falls back to the last copy instead of an empty frame.
@@ -1935,6 +1969,7 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
           `${prefix}${quote}${proxySrcset(raw, finalUrl, proxyUrl, appOrigin)}${quote}`,
         )
       : tag
+    const moduleScript = name === 'script' && /\btype\s*=\s*["']?module\b/i.test(tag)
     return (RESOURCE_ATTRIBUTES[name] ?? []).reduce((out, attribute) => {
       const pattern = new RegExp(`(\\b${attribute}\\s*=\\s*)(["'])([^"']*)\\2`, 'i')
       return out.replace(pattern, (match: string, prefix: string, quote: string, raw: string) => {
@@ -1949,7 +1984,7 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
         if (appOrigin && target.origin === appOrigin) return match
         const owned = proxyOwnedPath(raw.trim(), appOrigin)
         if (owned) return `${prefix}${quote}${escapeHtml(owned)}${quote}`
-        const proxied = assetProxyPath(proxyUrl, target.href)
+        const proxied = assetProxyPath(proxyUrl, target.href, !moduleScript)
         return proxied ? `${prefix}${quote}${escapeHtml(proxied)}${quote}` : match
       })
     }, withSrcset)
@@ -2713,6 +2748,16 @@ window.addEventListener('message',function(event){
 });
 function isHttp(url){return url.protocol==='http:'||url.protocol==='https:'}
 function isProxy(url){return url.href===proxy||url.href.indexOf(proxy+'?')===0}
+// A root-relative path the page's own script writes (React renders href="/x"
+// after load) resolves against the proxy host, not the site origin its <base>
+// names. It always means the site's own path, so read it there.
+function siteTarget(raw,base){
+  var url;try{url=new URL(raw,base)}catch(_){return null}
+  if(/^\\/(?!\\/)/.test(String(raw))&&(url.origin===appOrigin||url.origin===location.origin)){
+    try{url=new URL(url.pathname+url.search+url.hash,origin)}catch(_){}
+  }
+  return url
+}
 // Everything a page loads has to come back through the capability route. The
 // document's own tags are rewritten on the server, but ad loaders, analytics
 // and anti-block probes build fresh script, img and link elements at runtime
@@ -2766,7 +2811,7 @@ function rewriteAsset(value){
   var owned=url.pathname;
   if(owned.indexOf('/api/web-proxy/')===0||owned.indexOf('/api/poki-cdn/')===0||owned.indexOf('/api/poki-game/')===0||owned.indexOf('/api/poki-play/')===0)return null;
   if(url.origin===appOrigin)url=new URL(url.pathname+url.search,origin);
-  return proxy+'/p/'+url.protocol.slice(0,-1)+'/'+url.host+url.pathname+(url.search?'?q='+encodeURIComponent(url.search.slice(1)):'');
+  return proxy+'/p/'+url.protocol.slice(0,-1)+'/'+url.host+url.pathname+(url.search?'?q='+encodeURIComponent(url.search.slice(1))+(url.searchParams.has('onReady')?'&onReady='+(url.searchParams.get('onReady')||''):''):'');
 }
 function patchProperty(ctor,prop){
   try{
@@ -2779,6 +2824,30 @@ function patchProperty(ctor,prop){
   }catch(error){}
 }
 patchProperty(window.HTMLScriptElement,'src');
+// Pluto's SmartTag derives its player asset root from its own script element's
+// src. Behind the proxy that is the proxy URL, so it built wrong origins for
+// the skin and player files. Show it the real upstream URL while the setter
+// above keeps every address it creates inside the proxy.
+if(origin.indexOf('pluto.tv')>=0){
+  try{
+    var plutoSrc=Object.getOwnPropertyDescriptor(window.HTMLScriptElement.prototype,'src');
+    if(plutoSrc&&plutoSrc.get&&plutoSrc.set){
+      Object.defineProperty(window.HTMLScriptElement.prototype,'src',{configurable:true,enumerable:plutoSrc.enumerable,get:function(){
+        var value=plutoSrc.get.call(this);
+        try{
+          var parsed=new URL(value,document.baseURI);
+          var match=/\\/p\\/(?:https?)\\/([^/]+)(\\/.*)?$/.exec(parsed.pathname);
+          if(match&&/(^|\\.)pluto\\.tv$/i.test(match[1])){
+            var params=new URLSearchParams(parsed.search);
+            var query=params.has('q')?'?'+params.get('q'):parsed.search;
+            return 'https://'+match[1]+(match[2]||'/')+query;
+          }
+        }catch(error){}
+        return value;
+      },set:plutoSrc.set});
+    }
+  }catch(error){}
+}
 patchProperty(window.HTMLImageElement,'src');
 // A srcset holds several comma-separated candidates; only a comma followed by
 // whitespace is a separator (a CDN resize path can carry a comma inside the
@@ -2817,6 +2886,26 @@ patchProperty(window.HTMLMediaElement,'src');
 patchProperty(window.HTMLSourceElement,'src');
 patchProperty(window.HTMLEmbedElement,'src');
 patchProperty(window.HTMLLinkElement,'href');
+if(origin.indexOf('pluto.tv')>=0){
+  try{
+    var plutoHref=Object.getOwnPropertyDescriptor(window.HTMLLinkElement.prototype,'href');
+    if(plutoHref&&plutoHref.get&&plutoHref.set){
+      Object.defineProperty(window.HTMLLinkElement.prototype,'href',{configurable:true,enumerable:plutoHref.enumerable,get:function(){
+        var value=plutoHref.get.call(this);
+        try{
+          var parsed=new URL(value,document.baseURI);
+          var match=/\\/p\\/(?:https?)\\/([^/]+)(\\/.*)?$/.exec(parsed.pathname);
+          if(match&&/(^|\\.)pluto\\.tv$/i.test(match[1])){
+            var params=new URLSearchParams(parsed.search);
+            var query=params.has('q')?'?'+params.get('q'):parsed.search;
+            return 'https://'+match[1]+(match[2]||'/')+query;
+          }
+        }catch(error){}
+        return value;
+      },set:plutoHref.set});
+    }
+  }catch(error){}
+}
 try{
   var nativeSetAttribute=Element.prototype.setAttribute;
   Element.prototype.setAttribute=function(name,value){
@@ -2905,7 +2994,7 @@ function open(url){
 // the proxy too, instead of letting the site escape to its own origin.
 window.open=function(url){
   if(!url)return nativeOpen.apply(window,arguments);
-  var next;try{next=new URL(url,document.baseURI)}catch(_){return nativeOpen.apply(window,arguments)}
+  var next=siteTarget(url,document.baseURI);if(!next)return nativeOpen.apply(window,arguments);
   if(!isHttp(next)||isProxy(next))return nativeOpen.apply(window,arguments);
   // A different host asking for a window is an ad's popup — the movie site's
   // player opens one on every Play. Routing it through the gateway navigated
@@ -2924,8 +3013,13 @@ window.addEventListener('click',function(event){
   if(!link)return;
   var href=link.getAttribute('href');
   if(!href||href.charAt(0)==='#'||link.hasAttribute('download')||link.hasAttribute('data-stet-external'))return;
-  var url;try{url=new URL(href,document.baseURI)}catch(_){return}
-  if(!isHttp(url))return;
+  var url=siteTarget(href,document.baseURI);
+  if(!url||!isHttp(url))return;
+  // A link back to the page that is already open is a script hook (Pluto's
+  // "Play Now" opens its player in place). Letting the site's own handler run
+  // is the only way the player starts; intercepting it reloaded the page or
+  // opened an empty popup instead.
+  if(url.origin===origin&&url.pathname===location.pathname&&url.search===location.search&&!url.hash)return;
   // A link to another host is not this page's business: hand it to a real
   // popup (which the popup blocker swallows when it is an ad) rather than
   // navigating the proxied frame away from what the person was doing — the
@@ -2934,6 +3028,21 @@ window.addEventListener('click',function(event){
   if(url.origin!==origin){event.preventDefault();event.stopPropagation();try{nativeOpen.call(window,url.href)}catch(error){}return}
   event.preventDefault();event.stopPropagation();open(url);
 },true);
+// If the page did not handle its own same-page root-relative link, keep the
+// default navigation (which would resolve on the proxy host and 404) inside
+// the proxy by opening the site path through the capability.
+window.addEventListener('click',function(event){
+  if(event.defaultPrevented)return;
+  var node=event.target;
+  var link=node&&node.closest?node.closest('a[href]'):null;
+  if(!link)return;
+  var href=link.getAttribute('href');
+  if(!href||href.charAt(0)!=='/'||href.charAt(1)==='/'||link.hasAttribute('download')||link.hasAttribute('data-stet-external'))return;
+  var url;try{url=new URL(href,document.baseURI)}catch(_){return}
+  if(url.origin!==appOrigin&&url.origin!==location.origin)return;
+  event.preventDefault();
+  open(new URL(url.pathname+url.search+url.hash,origin));
+},false);
 window.addEventListener('click',function(event){
   var node=event.target;
   var button=node&&node.closest?node.closest('input[type="submit"],input[type="button"],button'):null;
@@ -3655,6 +3764,26 @@ p{margin:0 0 12px}.host{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
 </style></head><body><main><p class="eyebrow">Verification wall</p><h1>This page needs a human check that a proxy cannot pass</h1><p><span class="host">${escapeHtml(display)}</span> answered with a bot check (Cloudflare Turnstile, hCaptcha or reCAPTCHA) instead of the page.</p><p>That check is bound to the site's own address and to a cookie set on it. Ink shows the page from its own origin, sandboxed, with none of that site's storage - so the challenge can never complete here. It spins, or leaves an empty box.</p><div class="note"><p><strong>What works:</strong> open the site in a normal browser tab, where the check has the origin and cookie it expects. Ink passes pages through; it does not complete site verifications, and working around one would be defeating the site's own bot control.</p><p>This is not a network block and not a bug in the proxy.</p></div></main></body></html>`
 }
 
+// A single embedded ROM or engine bundle can push a page past 20 MB. The full
+// rewrite runs dozens of regex passes over the whole document; on a page that
+// size one of them overflows the stack and the rest are slow enough to time the
+// Worker out. Such pages are self-contained: adding a proxy base and the game
+// worker is all they need, and nothing scans the giant body.
+const LARGE_PAGE_CHARS = 20_000_000
+
+function renderLargeGamePage(html: string, finalUrl: string, proxyUrl: string): string {
+  const siteBase = new URL('.', finalUrl).href
+  const base = assetProxyPath(proxyUrl, siteBase) ?? siteBase
+  const worker =
+    '<script>try{if("serviceWorker" in navigator&&window.isSecureContext!==false){navigator.serviceWorker.register("/game-sw.js",{scope:"/"}).catch(function(){})}}catch(e){}</script>'
+  const inject = `<base href="${escapeHtml(base)}">${worker}`
+  let out = html
+  if (/<head(?:\s[^>]*)?>/i.test(out)) out = out.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${inject}`)
+  else if (/<html(?:\s[^>]*)?>/i.test(out)) out = out.replace(/<html(?:\s[^>]*)?>/i, (root) => `${root}<head>${inject}</head>`)
+  else out = `${inject}${out}`
+  return out
+}
+
 export function renderProxyPage(
   html: string,
   finalUrl: string,
@@ -3662,6 +3791,7 @@ export function renderProxyPage(
   parentNavigation = false,
   nativeStorage = false,
 ): string {
+  if (html.length > LARGE_PAGE_CHARS) return renderLargeGamePage(html, finalUrl, proxyUrl)
   const target = new URL(finalUrl)
   const origin = target.origin
   // A page that builds its own URLs at runtime (GTA III writes its loader tags

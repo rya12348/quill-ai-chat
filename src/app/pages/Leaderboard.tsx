@@ -98,7 +98,7 @@ export function Leaderboard() {
       }
     }
     void load()
-    const timer = window.setInterval(() => void load(), 120_000)
+    const timer = window.setInterval(() => void load(), 300_000)
     return () => {
       cancelled = true
       window.clearInterval(timer)

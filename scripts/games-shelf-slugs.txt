@@ -26,7 +26,6 @@ mr-bullet
 retro-bowl-college
 subway-surfers-blast
 tank-vs-zombies
-geometry-dash
 level-devil
 fruit-ninja
 jetpack-joyride

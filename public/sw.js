@@ -267,7 +267,7 @@ const API_KEPT_AT = 'x-ink-kept-at'
 const PUBLIC_API = [
   { match: (path) => path.startsWith('/api/app-icon/'), ttl: 24 * 3600 * 1000 },
   { match: (path) => path === '/api/frame-host', ttl: 24 * 3600 * 1000 },
-  { match: (path) => path === '/api/plays', ttl: 60 * 1000 },
+  { match: (path) => path === '/api/plays', ttl: 30 * 60 * 1000 },
 ]
 
 /** The TTL for this API read, or 0 when it must go to the network. */

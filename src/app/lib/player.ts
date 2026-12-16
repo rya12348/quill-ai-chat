@@ -4,7 +4,7 @@ import { useEffect } from 'react'
  * Streaks and player totals, keyed to the anonymous browser id the traffic
  * beacon already uses. Nothing here waits on sign-in: a guest on a shared
  * Chromebook has a streak, and the name shown on the boards is chosen, never
- * fetched. Every request is fire-and-forget — a lost ping costs one minute of
+ * fetched. Every request is fire-and-forget — a lost ping costs a few minutes of
  * one day and must never interrupt a game.
  */
 
@@ -68,15 +68,19 @@ export function trackPlayerPlay(): void {
   send({ plays: 1 })
 }
 
-/** Today's minute, in the server's day. */
 const MINUTE = 60 * 1000
+/** One presence ping every five minutes. */
+const PING_EVERY = 5 * MINUTE
+const MAX_PING_SECONDS = 300
 
 /**
- * Marks presence and counts visible time, one ping a minute.
+ * Marks presence and counts visible time, one ping every five minutes.
  *
  * Mounted once, beside the page-view beacon. Only time with the tab actually
  * on screen counts: a background tab left open overnight is not a day of
- * play, and the server caps a day anyway.
+ * play, and the server caps a day anyway. The five-minute beat is the quota
+ * budget: one ping a minute was a counted Worker request for every open tab,
+ * all day, for only a streak and a total.
  */
 export function usePlayerPresence(): void {
   useEffect(() => {
@@ -86,17 +90,17 @@ export function usePlayerPresence(): void {
       const now = Date.now()
       if (document.visibilityState === 'visible') {
         const seconds = Math.round((now - clock) / 1000)
-        // A throttled timer that woke up late still counts as one minute;
+        // A throttled timer that woke up late still counts as one interval;
         // longer gaps mean the tab was parked and the time is not play.
-        if (seconds > 0 && seconds <= MINUTE * 2) send({ seconds: Math.min(seconds, 120) })
+        if (seconds > 0 && seconds <= PING_EVERY * 2) send({ seconds: Math.min(seconds, MAX_PING_SECONDS) })
       }
       clock = now
     }
 
     // The first ping marks the day and returns the streak the chip shows.
     flush()
-    const timer = window.setInterval(flush, MINUTE)
-    // A tab hidden mid-minute would lose its last partial minute without this.
+    const timer = window.setInterval(flush, PING_EVERY)
+    // A tab hidden mid-interval would lose its last partial count without this.
     const onHide = () => {
       if (document.visibilityState === 'hidden') flush()
     }

@@ -13,13 +13,13 @@ import { dayKey, visitorHash, VISITOR_COOKIE } from '../traffic'
  * rolls the streak, so two tabs or a shifted clock cannot count a day twice.
  *
  * Caps keep one honest-looking browser from walking a board: a ping adds at
- * most two plays and two minutes, and the day's totals stop counting past a
+ * most two plays and five minutes, and the day's totals stop counting past a
  * full waking day. A leaderboard that can be fed with a loop is worse than
  * none, but every counter here is also a D1 write, so the caps stay blunt.
  */
 const PING_BODY = 512
 const MAX_PLAYS_PER_PING = 2
-const MAX_SECONDS_PER_PING = 120
+const MAX_SECONDS_PER_PING = 300
 const MAX_PLAYS_PER_DAY = 400
 const MAX_SECONDS_PER_DAY = 12 * 60 * 60
 const NAME_MAX = 24

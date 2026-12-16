@@ -27,7 +27,6 @@ export const GAMES: ShelfGame[] = [
   { slug: "retro-bowl-college", title: "Retro Bowl College", category: "Sports" },
   { slug: "subway-surfers-blast", title: "Subway Surfers Blast", category: "Puzzle" },
   { slug: "tank-vs-zombies", title: "Tank VS Zombies", category: "Shooting" },
-  { slug: "geometry-dash", title: "Play Geometry Dash Inspired games for Free on Poki", category: "Arcade" },
   { slug: "level-devil", title: "Level Devil", category: "Arcade" },
   { slug: "fruit-ninja", title: "Fruit Ninja", category: "Arcade" },
   { slug: "jetpack-joyride", title: "Jetpack Joyride", category: "Arcade" },

@@ -46,7 +46,6 @@ import { conversations } from './routes/conversations'
 import { messages } from './routes/messages'
 import { pages, pageView } from './routes/pages'
 import { player } from './routes/player'
-import { movies } from './routes/movies'
 import { plays } from './routes/plays'
 import { proof } from './routes/proof'
 import { projects } from './routes/projects'
@@ -632,7 +631,7 @@ const PROXY_HEADERS = {
     // `window.open().document` would throw. The trade-off is deliberate and
     // narrow — a popup gets Ink's origin, the frame itself stays opaque and
     // still cannot reach the app, top-navigate, or use allow-same-origin.
-    "sandbox allow-scripts allow-forms allow-pointer-lock allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox; default-src * data: blob:; script-src * 'unsafe-inline' 'unsafe-eval' data: blob:; style-src * 'unsafe-inline'; img-src * data: blob:; font-src * data:; connect-src *; media-src * data: blob:; frame-src *; worker-src * blob:; object-src 'none'; base-uri *; form-action 'self' https: http:",
+    "sandbox allow-scripts allow-forms allow-pointer-lock allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox; default-src * data: blob:; script-src * 'unsafe-inline' 'unsafe-eval' data: blob:; style-src * 'unsafe-inline'; img-src * data: blob:; font-src * data:; connect-src * data: blob:; media-src * data: blob:; frame-src *; worker-src * blob: data:; object-src 'none'; base-uri *; form-action 'self' https: http:",
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
   'x-robots-tag': 'noindex, nofollow',
@@ -819,6 +818,37 @@ app.options('/api/web-proxy/:token/p/*', (c) => c.body(null, 204, capabilityHead
 app.options('/api/web-proxy/:token/net', (c) => c.body(null, 204, capabilityHeaders(c.req.raw)))
 
 /**
+ * HLS playlists name their next playlist, key and segments by relative or
+ * root-relative paths. The stream is fetched through `/net?url=…`, so those
+ * paths resolved against that route (not the stream's own host) and the
+ * player's next request missed the proxy and failed with 401. Point every
+ * entry at the same proxy route with its real upstream address.
+ */
+function rewriteHlsPlaylist(text: string, base: string, netUrl: string): string {
+  const rewrite = (raw: string): string => {
+    try {
+      if (!raw || /^(?:data|blob|skd):/i.test(raw)) return raw
+      const absolute = new URL(raw, base)
+      if (absolute.protocol !== 'http:' && absolute.protocol !== 'https:') return raw
+      return `${netUrl}?url=${encodeURIComponent(absolute.href)}`
+    } catch {
+      return raw
+    }
+  }
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return line
+      if (trimmed.startsWith('#')) {
+        return line.replace(/URI="([^"]+)"/g, (_match, uri: string) => `URI="${rewrite(uri)}"`)
+      }
+      return rewrite(trimmed)
+    })
+    .join('\n')
+}
+
+/**
  * Runtime network route for proxied pages. Same-site fetch/XHR calls cannot
  * reach the site directly from the preview, so the injected page shim sends
  * them here. The token is the capability; private hosts are refused and the
@@ -865,6 +895,25 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
     const siteOrigin = live ? new URL(live).origin : undefined
     const result = await fetchSiteStream(target, c.req.raw, token, siteOrigin)
     const type = result.contentType.toLowerCase()
+    const finalTarget = result.finalUrl || target
+    let isHls = false
+    try {
+      isHls = /\.m3u8$/i.test(new URL(finalTarget).pathname)
+    } catch {
+      /* a bad final address is not a playlist */
+    }
+    if (result.stream && !result.headers.get('content-range') && (/mpegurl/i.test(type) || isHls)) {
+      const playlist = await new Response(result.stream).text()
+      const netUrl = `${new URL(webProxyPath(token), proxyOriginFor(c.env, c.req.raw)).href}/net`
+      return new Response(rewriteHlsPlaylist(playlist, finalTarget, netUrl), {
+        status: result.status,
+        headers: {
+          ...capabilityHeaders(c.req.raw),
+          'content-type': /mpegurl/i.test(result.contentType) ? result.contentType : 'application/vnd.apple.mpegurl',
+          'cache-control': 'private, no-store',
+        },
+      })
+    }
     // A portal that fetches a game's page and writes it into a frame itself
     // never passes through a document route, so the page kept its own
     // addresses and the engine's loader, Wasm and data files went straight to
@@ -961,7 +1010,12 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   // plain-text answer as an opaque response. Put back the characters a URL
   // cannot hold before the address is checked.
   const encodablePath = assetPath.replace(/[\s"'<>\\^`{|}]/g, (char) => encodeURIComponent(char))
-  const target = normalizeSiteUrl(`${scheme}://${host}${encodablePath}${assetQuery ? `?${assetQuery}` : ''}`)
+  // Pluto's player script builds its skin and hls.js asset URLs from its own
+  // origin. Behind the proxy that origin looks like the page's host (pluto.tv),
+  // but those files live on player-services.pluto.tv, where the direct site
+  // fetches them. Send this known asset shape to that host.
+  const assetHost = host === 'pluto.tv' && /^\/(?:assets|1\.\d+\.\d+)\//.test(assetPath) ? 'player-services.pluto.tv' : host
+  const target = normalizeSiteUrl(`${scheme}://${assetHost}${encodablePath}${assetQuery ? `?${assetQuery}` : ''}`)
   if (!target) return c.body('That asset is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   // The document route strips ad tags, but a script of theirs that a page loads
   // anyway still came here, was fetched upstream and spent a counted request on
@@ -980,20 +1034,6 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   }
   const proxyOrigin = proxyOriginFor(c.env, c.req.raw)
   const proxyUrl = new URL(webProxyPath(token), proxyOrigin).href
-  // A file nobody has to be signed in for is answered from the Worker's own copy
-  // when there is one: the upstream request is the slow part and the flaky part,
-  // and a page that used to load keeps loading after the site starts refusing.
-  const cached = await readCachedAsset(target, c.req.raw)
-  if (cached) {
-    const type = cached.contentType.toLowerCase()
-    const headers: Record<string, string> = {
-      ...capabilityHeaders(c.req.raw),
-      'content-type': cached.contentType,
-      'cache-control': CACHEABLE_ASSET_TYPE.test(type) ? ASSET_CACHE : 'private, max-age=3600',
-      'x-ink-cache': 'hit',
-    }
-    return new Response(cached.body, { status: 200, headers })
-  }
   // The page's own path, so a root-absolute path in its scripts
   // ("/web-gta/assets/…") is pointed at the proxy's copy of that file.
   const page = await liveEmbedUrl(c.get('db'), token)
@@ -1003,8 +1043,36 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   } catch {
     /* an unknown page path leaves the root alone */
   }
+  // A file nobody has to be signed in for is answered from the Worker's own copy
+  // when there is one: the upstream request is the slow part and the flaky part,
+  // and a page that used to load keeps loading after the site starts refusing.
+  const cached = await readCachedAsset(target, c.req.raw)
+  // Documents need the full render, so a cached upstream copy of one is skipped.
+  if (cached && !/text\/html/i.test(cached.contentType)) {
+    const type = cached.contentType.toLowerCase()
+    const rewritten = REWRITTEN_ASSET_TYPE.test(type)
+    const headers: Record<string, string> = {
+      ...capabilityHeaders(c.req.raw),
+      'content-type': cached.contentType,
+      'cache-control': rewritten
+        ? REWRITTEN_CACHE
+        : CACHEABLE_ASSET_TYPE.test(type)
+          ? ASSET_CACHE
+          : 'private, max-age=3600',
+      'x-ink-cache': 'hit',
+    }
+    // The copy is the site's own bytes, before any rewriting. Scripts and
+    // stylesheets still need their links pointed at this proxy; returning the
+    // raw copy broke a site's second visit (a Next.js runtime asked for chunks
+    // on this origin's root and got Ink's HTML).
+    const body = rewritten
+      ? rewriteAssetContent(cached.body, cached.contentType, target, proxyUrl, sitePath)
+      : cached.body
+    return new Response(body, { status: 200, headers })
+  }
   try {
     const result = await fetchSiteStream(target, c.req.raw, token)
+    const finalTarget = result.finalUrl || target
     const type = result.contentType.toLowerCase()
     const length = Number(result.headers.get('content-length') ?? '0')
     // Only documents, stylesheets and scripts are rewritten. An image, font,
@@ -1026,13 +1094,13 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
           isCodespacesRequest(c.env, c.req.raw) || c.req.header('sec-fetch-dest')?.toLowerCase() === 'iframe'
         const pageHtml = installFrameBridge(new TextDecoder().decode(body), {
           proxyUrl,
-          siteOrigin: new URL(target).origin,
+          siteOrigin: new URL(finalTarget).origin,
           gameStartUrl: new URL(`/api/poki-game/start/${token}`, proxyOrigin).href,
           gameHosts: ['games.poki.com'],
           parentNavigation: documentNavigation,
         })
         return new Response(
-          renderProxyPage(pageHtml, target, proxyUrl, documentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)),
+          renderProxyPage(pageHtml, finalTarget, proxyUrl, documentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)),
           {
             status: result.status,
             headers: {
@@ -1044,7 +1112,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
           },
         )
       }
-      return new Response(rewriteAssetContent(body, result.contentType, target, proxyUrl, sitePath), {
+      return new Response(rewriteAssetContent(body, result.contentType, finalTarget, proxyUrl, sitePath), {
         status: result.status,
         headers: {
           ...capabilityHeaders(c.req.raw),
@@ -1062,7 +1130,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
     if (result.status === 200 && !ranged) {
       if (CACHEABLE_ASSET_TYPE.test(type)) headers['cache-control'] = ASSET_CACHE
       else if (REWRITTEN_ASSET_TYPE.test(type)) headers['cache-control'] = REWRITTEN_CACHE
-      else if (DATA_ASSET_TYPE.test(type) && namedFile(target)) headers['cache-control'] = DATA_CACHE
+      else if (DATA_ASSET_TYPE.test(type) && namedFile(finalTarget)) headers['cache-control'] = DATA_CACHE
       else if (/text\/html/i.test(type)) headers['cache-control'] = 'private, no-store'
     }
     return new Response(result.stream, { status: result.status, headers })
@@ -1725,7 +1793,6 @@ app.route('/api/traffic', traffic)
 app.route('/api/plays', plays)
 // Streaks and the boards, keyed to the anonymous visitor like the traffic counts.
 app.route('/api/player', player)
-app.route('/api/movies', movies)
 // Today's real Connections board, carried same-origin so the browser never
 // touches the source behind a filter.
 app.route('/api/conections', conections)
