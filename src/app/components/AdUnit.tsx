@@ -65,11 +65,14 @@ export function NativeAdCard({ className = 'mt-5 px-1' }: { className?: string }
         // collapsed to nothing and left the "Sponsored" label floating alone,
         // and a filled one then pushed the page down as a person read it.
         className="mt-1.5 min-h-[96px]"
-        // Adsterra writes its cards with `href="//"` and only replaces that once
-        // it has a real click URL. `//` resolves against the current page, so the
-        // click lands on Ink's own home — the card looks broken and the click is
-        // lost. A card with a real destination is left completely alone.
-        onClickCapture={(event) => {
+        // Adsterra writes its cards with `href="//"` and fills in the real
+        // destination in its own click listener. The listener lives on the
+        // anchor, so a capture-phase block stopped it from ever running and the
+        // native unit earned 707 impressions and 0 clicks. This bubble handler
+        // runs after that listener: if the anchor still points at `//`, the
+        // listener did not set a destination and the click is stopped, so the
+        // tab cannot land on Ink's own home. A real destination is left alone.
+        onClick={(event) => {
           const anchor = (event.target as HTMLElement | null)?.closest('a')
           if (!anchor) return
           const href = anchor.getAttribute('href') ?? ''
