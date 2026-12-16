@@ -3624,6 +3624,18 @@ try{
   var nativeBeacon=navigator.sendBeacon;
   if(typeof nativeBeacon==='function')navigator.sendBeacon=function(url,data){return nativeBeacon.call(navigator,proxied(url),data)};
 }catch(error){}
+// An audio worklet script is fetched by the audio thread, outside fetch/XHR,
+// so a root-relative worklet module (SHAR's audio-worklet-processor) went to
+// the frame host's root and came back as an HTML page. Route it like fetch.
+try{
+  if(typeof AudioWorklet!=='undefined'&&AudioWorklet.prototype&&AudioWorklet.prototype.addModule){
+    var nativeAddModule=AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule=function(url,options){
+      try{url=proxied(url)}catch(error){}
+      return nativeAddModule.call(this,url,options);
+    };
+  }
+}catch(error){}
 // Poki's thumbnails, fonts and SDK files load from Poki hostnames, and its app
 // builds most of those tags at runtime. A filtered network blocks them by name
 // even though the page itself is proxied, so every Poki-family URL is pointed
@@ -3790,6 +3802,7 @@ export function renderProxyPage(
   proxyUrl: string,
   parentNavigation = false,
   nativeStorage = false,
+  keepLocation = false,
 ): string {
   if (html.length > LARGE_PAGE_CHARS) return renderLargeGamePage(html, finalUrl, proxyUrl)
   const target = new URL(finalUrl)
@@ -3818,12 +3831,25 @@ export function renderProxyPage(
       .replace(/<base\b[^>]*>/gi, ''),
     origin,
   )))
-  const withAssets = lazyLoadMedia(proxyAssetTags(proxyRomUrls(cleaned, finalUrl, app.href), finalUrl, app.href))
+  // Pluto TV's always-on live player floats a live channel over every browse
+  // page and streams it through the proxy: one counted Worker request per
+  // segment, for a channel nobody asked for. It also holds the player slot
+  // when a movie's Play button is pressed, so the film never starts. The
+  // Movies app is for movies, so the live mini player is turned off in the
+  // page's own config before the page runs.
+  const withoutLive = /(^|\.)pluto\.tv$/i.test(target.hostname)
+    ? cleaned.replace(/"alwaysOnPlayer":\{"enabled":true/g, '"alwaysOnPlayer":{"enabled":false')
+    : cleaned
+  const withAssets = lazyLoadMedia(proxyAssetTags(proxyRomUrls(withoutLive, finalUrl, app.href), finalUrl, app.href))
   const based = addBase(withAssets, base)
   const withFullscreen = addFullscreenFallback(based)
   // The isolated preview origin has real storage, cookies and same-origin
   // frames. Keep them native instead of shadowing them with memory shims.
-  const withStorage = nativeStorage ? addHistoryShim(withFullscreen, historyUrl) : addSandboxShims(withFullscreen, historyUrl)
+  const withStorage = nativeStorage
+    ? keepLocation
+      ? withFullscreen
+      : addHistoryShim(withFullscreen, historyUrl)
+    : addSandboxShims(withFullscreen, historyUrl)
   const withNetwork = addNetworkShim(withStorage, proxyUrl, origin)
   const withNav = addNavigation(withNetwork, origin, app.href, parentNavigation)
   // kiwi's game shell covers its own game with a loader that it only clears from

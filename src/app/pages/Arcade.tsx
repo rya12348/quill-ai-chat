@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Flame, Loader2, Maximize2, Search, Send, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Flame, Loader2, Maximize2, Search, Send, Shuffle, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
@@ -20,6 +20,7 @@ import {
   TOP_SLUGS,
   type CatalogGame,
 } from '../../shared/games'
+import { SITE_UPDATES } from '../../shared/updates'
 import { useMe } from '../lib/api'
 import { rememberedProxyPath, rememberProxyPath } from '../lib/proxy-session'
 import { visibleInterval } from '../lib/visible-poll'
@@ -176,8 +177,17 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
     let cancelled = false
     // A classic game keeps its capability address between visits, so a second
     // play costs no session request and its files come from the device cache.
+    // A game that needs cross-origin isolation (SharedArrayBuffer) cannot get
+    // it inside a frame whose parent is not isolated. Open the proxy page
+    // itself in this tab; the `?iso=1` answer carries COOP/COEP.
+    const isolatedUrl = (path: string) =>
+      framedUrl(`${path}${path.includes('?') ? '&' : '?'}iso=1`, frameChoice.origin)
     const remembered = rememberedProxyPath(target)
     if (remembered) {
+      if (game.isolated) {
+        window.location.replace(isolatedUrl(remembered))
+        return
+      }
       setFrame(framedUrl(keepFragment(remembered, target), frameChoice.origin))
       return
     }
@@ -200,6 +210,10 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           return
         }
         rememberProxyPath(target, path)
+        if (game.isolated) {
+          window.location.replace(isolatedUrl(path))
+          return
+        }
         setFrame(framedUrl(keepFragment(path, target), frameChoice.origin))
       } catch {
         if (!cancelled) setError('That game could not be opened.')
@@ -665,6 +679,56 @@ function RequestBox() {
 }
 
 /**
+ * The site's own changelog, in the corner of the cover.
+ *
+ * A small button opens the list of recent changes. The list is a plain shared
+ * array, so a new entry ships with the next build and costs no request.
+ */
+function SiteUpdates() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        className="pointer-events-auto absolute right-4 top-6 z-10 inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface/80 px-3 text-[12px] font-semibold text-fg backdrop-blur transition-colors hover:bg-surface-2 md:right-6 md:top-7"
+      >
+        <Sparkles className="size-3.5 text-accent" />
+        What's new
+      </button>
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="What's new on Ink"
+        description="Recent changes to the site."
+        width={460}
+      >
+        <ol className="overflow-hidden rounded-tile border border-line">
+          {SITE_UPDATES.map((update) => (
+            <li
+              key={`${update.date}:${update.title}`}
+              className="border-b border-line px-3 py-2.5 last:border-b-0"
+            >
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-[13px] font-semibold text-fg">{update.title}</span>
+                <span className="shrink-0 text-[11px] tabular-nums text-faint">
+                  {new Date(`${update.date}T12:00:00`).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                  })}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[12px] leading-snug text-muted">{update.body}</p>
+            </li>
+          ))}
+        </ol>
+      </Dialog>
+    </>
+  )
+}
+
+/**
  * The streak, on the shelf's cover: the one number that turns a visit into a
  * habit. It reads whatever the presence heartbeat last heard, so it is right
  * by the time the page paints and never asks for a second request.
@@ -983,6 +1047,7 @@ export function Arcade() {
       {/* The sky: the one place with room for it, and the page's own cover. */}
       <section className="relative isolate min-h-[196px] overflow-hidden border-b border-line md:min-h-[212px]">
         <InkScene />
+        <SiteUpdates />
         {/* The sky takes the pointer everywhere but the search field: without
             this the heading's own box would swallow every move over the top
             half of the scene. */}
