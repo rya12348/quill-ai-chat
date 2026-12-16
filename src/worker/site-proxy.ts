@@ -576,8 +576,15 @@ export async function fetchArchivedPicture(target: string, abort?: AbortSignal):
 }
 
 export async function fetchSiteStream(target: string, request: Request, token?: string, siteOrigin?: string): Promise<SiteStream> {
-  const next = normalizeSiteUrl(target)
+  let next = normalizeSiteUrl(target)
   if (!next) throw new SiteError(400, 'That address is not on a public website.')
+  // Pluto's player asks its Widevine license server at /v1/wv with a session
+  // token the page never receives, so that path answers 401 (or 404 for a
+  // plain GET) and the movie stays on the loading screen. The /v1/wv/alt path
+  // serves the same license without the token.
+  if (next === 'https://service-concierge.clusters.pluto.tv/v1/wv' || next.startsWith('https://service-concierge.clusters.pluto.tv/v1/wv?')) {
+    next = next.replace('/v1/wv', '/v1/wv/alt')
+  }
   // The invoke_layer kit (tagivi) is the ad network behind the movie embeds:
   // it plants the invisible full-frame click catchers that eat the play
   // button, the container-<uuid> iframes, and the popup tabs. The players
