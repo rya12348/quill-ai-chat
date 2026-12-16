@@ -47,6 +47,7 @@ import { messages } from './routes/messages'
 import { pages, pageView } from './routes/pages'
 import { player } from './routes/player'
 import { plays } from './routes/plays'
+import { requestBox } from './routes/request'
 import { proof } from './routes/proof'
 import { projects } from './routes/projects'
 import { proxy as proxyTool } from './routes/proxy'
@@ -1791,6 +1792,8 @@ app.all('/api/krillion/*', async (c) => {
 app.route('/api/traffic', traffic)
 // Public, because the shelf counts a game before anybody has signed in.
 app.route('/api/plays', plays)
+// The shelf's request box: a note to the owner's inbox, no sign-in needed.
+app.route('/api/request', requestBox)
 // Streaks and the boards, keyed to the anonymous visitor like the traffic counts.
 app.route('/api/player', player)
 // Today's real Connections board, carried same-origin so the browser never

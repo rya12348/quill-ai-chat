@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Flame, Loader2, Maximize2, Search, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Flame, Loader2, Maximize2, Search, Send, Shuffle, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
@@ -596,6 +596,75 @@ function AppBanner({ site, onOpen, plays }: { site: InkSite; onOpen: () => void;
 }
 
 /**
+ * The request box at the top of the shelf: type what you want added or changed,
+ * press Send, and the note lands in the owner's inbox. No mail app opens.
+ */
+function RequestBox() {
+  const [text, setText] = useState('')
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const [error, setError] = useState('')
+
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const message = text.trim()
+    if (!message || state === 'sending') return
+    setState('sending')
+    setError('')
+    try {
+      const response = await fetch('/api/request', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message }),
+      })
+      const body = (await response.json().catch(() => null)) as { error?: string } | null
+      if (!response.ok) {
+        setState('error')
+        setError(body?.error || 'That note could not be sent. Try again in a minute.')
+        return
+      }
+      setState('sent')
+      setText('')
+    } catch {
+      setState('error')
+      setError('That note could not be sent. Try again in a minute.')
+    }
+  }
+
+  return (
+    <form onSubmit={send} className="pointer-events-auto mt-3 w-full max-w-[440px]">
+      <label htmlFor="ink-request" className="mb-1 block text-[12px] font-medium text-muted">
+        Want a game added or something changed? Tell us.
+      </label>
+      <div className="flex gap-1.5">
+        <input
+          id="ink-request"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value)
+            if (state === 'sent' || state === 'error') setState('idle')
+          }}
+          maxLength={1000}
+          placeholder="Type what you want"
+          aria-label="Send a request for a game or a change"
+          className="block h-10 min-w-0 flex-1 rounded-control border border-line-strong bg-surface/80 px-3 text-[14px] text-fg backdrop-blur placeholder:text-faint transition-[border-color,box-shadow] focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
+        />
+        <button
+          type="submit"
+          disabled={state === 'sending' || !text.trim()}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control bg-fg px-3.5 text-[13px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {state === 'sending' ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-3.5" />}
+          Send
+        </button>
+      </div>
+      {state === 'sent' && <p className="mt-1 text-[12px] font-medium text-accent">Sent. Thank you!</p>}
+      {state === 'error' && <p className="mt-1 text-[12px] font-medium text-red-500">{error}</p>}
+    </form>
+  )
+}
+
+/**
  * The streak, on the shelf's cover: the one number that turns a visit into a
  * habit. It reads whatever the presence heartbeat last heard, so it is right
  * by the time the page paints and never asks for a second request.
@@ -933,6 +1002,7 @@ export function Arcade() {
               className="block h-10 w-full rounded-control border border-line-strong bg-surface/80 pl-9 pr-3 text-[14px] text-fg backdrop-blur placeholder:text-faint transition-[border-color,box-shadow] focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
           </label>
+          <RequestBox />
         </div>
       </section>
 

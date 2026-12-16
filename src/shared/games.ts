@@ -97,8 +97,10 @@ const FEATURED = [
   'gta-vice-city',
   'gta-3',
   'subway-surfers',
-  'fifa-2004',
-  'fifa-2010',
+  // Two games Ink players really open: the busiest tiles the top row does not
+  // already hold, read from the shelf's own play counts.
+  'chess-grandmaster',
+  'soccer-league',
   'temple-run-2',
   'smash-karts',
   'minecraft',
