@@ -1,0 +1,33 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ink-harbor-3",
+  "pages_build_output_dir": "../dist/client",
+  "compatibility_date": "2026-09-29",
+  // The worker bundle reaches Node builtins (the repo's own tooling shares
+  // modules with it). Without this flag the module throws as it loads and Pages
+  // serves the static shell for every /api/ request — the site looks fine and
+  // none of its API works.
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "APP_ORIGIN": "https://www.inkbrowser.dpdns.org",
+    "AGENT_UNLIMITED": "1",
+    "BROWSER_PROVIDER": "steel",
+    "RESEARCH_ENABLED": "1",
+    "ANALYZE_ENABLED": "1",
+    "BUILD_ENABLED": "1",
+    // While this is in the future the room-notice poll answers 429, so every open
+    // tab backs off to a few minutes a poll and the daily allowance lasts the
+    // day. Set it to the next 00:00 UTC to time-box a busy day.
+    "POLL_BRAKE_UNTIL": "2026-12-05T00:00:00Z"
+  },
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ink-live",
+      "database_id": "5916c00c-bfe1-4086-a296-eaaec2dfe147"
+    }
+  ]
+}

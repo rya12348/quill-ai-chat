@@ -5,12 +5,13 @@ file holds the commands, the order, and the checks that catch a fake success.
 
 ## What "production" is
 
-Two Cloudflare Pages projects run the same code:
+Three Cloudflare Pages projects run the same code:
 
 | Project | Serves | Deployed by |
 |---|---|---|
 | `ink-jo3` | `ink-jo3.pages.dev`, `ink.7394.jo3.org` | `node scripts/deploy-pages.mjs` |
 | `ink-harbor-2f9` | **`https://www.inkbrowser.dpdns.org`** | hand deploy, see below |
+| `ink-harbor-3` | the subdomains of `inkharbor.dpdns.org` | hand deploy, same as `ink-harbor-2f9` but from `pages-harbor-3/` |
 
 `www.inkbrowser.dpdns.org` is the address people are given, and it belongs to
 `ink-harbor-2f9` — not to `ink-jo3`. Deploying only `ink-jo3` leaves the real site
@@ -66,6 +67,11 @@ Build notes:
    `rm -f .wrangler/deploy/config.json` first: a stale generated redirect makes
    `wrangler pages deploy` exit 1. The last `rm` matters — a leftover
    `_worker.js` races the primary deploy's own copy of that file.
+
+   For `ink-harbor-3`, run the same three lines with `pages-harbor-3` as the
+   directory and `--project-name ink-harbor-3`. Its domains are under
+   `inkharbor.dpdns.org`, a second DigitalPlat zone: the first zone allows 200
+   DNS records and was full, so this project carries the 100 new subdomains.
 
 3. **Prove it is live**
 

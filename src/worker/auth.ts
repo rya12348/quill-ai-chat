@@ -116,7 +116,10 @@ const PUBLIC_ORIGINS = new Set([
 // recognised by its shape rather than by a list that has to be edited for every
 // one. Anything under the domain is the same deployment, the same D1 and the
 // same auth, so it has to sign in and accept its own mutations like `www`.
-const INK_HOST = /^https:\/\/[a-z0-9-]+\.inkbrowser\.dpdns\.org$/i
+// The second free domain, inkharbor.dpdns.org, is the same app on another
+// zone: the first zone allows 200 records and was full, so its subdomains get
+// the same trust.
+const INK_HOST = /^https:\/\/[a-z0-9-]+\.(?:inkbrowser|inkharbor)\.dpdns\.org$/i
 
 function isPublicOrigin(origin: string): boolean {
   return PUBLIC_ORIGINS.has(origin) || INK_HOST.test(origin)
