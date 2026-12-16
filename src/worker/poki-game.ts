@@ -302,6 +302,10 @@ try{Object.defineProperty(Document.prototype,'cookie',{configurable:true,enumera
 function memoryStorage(){var values=new Map();return{getItem:function(key){key=String(key);return values.has(key)?values.get(key):null},setItem:function(key,value){values.set(String(key),String(value))},removeItem:function(key){values.delete(String(key))},clear:function(){values.clear()},key:function(index){var keys=Array.from(values.keys());return index>=0&&index<keys.length?keys[index]:null},get length(){return values.size}}}
 try{Object.defineProperty(window,'localStorage',{configurable:true,value:memoryStorage()});Object.defineProperty(window,'sessionStorage',{configurable:true,value:memoryStorage()})}catch(error){}
 try{Object.defineProperty(window,'pokiDebug',{configurable:true,get:function(){return true},set:function(){}})}catch(error){window.pokiDebug=true}
+// Register the game host's file cache before hiding the API below. Without
+// this a device that only plays Poki games never installed it, so every launch
+// downloaded the game's files again through the Worker.
+try{if(navigator.serviceWorker&&window.isSecureContext!==false){navigator.serviceWorker.register('/game-sw.js',{scope:'/'}).catch(function(){})}}catch(error){}
 // A sandboxed iframe (no allow-same-origin) makes reading navigator.serviceWorker
 // throw a SecurityError, and Poki's loader calls it while booting: the throw
 // aborted the loader and left games sitting at part-loaded. Report no worker

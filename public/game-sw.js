@@ -49,9 +49,20 @@ const AT = 'x-ink-kept-at'
 // new one under the address the old one had.
 const TTL_HEADER = 'x-ink-ttl'
 const CODE_TTL = 3 * 24 * 60 * 60 * 1000
-// A module script carries no version query (its URL must match its relative
-// imports), so it holds only as long as the Worker's own cache-control allows.
-const MODULE_CODE_TTL = 60 * 60 * 1000
+// A script with no hash or version in its address can change under that same
+// address, so it is kept for half a day rather than a month.
+const MODULE_CODE_TTL = 12 * 60 * 60 * 1000
+// A JSON, text or XML file on a site's own path is usually game data, and it is
+// asked for again on every launch. One day keeps it fresh while cutting repeats.
+const DATA_TTL = 24 * 60 * 60 * 1000
+// A font, sound or Wasm response with no file extension in its address.
+const MEDIA_TTL = 7 * 24 * 60 * 60 * 1000
+const DATA_FILE = /\.(?:json|xml|txt|csv)$/i
+const MEDIA_TYPE = /^(?:font|audio|video)\/|^application\/(?:wasm|vnd\.ms-fontobject|x-font)/i
+const TYPE_CODE = /javascript|ecmascript|text\/css/i
+// A content hash in a file name, such as Vite's `index-BX3k9aQ1.js` or Poki's
+// `client~4d~182950c95fd652cd.css`. The file cannot change under that name.
+const HASHED_NAME = /[.~_-](?:[0-9a-f]{8,}|(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{8,})(?=[.~_-]|$)/
 // Engine binaries, models, fonts, images and audio: the large, content-addressed
 // files that make up most of a site's payload and practically never change
 // under a fixed address. Scripts, styles and data (js, css, json, txt, xml) are
@@ -90,6 +101,8 @@ const TELEMETRY_HOSTS = new RegExp(TELEMETRY_SOURCE, 'i')
 function proxiedHost(url) {
   const asset = /^\/api\/web-proxy\/[0-9a-f]{48}\/p\/https?\/([^/?#]+)/.exec(url.pathname)
   if (asset) return asset[1]
+  const cdn = /^\/api\/poki-cdn\/([^/?#]+)\//.exec(url.pathname)
+  if (cdn) return cdn[1]
   if (/^\/api\/web-proxy\/[0-9a-f]{48}\/net$/.test(url.pathname)) {
     try {
       return new URL(url.searchParams.get('url') || '').hostname
@@ -110,12 +123,14 @@ function proxiedPath(url) {
     }
   }
   const asset = /^\/api\/web-proxy\/[0-9a-f]{48}\/p\/https?\/[^/?#]+(\/[^?#]*)/.exec(url.pathname)
-  return asset ? asset[1] : ''
+  if (asset) return asset[1]
+  const cdn = /^\/api\/poki-cdn\/[^/?#]+(\/[^?#]*)/.exec(url.pathname)
+  return cdn ? cdn[1] : ''
 }
 
 /** True when this is a request the page makes to an ad, analytics or logging host. */
 function trackerRequest(url) {
-  if (url.pathname.indexOf('/api/web-proxy/') !== 0) return false
+  if (url.pathname.indexOf('/api/web-proxy/') !== 0 && url.pathname.indexOf('/api/poki-cdn/') !== 0) return false
   const host = proxiedHost(url)
   if (!host) return false
   if (TRACKER_HOSTS.test(host)) return true
@@ -174,33 +189,62 @@ function keyFor(url) {
   return url.origin + kept + url.search
 }
 
-/** True for the addresses that hold a file rather than a page or an answer. */
-function keepable(url) {
+function proxiedSearch(url) {
+  const q = url.searchParams.get('q')
+  return q === null ? url.search : q
+}
+
+function versioned(url) {
+  return /(?:^|[?&])(?:v|ver|version|rev|hash|h|build|kit)=[^&]+/i.test(proxiedSearch(url))
+}
+
+function hashed(url) {
+  return HASHED_NAME.test(url.pathname)
+}
+
+/** What kind of file this address names: 'file', 'code', 'data' or nothing. */
+function keepKind(url) {
   const path = url.pathname
-  // A proxied site's own files went uncached here, on the reasoning that the
-  // browser's HTTP cache would answer them. It never could: every session mints
-  // a fresh token, so the same texture has a different address each visit and
-  // every play downloaded the whole game again, one counted Worker request per
-  // file. Keep the files under the address with the token cut out — that path
-  // already names the site's own file — and only the files: a script, a
-  // stylesheet or a data file can change under a fixed address, so those still
-  // go to the network.
   if (path.indexOf('/api/web-proxy/') === 0) {
     if (path.slice(-4) === '/net') {
       // The runtime network route: the file it names is in `?url=`, and the
       // token sits in the path, which `keyFor` removes.
       try {
-        return FILE.test(new URL(url.searchParams.get('url') || '').pathname)
+        return FILE.test(new URL(url.searchParams.get('url') || '').pathname) ? 'file' : null
       } catch {
-        return false
+        return null
       }
     }
-    if (/^\/api\/web-proxy\/[0-9a-f]{48}\/p\//.test(path)) return FILE.test(path) || CODE.test(path)
-    return false
+    if (/^\/api\/web-proxy\/[0-9a-f]{48}\/p\//.test(path)) {
+      if (FILE.test(path)) return 'file'
+      if (CODE.test(path)) return 'code'
+      if (DATA_FILE.test(path)) return 'data'
+    }
+    return null
   }
-  if (path.indexOf('/api/poki-game/') === 0 || path.indexOf('/api/poki-play/') === 0) return VERSIONED_FILE.test(path)
-  if (path.indexOf('/api/poki-cdn/') === 0) return FILE.test(path)
-  return false
+  // A Poki release lives under its own game id and version, so every file
+  // below it is frozen for as long as that release is served. That includes
+  // the game engine's own `.pk` packs, which were asked for on every launch.
+  if (/^\/api\/poki-game\/[0-9a-f]{48}\//.test(path) || path.indexOf('/api/poki-play/') === 0) {
+    return /\.html?$/i.test(path) ? null : 'file'
+  }
+  if (path.indexOf('/api/poki-cdn/') === 0) {
+    if (FILE.test(path)) return 'file'
+    if (CODE.test(path)) return 'code'
+    if (DATA_FILE.test(path)) return 'data'
+    if (path.indexOf('/cdn-cgi/image/') !== -1) return 'file'
+  }
+  return null
+}
+
+function ttlFor(url, kind) {
+  if (!kind) return MEDIA_TTL
+  const path = url.pathname
+  if (path.indexOf('/api/poki-game/') === 0 || path.indexOf('/api/poki-play/') === 0) return TTL
+  if (hashed(url) || versioned(url)) return TTL
+  if (kind === 'code') return path.indexOf('/api/poki-cdn/') === 0 ? CODE_TTL : MODULE_CODE_TTL
+  if (kind === 'data') return DATA_TTL
+  return TTL
 }
 
 async function keep(cache, key, response, ttl = TTL) {
@@ -251,11 +295,13 @@ async function readable(request) {
 const INFLIGHT = new Map()
 
 async function serve(event, request, url) {
-  const key = keyFor(url)
-  // A Poki release names its version in the path, so its code is as immovable
-  // as its art; only a web-proxied script gets the shorter life.
-  const webCode = url.pathname.indexOf('/api/web-proxy/') === 0 && CODE.test(url.pathname)
-  const ttl = webCode ? (url.search.includes('v=') ? CODE_TTL : MODULE_CODE_TTL) : TTL
+  const kind = keepKind(url)
+  // A data file from a browsed site stays keyed with its session token: two
+  // sessions can hold different accounts and must never share an answer.
+  const key =
+    kind === 'data' && url.pathname.indexOf('/api/web-proxy/') === 0
+      ? url.origin + url.pathname + url.search
+      : keyFor(url)
   const cache = await caches.open(CACHE)
   const held = await cache.match(key)
   if (held) {
@@ -274,7 +320,18 @@ async function serve(event, request, url) {
   }
   const job = (async () => {
     const response = await readable(request)
-    if (response.ok) event.waitUntil(keep(cache, key, response.clone(), ttl).catch(() => {}))
+    if (response.ok) {
+      // A file with no extension in its address (Google Fonts' `/l/font`, for
+      // one) is still worth keeping when its own type says it never changes.
+      const type = (response.headers.get('content-type') || '').toLowerCase()
+      const media = !kind && MEDIA_TYPE.test(type)
+      const codeByType = !kind && TYPE_CODE.test(type)
+      const chosen = kind || (media ? 'media' : codeByType ? 'code' : null)
+      if (chosen) {
+        const ttl = chosen === 'media' ? MEDIA_TTL : ttlFor(url, chosen)
+        event.waitUntil(keep(cache, key, response.clone(), ttl).catch(() => {}))
+      }
+    }
     // Every caller takes a clone, so this answer is never consumed here and the
     // second caller still has something to read.
     return response
@@ -299,6 +356,26 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(trackerAnswer(request))
     return
   }
-  if (!keepable(url)) return
-  event.respondWith(serve(event, request, url))
+  // A navigation is the page itself, never a stored game file.
+  if (request.mode === 'navigate') return
+  const path = url.pathname
+  if (path.indexOf('/api/web-proxy/') === 0) {
+    if (path.slice(-4) === '/net') {
+      if (keepKind(url)) event.respondWith(serve(event, request, url))
+      return
+    }
+    if (
+      /^\/api\/web-proxy\/[0-9a-f]{48}\/p\//.test(path) &&
+      (keepKind(url) ||
+        request.destination === 'font' ||
+        request.destination === 'audio' ||
+        request.destination === 'video' ||
+        request.destination === 'script' ||
+        request.destination === 'style')
+    ) {
+      event.respondWith(serve(event, request, url))
+    }
+    return
+  }
+  if (keepKind(url)) event.respondWith(serve(event, request, url))
 })

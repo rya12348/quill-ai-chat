@@ -21,6 +21,7 @@ import {
   type CatalogGame,
 } from '../../shared/games'
 import { useMe } from '../lib/api'
+import { rememberedProxyPath, rememberProxyPath } from '../lib/proxy-session'
 import { visibleInterval } from '../lib/visible-poll'
 import { useFrameOrigin } from '../lib/useFrameOrigin'
 import {
@@ -173,6 +174,13 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
       return
     }
     let cancelled = false
+    // A classic game keeps its capability address between visits, so a second
+    // play costs no session request and its files come from the device cache.
+    const remembered = rememberedProxyPath(target)
+    if (remembered) {
+      setFrame(framedUrl(keepFragment(remembered, target), frameChoice.origin))
+      return
+    }
     setFrame('')
     void (async () => {
       try {
@@ -191,6 +199,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           setError(body?.message || 'That game could not be opened.')
           return
         }
+        rememberProxyPath(target, path)
         setFrame(framedUrl(keepFragment(path, target), frameChoice.origin))
       } catch {
         if (!cancelled) setError('That game could not be opened.')

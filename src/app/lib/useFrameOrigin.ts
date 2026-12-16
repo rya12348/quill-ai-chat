@@ -5,10 +5,10 @@ import { contentOriginCandidates } from '../../shared/proxy-origin'
 /** How long a frame host has to answer before it counts as blocked. */
 const PROBE_TIMEOUT = 2500
 
-/** Where the frame loaded last time, remembered for the rest of the day. */
+/** Where the frame loaded last time, remembered for the rest of the week. */
 const CACHE_KEY = 'ink:frame-origin'
-/** The probe is one counted Worker request, so it runs once a day at most. */
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000
+/** The probe is one counted Worker request, so it runs once a week at most. */
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 export type FrameOriginChoice = {
   /** The origin frames load from, or undefined to keep them on Ink's own origin. */

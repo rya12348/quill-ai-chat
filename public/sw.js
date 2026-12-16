@@ -167,21 +167,8 @@ const GAME_FILES_MAX = 1200
 // files it is making room for.
 const GAME_FILES_TARGET = 960
 const GAME_KEPT_AT = 'x-ink-kept-at'
-// A browsed site can ship a new app.js under the address the old one had, so a
-// script or a stylesheet from one is never kept: the art, the fonts, the audio
-// and the engine binaries under a fixed address are (see `FILE` in
-// public/game-sw.js, which makes the same distinction for the same reason).
-const GAME_FILE =
-  /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a)$/i
-// A Poki release lives under its own version segment, so nothing below it can
-// change under the same address: there, scripts and data are as keepable as art.
-const POKI_FILE = /\.(?:js|mjs|css|json|wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a|txt|xml)$/i
-// An engine that asks for `…/level1` or `…/audio?track=3` names no extension at
-// all, so the list above missed exactly the files it then refetched on every
-// visit. The type the host answered with is the better test, and a document or
-// a JSON response is still left live: those can answer differently tomorrow.
-const GAME_TYPE =
-  /^(?:image|font|audio|video)\/|^application\/(?:wasm|x-font|octet-stream|gltf-binary|vnd\.unityweb|unity)/i
+// A Poki release lives under its own version segment, so every file below it
+// except the document is frozen and kept; see `cacheFirstGameFile`.
 
 // Poki's own files are asked for through the same trick: the game's id and
 // version are in the path, the session token in front of them is not part of
@@ -242,9 +229,9 @@ async function cacheFirstGameFile(event, request, url) {
       if (keptAt && Date.now() - keptAt < GAME_TTL) return held
     }
     const response = await readable(request)
-    const type = (response.headers.get('content-type') || '').toLowerCase()
-    const pattern = url.pathname.startsWith('/api/poki-game/') ? POKI_FILE : GAME_FILE
-    if (response.ok && (pattern.test(url.pathname) || GAME_TYPE.test(type))) {
+    // Every file below a Poki game's id and version is frozen with that
+    // release: scripts, data and packs alike. Only the document stays live.
+    if (response.ok && !/\.html?$/i.test(url.pathname)) {
       event.waitUntil(keepGameFile(key, response.clone()).catch(() => {}))
     }
     return response
@@ -265,9 +252,9 @@ const isApi = (url) => url.pathname.startsWith('/api/')
 const API_CACHE = 'stet-api'
 const API_KEPT_AT = 'x-ink-kept-at'
 const PUBLIC_API = [
-  { match: (path) => path.startsWith('/api/app-icon/'), ttl: 24 * 3600 * 1000 },
-  { match: (path) => path === '/api/frame-host', ttl: 24 * 3600 * 1000 },
-  { match: (path) => path === '/api/plays', ttl: 30 * 60 * 1000 },
+  { match: (path) => path.startsWith('/api/app-icon/'), ttl: 7 * 24 * 3600 * 1000 },
+  { match: (path) => path === '/api/frame-host', ttl: 7 * 24 * 3600 * 1000 },
+  { match: (path) => path === '/api/plays', ttl: 6 * 3600 * 1000 },
 ]
 
 /** The TTL for this API read, or 0 when it must go to the network. */
@@ -423,8 +410,12 @@ self.addEventListener('fetch', (event) => {
   // session token in front of the game id made every visit a cold download of a
   // game the device had already played. The wrapper document and Poki's own CDN
   // (no token in its path, so the browser already keeps it) stay live.
-  if (url.pathname.startsWith('/api/poki-game/')) {
-    if (request.method === 'GET' && !request.headers.get('range') && /^\/api\/poki-game\/[0-9a-f]{48}\//.test(url.pathname)) {
+  if (url.pathname.startsWith('/api/poki-game/') || url.pathname.startsWith('/api/poki-play/')) {
+    if (
+      request.method === 'GET' &&
+      !request.headers.get('range') &&
+      (/^\/api\/poki-game\/[0-9a-f]{48}\//.test(url.pathname) || url.pathname.startsWith('/api/poki-play/'))
+    ) {
       event.respondWith(cacheFirstGameFile(event, request, url))
     }
     return

@@ -9,10 +9,10 @@
  * nothing is trusted that the server does not already hold.
  */
 const KEY = 'ink:proxy-sessions'
-// Seven days: the server keeps a proxy capability that long, and every extra
-// hour of reuse is another visit whose files come from the device instead of
-// the Worker. A dead token costs one `/alive` check and is replaced at once.
-const TTL = 7 * 24 * 60 * 60 * 1_000
+// Six days: the server keeps a proxy capability for at least seven, so the
+// saved address is still good when it is reused. Using it directly costs no
+// Worker request; the old `/alive` check spent one on every visit.
+const TTL = 6 * 24 * 60 * 60 * 1_000
 const MAX_ENTRIES = 12
 
 type Entry = { path: string; at: number }
