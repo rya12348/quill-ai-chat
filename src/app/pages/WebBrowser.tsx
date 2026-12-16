@@ -4,7 +4,7 @@ import { useLocation } from 'react-router'
 
 import { useFrameOrigin } from '../lib/useFrameOrigin'
 import { siteUrlFromCode } from '../../shared/sites'
-import { PlayAdStrip } from '../components/AdUnit'
+import { NativeAdCard, PlayAdStrip } from '../components/AdUnit'
 import { refreshAdTagsForSection } from '../lib/ad-tags'
 import { rememberedProxyPath, rememberProxyPath } from '../lib/proxy-session'
 
@@ -258,6 +258,13 @@ export function WebBrowser() {
       {/* Only a fixed-height strip sits under the site. A native card here grew
           to the height of its creative and squeezed the site's frame down to a
           sliver, so the page and its videos could not be seen. */}
+      {/* The native card earns the most per view, but its creative has no fixed
+          height: at a narrow width it stacked to ~600 px and squeezed the site
+          frame to a sliver. A fixed, clipped slot keeps the card and keeps the
+          page large enough to use. */}
+      <div className="h-[124px] shrink-0 overflow-hidden border-t border-line bg-bg">
+        <NativeAdCard className="px-3 pt-2" />
+      </div>
       <PlayAdStrip />
     </main>
   )
