@@ -281,7 +281,7 @@ function extractPokiParams(html: string): Record<string, unknown> | undefined {
   return undefined
 }
 
-function addGameShims(html: string): string {
+function addGameShims(html: string, gameId: string): string {
   const cleaned = html
     .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?\s*(?:content-security-policy|refresh)\s*["']?[^>]*>/gi, '')
     .replace(/<base\b[^>]*>/gi, '')
@@ -295,12 +295,49 @@ function addGameShims(html: string): string {
     // anyway, so the file is not worth loading.
     .replace(/<script\b[^>]*\bsrc\s*=\s*(["'])[^"']*pksl\.js[^"']*\1[^>]*>\s*<\/script>/gi, '')
   const shim = `<script>(function(){
+var gameId=${JSON.stringify(gameId)};
+var nativeLocal=null;
+try{nativeLocal=window.localStorage||null}catch(error){nativeLocal=null}
+function usableStore(store){try{if(!store)return false;store.setItem('__ink_probe__','1');store.removeItem('__ink_probe__');return true}catch(error){return false}}
+if(!usableStore(nativeLocal))nativeLocal=null;
+var gameKeyPrefix='ink:game:'+gameId+':';
+var cookieKey=gameKeyPrefix+'cookies';
 var cookies=new Map();
+try{var savedCookies=nativeLocal&&nativeLocal.getItem(cookieKey);if(savedCookies){var parsedCookies=JSON.parse(savedCookies);if(parsedCookies&&typeof parsedCookies==='object'){for(var cookieName in parsedCookies){if(Object.prototype.hasOwnProperty.call(parsedCookies,cookieName))cookies.set(cookieName,String(parsedCookies[cookieName]))}}}}catch(error){}
+function saveCookies(){try{if(!nativeLocal)return;var out={};cookies.forEach(function(value,name){out[name]=value});nativeLocal.setItem(cookieKey,JSON.stringify(out))}catch(error){}}
 function readCookies(){var out=[];cookies.forEach(function(value,name){out.push(name+'='+value)});return out.join('; ')}
-function writeCookie(value){var text=String(value);var pair=text.split(';')[0];var at=pair.indexOf('=');if(at<1)return;var name=pair.slice(0,at).trim();if(!name)return;if(/max-age=0|expires=thu, 01 jan 1970/i.test(text))cookies.delete(name);else cookies.set(name,pair.slice(at+1))}
+function writeCookie(value){var text=String(value);var parts=text.split(';');var pair=parts[0];var at=pair.indexOf('=');if(at<1)return;var name=pair.slice(0,at).trim();if(!name)return;var data=pair.slice(at+1);var expired=false;for(var i=1;i<parts.length;i++){var attr=parts[i].trim();var lower=attr.toLowerCase();if(lower.indexOf('max-age=')===0){var age=Number(attr.slice(8));if(isFinite(age)&&age<=0)expired=true}if(lower.indexOf('expires=')===0){var when=Date.parse(attr.slice(8));if(isFinite(when)&&when<=Date.now())expired=true}}if(expired)cookies.delete(name);else cookies.set(name,data);saveCookies()}
 try{Object.defineProperty(Document.prototype,'cookie',{configurable:true,enumerable:true,get:readCookies,set:writeCookie})}catch(error){}
 function memoryStorage(){var values=new Map();return{getItem:function(key){key=String(key);return values.has(key)?values.get(key):null},setItem:function(key,value){values.set(String(key),String(value))},removeItem:function(key){values.delete(String(key))},clear:function(){values.clear()},key:function(index){var keys=Array.from(values.keys());return index>=0&&index<keys.length?keys[index]:null},get length(){return values.size}}}
-try{Object.defineProperty(window,'localStorage',{configurable:true,value:memoryStorage()});Object.defineProperty(window,'sessionStorage',{configurable:true,value:memoryStorage()})}catch(error){}
+function namespacedStorage(base,prefix){
+function ownKeys(){var out=[];try{for(var i=0;i<base.length;i++){var key=base.key(i);if(key&&key.indexOf(prefix)===0){var name=key.slice(prefix.length);if(!(name in api))out.push(name)}}}catch(error){}return out}
+var api={
+getItem:function(key){try{return base.getItem(prefix+String(key))}catch(error){return null}},
+setItem:function(key,value){try{base.setItem(prefix+String(key),String(value))}catch(error){}},
+removeItem:function(key){try{base.removeItem(prefix+String(key))}catch(error){}},
+clear:function(){var keys=ownKeys();for(var i=0;i<keys.length;i++){try{base.removeItem(prefix+keys[i])}catch(error){}}},
+key:function(index){var keys=ownKeys();return index>=0&&index<keys.length?keys[index]:null}
+};
+try{Object.defineProperty(api,'length',{enumerable:false,get:function(){return ownKeys().length}})}catch(error){}
+if(typeof Proxy!=='function')return api;
+return new Proxy(api,{
+get:function(target,prop){if(typeof prop==='string'&&!(prop in target)){var value=api.getItem(prop);return value===null?undefined:value}return target[prop]},
+set:function(target,prop,value){if(typeof prop==='string'&&!(prop in target)){api.setItem(prop,value);return true}target[prop]=value;return true},
+deleteProperty:function(target,prop){if(typeof prop==='string'&&!(prop in target)){api.removeItem(prop);return true}delete target[prop];return true},
+has:function(target,prop){if(typeof prop==='string'&&!(prop in target)){return api.getItem(prop)!==null}return prop in target},
+ownKeys:function(target){var fixed=[];var names=Object.getOwnPropertyNames(target);for(var n=0;n<names.length;n++){var desc=Object.getOwnPropertyDescriptor(target,names[n]);if(desc&&desc.configurable===false)fixed.push(names[n])}return ownKeys().concat(fixed)},
+getOwnPropertyDescriptor:function(target,prop){if(typeof prop==='string'&&!(prop in target)){var value=api.getItem(prop);if(value!==null)return{value:value,writable:true,enumerable:true,configurable:true};return undefined}return Object.getOwnPropertyDescriptor(target,prop)}
+})
+}
+// Saves stay on this device across refresh, tab close and any Ink link. Each
+// game gets its own namespaced view of localStorage, so two games cannot
+// overwrite each other's save and a game cannot see Ink's own keys. Session
+// storage is backed by the same persistent store so a save kept there also
+// survives a closed tab; an opaque sandboxed origin keeps the memory fallback.
+var localStore=nativeLocal?namespacedStorage(nativeLocal,gameKeyPrefix+'l:'):memoryStorage();
+var sessionStore=nativeLocal?namespacedStorage(nativeLocal,gameKeyPrefix+'s:'):memoryStorage();
+try{Object.defineProperty(window,'localStorage',{configurable:true,value:localStore})}catch(error){}
+try{Object.defineProperty(window,'sessionStorage',{configurable:true,value:sessionStore})}catch(error){}
 try{Object.defineProperty(window,'pokiDebug',{configurable:true,get:function(){return true},set:function(){}})}catch(error){window.pokiDebug=true}
 // Register the game host's file cache before hiding the API below. Without
 // this a device that only plays Poki games never installed it, so every launch
@@ -611,7 +648,7 @@ export async function proxyPokiGameAsset(
     if (html.length > MAX_GAME_HTML_CHARS) {
       return new Response(html, { status: 200, headers: gameHeaders('text/html; charset=utf-8', 'private, no-store') })
     }
-    return new Response(spoofPokiHostname(rewritePokiUrls(addGameShims(html), appOrigin)), {
+    return new Response(spoofPokiHostname(rewritePokiUrls(addGameShims(html, gameId), appOrigin)), {
       status: 200,
       headers: gameHeaders('text/html; charset=utf-8', 'private, no-store'),
     })
