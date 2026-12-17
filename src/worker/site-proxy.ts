@@ -592,6 +592,12 @@ export async function readCachedAsset(target: string, request: Request): Promise
   if (!next || !assetShareable(next, 'GET', request)) return null
   const stored = await cachedAsset(next)
   if (!stored || stored instanceof Response) return null
+  // A document is rewritten on the way out (scripts, frames and its network
+  // shim), so a raw HTML copy must never answer a request. Serving one here
+  // skipped that rewrite: a portal that fetched a game's page through /net
+  // got the unrewritten document, and the game pulled its build straight from
+  // the CDN instead of through the proxy.
+  if (/text\/html/i.test(stored.contentType)) return null
   if (!contentShape(stored.contentType)) return null
   if (!assetCopyUsable(next, stored)) return null
   return { body: stored.body, contentType: stored.contentType }
@@ -798,7 +804,7 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
         !warmed &&
         response.ok &&
         !empty &&
-        !(chunkAsset && /text\/html/i.test(contentType)) &&
+        !/text\/html/i.test(contentType) &&
         assetShareable(current, method, request) &&
         !response.headers.has('set-cookie') &&
         contentShape(contentType)
@@ -972,7 +978,18 @@ export function rewriteAssetContent(
     // Game pages embed a promo overlay for framed sessions. It is not part of
     // the game, so serve an empty script instead of letting it cover Unity.
     if (/\/assets\/promo\//i.test(target.pathname)) return encodeText('')
-    const assetBase = `${proxyUrl.replace(/\/$/, '')}/p/${target.protocol.slice(0, -1)}/${target.host}/${siteRoot(sitePath)}`
+    // Vite's preload map lists its chunks as "assets/..." under the build's
+    // base, which is the directory above the running chunk's own assets/
+    // folder. A page path such as FreezeNova's /class/fps-strike is a client
+    // route, not that base: using it asked for /class/fps-strike/assets/… and
+    // every lazily loaded chunk 404'd. Read the base from the asset address.
+    const viteBase = (() => {
+      const match = target.pathname.match(/^(.*?)\/assets\/[^/]+$/)
+      if (!match) return siteRoot(sitePath)
+      const prefix = match[1].replace(/^\/+/, '')
+      return prefix ? `${prefix}/` : ''
+    })()
+    const assetBase = `${proxyUrl.replace(/\/$/, '')}/p/${target.protocol.slice(0, -1)}/${target.host}/${viteBase}`
     // Vite's preload helper turns its map entries ("assets/...") into URLs
     // with `"/" + dep`. That resolves against the page's original <base>, so
     // patch the helper to make the URL absolute on the proxy origin instead.
@@ -3754,7 +3771,7 @@ var challengeWindows={};
 // from this frame — the visitor's own address, real TLS — is the only way the
 // call can succeed. It fires only on a proxied answer that looks like a
 // challenge, so ordinary proxied traffic never splits.
-var challengeProbe=/^text\\/html/i;
+var challengeProbe=/^text[/]html/i;
 // The wall: open the challenge in a small top-level window where the checkbox
 // works, poll the direct call, and give every waiting caller the answer once
 // the clearance cookie lands. If the popup is blocked (no user activation left
@@ -3823,10 +3840,13 @@ function proxiedFetch(input,init){
       }
       if(!answerLooksLikeChallenge(response))return response;
       try{return response.clone().text().then(function(body){
-        // A challenge page is small; a proxied answer that is genuinely HTML
-        // (an RSS document, a JSON parse gone odd) stays untouched unless the
-        // body carries the challenge signature.
-        if(body.length>20000||!/(?:cf-|challenge|just a moment|enable javascript)/i.test(body))return response;
+        // Only a real challenge page counts. A plain word like "challenge" or
+        // "cf-" appears in ordinary code, and this proxy's own injected shim
+        // uses several such names: matching them sent every proxied HTML reply
+        // to the direct-retry wall, whose polling promise never settled and
+        // hung the page's own fetch. Match the challenge vendors' page markers.
+        var markParts=["cf","_chl_opt|__cf","_chl_|cf_chl_jsch","l_tk|challenge","-platform[/]h[/]b|challenge","-error-text|just a mo","ment[.]{3}|enable javascript and co","okies to continue|verify you are hum","an|checking your brow","ser"];
+        if(!new RegExp(markParts.join(""),"i").test(body))return response;
         var directTarget=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:next);
         return nativeFetch.call(window,directTarget,init).then(function(direct){
           // The direct retry answers the cases where only the gateway's
