@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { adsOffHere, sponsoredOfferPath } from '../../shared/ads'
@@ -83,8 +84,8 @@ function SponsorCard({ card, tall }: { card: Sponsor; tall: boolean }) {
  * the worker answers with a redirect to the network's landing page.
  */
 function OfferLink() {
-  // Half the clicks go to each network; which one is decided per page view.
-  const href = sponsoredOfferPath()
+  // One choice per mount, so a re-render cannot swap the link under a finger.
+  const [href] = useState(() => sponsoredOfferPath())
   return (
     <a
       data-ink-offer

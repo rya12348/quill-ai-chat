@@ -84,6 +84,31 @@ const NATIVE_BANNER = BANNER_ADS
   : ''
 /** The native script, only while the shelf shows one; the page script adds it. */
 const NATIVE_BANNER_SRC = BANNER_ADS ? ADSTERRA_NATIVE_BANNER.src : ''
+/**
+ * The ad box for the A–Z and genre pages.
+ *
+ * Those pages carried the network tags and no native card and no offer link.
+ * They are the pages a search sends somebody to when they do not know a game's
+ * name yet, so the units sit under the heading where the first screen sees them.
+ */
+const LISTING_AD = BANNER_ADS
+  ? `<div class="ad"><span>Sponsored</span>${NATIVE_BANNER}<a class="offer" href="${ADSTERRA_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a></div>`
+  : ''
+/** Loads the native script on a listing page; the ad-free host removes the box instead. */
+const LISTING_AD_SCRIPT = BANNER_ADS
+  ? `<script>(function () {
+      if (location.hostname.toLowerCase() === ${JSON.stringify(AD_FREE_HOST)}) {
+        var box = document.querySelector('.ad')
+        if (box) box.remove()
+        return
+      }
+      var nativeTag = document.createElement('script')
+      nativeTag.async = true
+      nativeTag.setAttribute('data-cfasync', 'false')
+      nativeTag.src = ${JSON.stringify(NATIVE_BANNER_SRC)}
+      document.body.appendChild(nativeTag)
+    })()</script>`
+  : ''
 /** The per-page-view tag's id, so the Play press asks that one for a card. */
 const PAGE_VIEW_TAG_ID = PAGE_VIEW_TAG ? PAGE_VIEW_TAG.id : ''
 
@@ -522,6 +547,8 @@ function indexPage(): string {
     <main>
       <h1>Unblocked games</h1>
       <p class="byline">Every game on Ink, ${sorted.length.toLocaleString()} of them, A to Z — each one opens in the tab you already have.</p>
+      ${LISTING_AD}
+      ${LISTING_AD_SCRIPT}
       <h2>By genre</h2>
       <ul class="grid">${genreLinks}</ul>
       <h2>All ${sorted.length.toLocaleString()} games</h2>
@@ -579,6 +606,8 @@ function genrePage(category: string, games: CatalogGame[]): string {
       <h1>Unblocked ${escapeHtml(lower)} games</h1>
       <p class="byline">${games.length} ${escapeHtml(lower)} games that open in the tab you already have.</p>
       <p>Every ${escapeHtml(lower)} game on Ink, A to Z. Press one and it loads in this page: no download, no account, no install.</p>
+      ${LISTING_AD}
+      ${LISTING_AD_SCRIPT}
       <ul class="grid">${items}</ul>
       <h2>Other genres</h2>
       <ul class="grid">${others}</ul>

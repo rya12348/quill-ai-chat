@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 import { ADSTERRA_NATIVE_BANNER, adsOffHere, BANNER_ADS, sponsoredOfferPath } from '../../shared/ads'
 import { openSponsoredTab } from '../lib/sponsored-tab'
@@ -101,8 +101,9 @@ export function NativeAdCard({ className = 'mt-5 px-1' }: { className?: string }
  * the game carries on exactly where it was.
  */
 export function PlayAdStrip() {
+  // One choice per mount, so a re-render cannot swap the link under a finger.
+  const [href] = useState(() => sponsoredOfferPath())
   if (adsOffHere()) return null
-  const href = sponsoredOfferPath()
 
   return (
     <aside

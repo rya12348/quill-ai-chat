@@ -1129,6 +1129,16 @@ export function Arcade() {
           </button>
         </section>
 
+        {/* The native banner, where the first screen can see it. Adsterra's
+            statistics for this site: the native unit earned $18.58 CPM on 24
+            impressions while the 300×250 earned $0.00 on 381. It used to sit
+            below the Apps row and the fold, so most visits never viewed it;
+            between the streak strip and Top games it is in view on arrival.
+            There is one native container per page on purpose — the script
+            fills the element carrying its own id, so a second copy would only
+            fill the first. */}
+        <NativeAdCard className="mt-3 px-1" />
+
         <Dialog
           open={boardOpen}
           onClose={() => setBoardOpen(false)}
@@ -1245,14 +1255,6 @@ export function Arcade() {
             </div>
           </section>
         )}
-
-        {/* Above the fold, and now the native banner rather than the 300×250.
-            Adsterra's statistics for this site: the native unit earned $18.58
-            CPM on 24 impressions while the 300×250 earned $0.00 on 381. There
-            is one native container per page on purpose — the script fills the
-            element carrying its own id, so a second copy would only fill the
-            first. */}
-        <NativeAdCard />
 
         {/* Ink's own two games. They used to be two full-width cards stacked,
             which pushed the Apps row off the screen, so they are now one compact
