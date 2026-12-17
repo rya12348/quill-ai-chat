@@ -25,7 +25,7 @@ import type { AppContext, Env } from './env'
 import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
-import { fetchArchivedPicture, fetchSitePage, fetchSiteRequest, fetchSiteStream, readCachedAsset, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
+import { fetchArchivedPicture, fetchSitePage, fetchSiteRequest, fetchSiteStream, readCachedAsset, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, recoverChallengeUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
 import { account } from './routes/account'
 import { analytics } from './routes/analytics'
 import { analysis } from './routes/analysis'
@@ -274,7 +274,10 @@ app.use('*', async (c, next) => {
     path === '/api/frame-host'
   )
     return next()
-  return c.notFound()
+  // A plain 404, never the app shell: notFound() answers with Ink's HTML, and
+  // a proxied page moved to the frame host's root would then draw Ink inside
+  // its own frame (or hand a script an HTML page).
+  return c.body('Not found.', 404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
 })
 
 // jo3.org serves Ink again. This used to be a hard gate that answered every
@@ -1017,7 +1020,12 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   // origin. Behind the proxy that origin looks like the page's host (pluto.tv),
   // but those files live on player-services.pluto.tv, where the direct site
   // fetches them. Send this known asset shape to that host.
-  const assetHost = host === 'pluto.tv' && /^\/(?:assets|1\.\d+\.\d+)\//.test(assetPath) ? 'player-services.pluto.tv' : host
+  // The site's own page chunks (/assets/bundle/…, /assets/scripts/…) live on
+  // pluto.tv itself: sending them to player-services answered 404 and the
+  // Movies page kept its empty loading screen. Only the player's own asset
+  // paths go to the player host.
+  const assetHost =
+    host === 'pluto.tv' && /^\/(?:assets\/(?!bundle\/|scripts\/)|1\.\d+\.\d+)\//.test(assetPath) ? 'player-services.pluto.tv' : host
   const target = normalizeSiteUrl(`${scheme}://${assetHost}${encodablePath}${assetQuery ? `?${assetQuery}` : ''}`)
   if (!target) return c.body('That asset is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   // The document route strips ad tags, but a script of theirs that a page loads
@@ -1392,7 +1400,9 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
   const db = c.get('db')
   const savedUrl = await liveEmbedUrl(db, token)
   if (!savedUrl) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
-  const storedUrl = normalizeSiteUrl(savedUrl)
+  // A session recorded before bot-check addresses were refused holds Google's
+  // /sorry/index as the site: open the page the check was guarding instead.
+  const storedUrl = normalizeSiteUrl(recoverChallengeUrl(savedUrl) ?? savedUrl)
   if (!storedUrl) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   // The token started on one saved site, but it can browse onward to any
   // public HTTP(S) page so search results and ordinary links stay inside the

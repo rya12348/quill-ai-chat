@@ -33,6 +33,9 @@ export async function canonicalSiteUrl(raw: string): Promise<string | undefined>
     })
     await probe.body?.cancel()
     if (!/^https?:/i.test(probe.url)) return first
+    // A redirect into a bot check is the site refusing the Worker, not the
+    // site's real address: keep the address the reader asked for.
+    if (isBotCheckAddress(probe.url)) return first
     const landed = new URL(probe.url)
     if (landed.protocol !== 'http:' && landed.protocol !== 'https:') return first
     if (landed.username || landed.password) return first
@@ -138,6 +141,50 @@ export type SitePage = {
   title: string
 }
 
+/**
+ * A bot-check address the proxy must never keep as a site.
+ *
+ * Google answers a refused Worker fetch with a redirect to /sorry/index (its
+ * "unusual traffic" check). Canonicalizing a site followed that redirect and
+ * recorded the check as the site's address; opening the token then asked for
+ * the check itself and drew its empty 62-byte page. That was the Unblocker's
+ * white screen: its Google tab opened a stored /sorry address.
+ */
+function isBotCheckAddress(raw: string): boolean {
+  try {
+    const url = new URL(raw)
+    const host = url.hostname.replace(/^www\./i, '').toLowerCase()
+    if (/^google\.[a-z.]+$/i.test(host) && /^\/sorry(?:\/|$)/i.test(url.pathname)) return true
+    if (/^\/cdn-cgi\/challenge-platform/i.test(url.pathname)) return true
+  } catch {
+    return false
+  }
+  return false
+}
+
+/**
+ * The site behind a stored bot-check address, when one was recorded.
+ *
+ * Older sessions kept Google's /sorry/index?continue=<site> as the address.
+ * Recover the site the check was guarding, or Google's home when it named none,
+ * so a remembered Unblocker token opens the page instead of the check.
+ */
+export function recoverChallengeUrl(raw: string): string | undefined {
+  try {
+    const url = new URL(raw)
+    const host = url.hostname.replace(/^www\./i, '').toLowerCase()
+    if (/^google\.[a-z.]+$/i.test(host) && /^\/sorry(?:\/|$)/i.test(url.pathname)) {
+      const cont = url.searchParams.get('continue')
+      const next = cont ? normalizeSiteUrl(cont) : undefined
+      if (next) return next
+      return 'https://www.google.com/'
+    }
+  } catch {
+    /* not a URL that needs recovery */
+  }
+  return undefined
+}
+
 /** A random, unguessable capability used in the public preview URL. */
 export function webProxyToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24))
@@ -207,7 +254,7 @@ export function renderSearchResults(query: string, searchUrl: string, results: S
             /* the URL is already validated by the search source */
           }
           const snippet = result.snippet.replace(/\s+/g, ' ').trim()
-          return `<li><p class="meta">${index + 1} · ${escapeHtml(host)}</p><h2><a href="${escapeHtml(result.url)}">${escapeHtml(result.title)}</a></h2><p>${escapeHtml(snippet.length > 300 ? `${snippet.slice(0, 297).trimEnd()}…` : snippet)}</p></li>`
+          return `<li><p class="meta">${index + 1} · ${escapeHtml(host)}</p><h2><a href="${escapeHtml(result.url)}" data-stet-open>${escapeHtml(result.title)}</a></h2><p>${escapeHtml(snippet.length > 300 ? `${snippet.slice(0, 297).trimEnd()}…` : snippet)}</p></li>`
         })
         .join('')
     : '<li><p>No live results were returned. Try another search.</p></li>'
@@ -1955,6 +2002,50 @@ function rewriteOutsideInlineScripts(html: string, rewrite: (markup: string) => 
   return out + rewrite(html.slice(last))
 }
 
+/**
+ * Rewrites url() and @import inside a page's own inline CSS.
+ *
+ * A relative address in a <style> block or a style="" attribute resolves
+ * against the document's <base>, which is the proxy's asset path with the
+ * site's host and directory. A path that climbs out of that directory
+ * (url(../images/logo.svg), as ome.tv writes it) then landed on
+ * /p/https/images/… with no host at all and answered 400. Resolving it
+ * against the real page address first keeps it inside the proxy.
+ */
+function proxyInlineCss(markup: string, finalUrl: string, proxyUrl: string, appOrigin: string): string {
+  const rewriteValue = (css: string): string => {
+    const rewriteUrl = (raw: string): string => {
+      const trimmed = raw.trim()
+      if (!trimmed || /^(?:data:|blob:|javascript:|#)/i.test(trimmed)) return raw
+      let url: URL
+      try {
+        url = new URL(trimmed, finalUrl)
+      } catch {
+        return raw
+      }
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return raw
+      if (appOrigin && url.origin === appOrigin) return raw
+      const owned = proxyOwnedPath(trimmed, appOrigin)
+      if (owned) return owned
+      return assetProxyPath(proxyUrl, url.href) ?? raw
+    }
+    return css
+      .replace(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi, (match, quote: string, raw: string) =>
+        raw ? `url(${quote}${rewriteUrl(raw)}${quote})` : match,
+      )
+      .replace(/(@import\s+)(['"])([^'"]+)\2/gi, (_match, prefix: string, quote: string, raw: string) =>
+        `${prefix}${quote}${rewriteUrl(raw)}${quote}`,
+      )
+  }
+  return markup
+    .replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_match, open: string, css: string, close: string) =>
+      `${open}${rewriteValue(css)}${close}`,
+    )
+    .replace(/\b(style\s*=\s*)(["'])([^"']*)\2/gi, (_match, prefix: string, quote: string, css: string) =>
+      `${prefix}${quote}${rewriteValue(css).replace(/&/g, '&amp;')}${quote}`,
+    )
+}
+
 function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): string {
   // An asset that is already on this origin (a Poki CDN URL rewritten a moment
   // ago, for instance) must be left alone. Wrapping it again produced a
@@ -2051,14 +2142,15 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
       return ''
     }
   })()
-  if (!assetRoot) return rewritten
+  const withInlineCss = proxyInlineCss(rewritten, finalUrl, proxyUrl, appOrigin)
+  if (!assetRoot) return withInlineCss
   // The whole quoted address is matched, not just the prefix, so the version
   // query can land at the end of it. A Next.js page ships its boot chunk list
   // here; those script tags are the site's only path into hydration, and a
   // browser that cached them under an older Ink build stayed dead however long
   // it waited. The bare `/​_next/` root keeps no version — a runtime builds
   // further addresses from it and inherits its own script tag's query.
-  return rewritten
+  return withInlineCss
     .replace(/(["'])\/_next\/[^"']*\1/g, (match, quote: string) => {
       const inner = match.slice(1, -1)
       // An address inside a Next.js flight payload sits between escaped quotes
@@ -3062,6 +3154,10 @@ window.addEventListener('click',function(event){
   // is the only way the player starts; intercepting it reloaded the page or
   // opened an empty popup instead.
   if(url.origin===origin&&url.pathname===location.pathname&&url.search===location.search&&!url.hash)return;
+  // A result on Ink's own search card is meant to be opened. Sending it to a
+  // popup got it swallowed by the sandbox and the click looked dead, so this
+  // frame goes to the result through the same capability proxy.
+  if(link.hasAttribute('data-stet-open')){event.preventDefault();event.stopPropagation();open(url);return}
   // A link to another host is not this page's business: hand it to a real
   // popup (which the popup blocker swallows when it is an ad) rather than
   // navigating the proxied frame away from what the person was doing — the
