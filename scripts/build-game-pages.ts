@@ -28,7 +28,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, ADSTERRA_OFFER_PATH, BANNER_ADS, networkTagOn } from '../src/shared/ads'
+import { AD_FREE_HOST, AD_NETWORK_TAGS, ADSTERRA_NATIVE_BANNER, ADSTERRA_OFFER_PATH, BANNER_ADS, networkTagOn } from '../src/shared/ads'
 import { GAME_DESCRIPTIONS } from '../src/shared/game-descriptions'
 
 /**
@@ -50,12 +50,27 @@ const PAGE_VIEW_TAG = AD_NETWORK_TAGS.find((tag) => tag.perPageView && networkTa
  * no clicks. The list is the same one `NETWORK_BANNER_IDS` turns on, so a unit
  * is on or off on every page Ink serves, not just the app shell.
  */
-const TAG_SCRIPTS = AD_NETWORK_TAGS.filter(networkTagOn)
-  .map(
-    (tag) =>
-      `<script async data-cfasync="false" src="${tag.src}" data-ink-ad-tag="${tag.id}"${tag.zone ? ` data-zone="${tag.zone}"` : ''}></script>\n    `,
-  )
-  .join('')
+const TAG_SCRIPTS = (() => {
+  const tags = AD_NETWORK_TAGS.filter(networkTagOn).map((tag) => ({ id: tag.id, src: tag.src, zone: tag.zone }))
+  if (tags.length === 0) return ''
+  // Added by script so the one ad-free host requests none of them. On every
+  // other host each tag is the same external script, unchanged, in the page's
+  // head with the same attributes as before.
+  return `<script>
+      (function () {
+        if (location.hostname.toLowerCase() === ${JSON.stringify(AD_FREE_HOST)}) return
+        ${JSON.stringify(tags)}.forEach(function (tag) {
+          var s = document.createElement('script')
+          s.async = true
+          s.setAttribute('data-cfasync', 'false')
+          s.setAttribute('data-ink-ad-tag', tag.id)
+          s.src = tag.src
+          if (tag.zone) s.setAttribute('data-zone', tag.zone)
+          document.head.appendChild(s)
+        })
+      })()
+    </script>`
+})()
 
 /**
  * The native card, only while the shelf shows one.
@@ -65,9 +80,10 @@ const TAG_SCRIPTS = AD_NETWORK_TAGS.filter(networkTagOn)
  * loading it. One switch, one meaning, on every page Ink serves.
  */
 const NATIVE_BANNER = BANNER_ADS
-  ? `<div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>
-        <script async data-cfasync="false" src="${ADSTERRA_NATIVE_BANNER.src}"></script>`
+  ? `<div id="${ADSTERRA_NATIVE_BANNER.containerId}" style="min-height:120px"></div>`
   : ''
+/** The native script, only while the shelf shows one; the page script adds it. */
+const NATIVE_BANNER_SRC = BANNER_ADS ? ADSTERRA_NATIVE_BANNER.src : ''
 /** The per-page-view tag's id, so the Play press asks that one for a card. */
 const PAGE_VIEW_TAG_ID = PAGE_VIEW_TAG ? PAGE_VIEW_TAG.id : ''
 
@@ -305,6 +321,21 @@ function page(game: CatalogGame): string {
     <footer>Ink · <a href="/">every app and game</a> · ${CATALOG.length.toLocaleString()} games in one tab</footer>
     <script>
       (function () {
+        var AD_FREE = location.hostname.toLowerCase() === ${JSON.stringify(AD_FREE_HOST)}
+        if (AD_FREE) {
+          // The one ad-free host: no ad box, no offer link, no native script.
+          var adBox = document.querySelector('.ad')
+          if (adBox) adBox.remove()
+        } else {
+          var nativeSrc = ${JSON.stringify(NATIVE_BANNER_SRC)}
+          if (nativeSrc) {
+            var nativeTag = document.createElement('script')
+            nativeTag.async = true
+            nativeTag.setAttribute('data-cfasync', 'false')
+            nativeTag.src = nativeSrc
+            document.body.appendChild(nativeTag)
+          }
+        }
         var button = document.getElementById('play')
         var stage = document.getElementById('stage')
         if (!button || !stage) return
@@ -326,10 +357,12 @@ function page(game: CatalogGame): string {
           // so it opens the sponsor in a new tab exactly as the arcade's game
           // gate does. Asking for the tab inside the click handler keeps the
           // browser's user gesture; a refused popup leaves the page as it was.
-          try {
-            window.open(${JSON.stringify(ADSTERRA_OFFER_PATH)}, '_blank', 'noopener,noreferrer')
-          } catch (error) {
-            // The browser refused the tab: the game still loads below.
+          if (!AD_FREE) {
+            try {
+              window.open(${JSON.stringify(ADSTERRA_OFFER_PATH)}, '_blank', 'noopener,noreferrer')
+            } catch (error) {
+              // The browser refused the tab: the game still loads below.
+            }
           }
           // Pressing Play is this document's second page view: the visit
           // arrived on the game's own page, and Play hands the screen over to
@@ -337,7 +370,7 @@ function page(game: CatalogGame): string {
           // so the tag the document arrived with is attached again here — the
           // network's own element, unchanged, once per document, and never
           // while the tab is hidden.
-          if (!askedForCard && document.visibilityState === 'visible') {
+          if (!AD_FREE && !askedForCard && document.visibilityState === 'visible') {
             askedForCard = true
             var first = document.querySelector('script[data-ink-ad-tag="' + ${JSON.stringify(PAGE_VIEW_TAG_ID)} + '"]')
             if (first) {

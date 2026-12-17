@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
-import { sponsoredOfferPath } from '../../shared/ads'
+import { adsOffHere, sponsoredOfferPath } from '../../shared/ads'
 import { cardFor, type Sponsor } from '../../shared/sponsors'
 import { siteCode } from '../../shared/sites'
 import { cx } from '../lib/cx'
@@ -109,6 +109,7 @@ function OfferLink() {
  * trying to get to the games.
  */
 export function AdSlot({ placement }: { placement: Placement }) {
+  if (adsOffHere()) return null
   const card = cardFor(placement)
 
   if (!card) {

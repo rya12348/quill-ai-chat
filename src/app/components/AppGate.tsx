@@ -1,7 +1,7 @@
 import { ArrowLeft, ChevronRight, Play } from 'lucide-react'
 import { useState } from 'react'
 
-import { ADCASH_VIDEO, REWARDED_VIDEO_OFFER, sponsoredOfferPair } from '../../shared/ads'
+import { ADCASH_VIDEO, adsOffHere, REWARDED_VIDEO_OFFER, sponsoredOfferPair } from '../../shared/ads'
 import { siteIconFallback, siteIconPath, type InkSite } from '../../shared/sites'
 import { openSponsoredWindow } from '../lib/sponsored-tab'
 import { RewardedVideo, rewardedVideoReady } from './RewardedVideo'
@@ -35,6 +35,8 @@ export function AppGate({
   // One pair per opened sheet, so the two networks split the clicks and the links
   // do not change under a finger already moving towards them.
   const [offers] = useState(() => sponsoredOfferPair())
+  // On the one ad-free host one press opens the app: no sponsor tab at all.
+  const off = adsOffHere()
   const [step, setStep] = useState<0 | 1>(0)
   // Zero asks for the built file (static, so the CDN answers it), one asks the
   // Worker for a host the build did not bake, two gives up and shows a monogram.
@@ -42,7 +44,7 @@ export function AppGate({
   // The video is the second way in: it pays per view and opens the app when it
   // ends, so a person can reach the app without two sponsored tabs.
   const [watching, setWatching] = useState(false)
-  const video = REWARDED_VIDEO_OFFER && rewardedVideoReady()
+  const video = !off && REWARDED_VIDEO_OFFER && rewardedVideoReady()
   const icon = site.icon ?? (iconTry === 0 ? siteIconPath(site.url) : siteIconFallback(site.url))
 
   return (
@@ -80,11 +82,22 @@ export function AppGate({
           </div>
 
           <div className="p-4">
-            <p className="mb-3 text-center text-[12px] font-medium text-muted">
-              {step === 0 ? 'Open a sponsor to continue' : 'One more, then it opens'}
-            </p>
+            {!off && (
+              <p className="mb-3 text-center text-[12px] font-medium text-muted">
+                {step === 0 ? 'Open a sponsor to continue' : 'One more, then it opens'}
+              </p>
+            )}
 
-            {step === 0 ? (
+            {off ? (
+              <button
+                type="button"
+                onClick={() => onOpen()}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
+              >
+                <Play className="size-4" />
+                Open
+              </button>
+            ) : step === 0 ? (
               <button
                 type="button"
                 onClick={() => {
@@ -110,7 +123,7 @@ export function AppGate({
               </button>
             )}
 
-            {video && step === 0 && (
+            {video && !off && step === 0 && (
               <button
                 type="button"
                 onClick={() => setWatching(true)}

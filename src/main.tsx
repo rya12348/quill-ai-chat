@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { App } from './app/App'
+import { adsOffHere } from './shared/ads'
 import { installAdTags } from './app/lib/ad-tags'
 import { clearAttention } from './app/lib/attention'
 import { initTheme } from './app/lib/theme'
@@ -14,8 +15,11 @@ import './nordle.css'
 import './strands.css'
 
 initTheme()
+// The one ad-free address keeps no network verification tag either.
+if (adsOffHere()) document.querySelector('meta[name="monetag"]')?.remove()
 // The networks' anti-adblock tags, once per tab and never inside a frame. With
-// no zone configured in src/shared/ads.ts this is a no-op.
+// no zone configured in src/shared/ads.ts this is a no-op, and the ad-free host
+// loads none of them at all.
 installAdTags()
 // A reload starts with no unread room messages, so never keep the previous
 // tab count or app badge from an earlier session.

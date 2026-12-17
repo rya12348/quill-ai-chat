@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { ArrowLeft, Play } from 'lucide-react'
 
 import { dayKey, dayNumber } from '../../shared/daily'
-import { sponsoredOfferPath } from '../../shared/ads'
+import { adsOffHere, sponsoredOfferPath } from '../../shared/ads'
 import { NativeAdCard } from '../components/AdUnit'
 import { cx } from '../lib/cx'
 // The mascot from poople.io, inlined as a data URI so no cache between here
@@ -126,6 +126,7 @@ export function Times() {
   const navigate = useNavigate()
   const [gate, setGate] = useState<Game | null>(null)
   const [offer] = useState(() => sponsoredOfferPath())
+  const off = adsOffHere()
 
   if (gate) {
     return (
@@ -146,19 +147,33 @@ export function Times() {
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">Today on Ink</p>
             <h2 className="mt-1 font-display text-[24px] font-semibold tracking-[-0.02em] text-fg">{gate.name}</h2>
             <p className="mt-1 text-[13px] leading-snug text-muted">{gate.line}</p>
-            <a
-              href={offer}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
-              onClick={() => {
-                setGate(null)
-                navigate(gate.to)
-              }}
-              className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
-            >
-              <Play className="size-4" />
-              Play
-            </a>
+            {off ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setGate(null)
+                  navigate(gate.to)
+                }}
+                className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
+              >
+                <Play className="size-4" />
+                Play
+              </button>
+            ) : (
+              <a
+                href={offer}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                onClick={() => {
+                  setGate(null)
+                  navigate(gate.to)
+                }}
+                className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-fg text-[14px] font-semibold text-bg transition-opacity hover:opacity-90"
+              >
+                <Play className="size-4" />
+                Play
+              </a>
+            )}
           </div>
         </div>
       </main>

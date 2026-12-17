@@ -180,6 +180,25 @@ export const ADSTERRA_OFFER_PATH = '/go/offer2'
 
 export const SPONSORED_OFFER_PATHS = [MONETAG_OFFER_PATH, ADSTERRA_OFFER_PATH] as const
 
+/**
+ * The one Ink address that serves no ads at all.
+ *
+ * `clean.inkharbor.dpdns.org` loads no network tag, no native card, no social
+ * bar, no sponsored link, and no sponsor step before a game or app opens. Every
+ * other Ink host is unchanged.
+ */
+export const AD_FREE_HOST = 'clean.inkharbor.dpdns.org'
+
+/** True when `hostname` is the one ad-free Ink address. */
+export function isAdFreeHost(hostname: string): boolean {
+  return hostname.toLowerCase() === AD_FREE_HOST
+}
+
+/** True on the ad-free host in a browser, false everywhere else. */
+export function adsOffHere(): boolean {
+  return typeof window !== 'undefined' && isAdFreeHost(window.location.hostname)
+}
+
 /** Whichever network this click goes to. Random, no state, no request. */
 export function sponsoredOfferPath(): string {
   return Math.random() < SPONSORED_OFFER_ADSTERRA_SHARE ? ADSTERRA_OFFER_PATH : MONETAG_OFFER_PATH

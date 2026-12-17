@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { useEffect } from 'react'
 
-import { ADSTERRA_NATIVE_BANNER, BANNER_ADS, sponsoredOfferPath } from '../../shared/ads'
+import { ADSTERRA_NATIVE_BANNER, adsOffHere, BANNER_ADS, sponsoredOfferPath } from '../../shared/ads'
 import { openSponsoredTab } from '../lib/sponsored-tab'
 
 /**
@@ -30,10 +30,12 @@ const NATIVE_ATTR = 'data-ink-adsterra-native'
  * runs of the same script never sit in the page at once.
  */
 export function NativeAdCard({ className = 'mt-5 px-1' }: { className?: string }) {
+  const off = adsOffHere()
+
   useEffect(() => {
     // The switch is read here as well as in the render, so the banner's script
-    // never runs while banners are off.
-    if (!BANNER_ADS) return
+    // never runs while banners are off or on the ad-free host.
+    if (off || !BANNER_ADS) return
     if (typeof window === 'undefined' || window.top !== window.self) return
 
     document.querySelector(`script[${NATIVE_ATTR}]`)?.remove()
@@ -50,11 +52,11 @@ export function NativeAdCard({ className = 'mt-5 px-1' }: { className?: string }
     return () => {
       script.remove()
     }
-  }, [])
+  }, [off])
 
   // Off means no label, no reserved box and no script: the page keeps the
   // space a banner used to take.
-  if (!BANNER_ADS) return null
+  if (off || !BANNER_ADS) return null
 
   return (
     <div className={className}>
@@ -99,6 +101,7 @@ export function NativeAdCard({ className = 'mt-5 px-1' }: { className?: string }
  * the game carries on exactly where it was.
  */
 export function PlayAdStrip() {
+  if (adsOffHere()) return null
   const href = sponsoredOfferPath()
 
   return (

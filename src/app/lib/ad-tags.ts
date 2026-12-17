@@ -1,4 +1,4 @@
-import { AD_NETWORK_TAGS, networkTagOn, type AdNetworkTag } from '../../shared/ads'
+import { AD_NETWORK_TAGS, adsOffHere, networkTagOn, type AdNetworkTag } from '../../shared/ads'
 
 /**
  * The tags this build may load.
@@ -154,6 +154,8 @@ export function installAdTags(): void {
   // The shelf and the games are never framed, but a preview or an embed must
   // not carry the network into somebody else's document.
   if (window.top !== window.self) return
+  // The one ad-free address loads no network tag at all.
+  if (adsOffHere()) return
   if (TAGS.length === 0) return
   if (installed) return
 
@@ -181,6 +183,7 @@ function removeTag(id: string): void {
 function askForAnotherCard(minGapMs: number): void {
   if (typeof window === 'undefined') return
   if (window.top !== window.self) return
+  if (adsOffHere()) return
   if (document.visibilityState !== 'visible') return
 
   const repeatable = TAGS.filter((tag) => tag.perPageView)

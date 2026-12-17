@@ -2,7 +2,7 @@ import { ArrowLeft, ChevronRight, Flame, Loader2, Maximize2, Search, Send, Shuff
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
-import { sponsoredOfferPath } from '../../shared/ads'
+import { adsOffHere, sponsoredOfferPath } from '../../shared/ads'
 import { deviceId, playerName } from '../../shared/daily-board'
 import { homeStreak, markPlayed, type HomePlayer } from '../../shared/home-board'
 import { refreshAdTagsForGameStart } from '../lib/ad-tags'
@@ -469,6 +469,8 @@ function AppTile({
  * inside the click: a popup blocker refuses a tab opened any later.
  */
 function openSponsored(): void {
+  // The one ad-free host opens no sponsor tab from a tile or a shuffle.
+  if (adsOffHere()) return
   window.open(sponsoredOfferPath(), '_blank', 'noopener,noreferrer')
 }
 
