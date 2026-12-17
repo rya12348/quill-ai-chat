@@ -850,6 +850,65 @@ function encodeText(text: string): ArrayBuffer {
  * origin. Vite's preload map stores asset paths as "assets/...", and its
  * helper prepends a slash, so those entries are made proxy-relative too.
  */
+/**
+ * Games that need cross-origin isolation (Wasm threads, SharedArrayBuffer or
+ * WebGPU) and cannot run in a sandboxed frame. The proxy adds COOP/COEP for
+ * these hosts and Arcade opens them as a top-level page on the content host.
+ */
+const ISOLATED_SITE_HOSTS = new Set(['shar-wasm.cjoseph.workers.dev', 'ps2.playtab.fun'])
+
+export function isIsolatedSiteUrl(raw: string): boolean {
+  try {
+    return ISOLATED_SITE_HOSTS.has(new URL(raw).hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Simpsons Hit & Run's Emscripten glue checks that it runs on its own origin
+ * with eval() before the Wasm module starts. Behind Ink the page origin is the
+ * proxy host, so the check fails and the module traps. Wrap each evaluated
+ * script with a fake window, document, location and URL that report the game's
+ * real origin; the game's own code then runs unchanged.
+ */
+function patchSimpsonsOriginLock(js: string, href: string): string {
+  const needle = 'var _emscripten_run_script_string=ptr=>{var s=eval(UTF8ToString(ptr));'
+  if (!js.includes(needle)) return js
+  const origin = 'https://shar-wasm.cjoseph.workers.dev'
+  let search = ''
+  let hash = ''
+  try {
+    const url = new URL(href)
+    search = url.search
+    hash = url.hash
+  } catch {
+    /* keep empty search and hash */
+  }
+  const replacement =
+    `var _emscripten_run_script_string=ptr=>{var __src=UTF8ToString(ptr);try{var __A="${origin}";` +
+    `var __loc={get href(){return __A+"/"+(${JSON.stringify(search)}||window.location.search);},` +
+    `get origin(){return __A;},get hostname(){return "shar-wasm.cjoseph.workers.dev";},` +
+    `get host(){return "shar-wasm.cjoseph.workers.dev";},get protocol(){return "https:";},` +
+    `get port(){return "";},get pathname(){return "/";},` +
+    `get search(){return ${JSON.stringify(search)}||window.location.search;},get hash(){return ${JSON.stringify(hash)}||window.location.hash;}};` +
+    `var __doc=new Proxy(document,{get(t,p){if(p==="location")return __loc;` +
+    `if(p==="defaultView")return __win;` +
+    `if(p==="URL"||p==="documentURI"||p==="baseURI")return __A+"/"+(${JSON.stringify(search)}||window.location.search);` +
+    `var v=Reflect.get(t,p,t);return v;}});` +
+    `var __win=new Proxy(window,{get(t,p){if(p==="document")return __doc;if(p==="location")return __loc;` +
+    `if(p==="origin")return __A;if(p==="URL")return __URL;` +
+    `if(p==="self"||p==="window"||p==="globalThis"||p==="top"||p==="parent")return __win;` +
+    `var v=Reflect.get(t,p,t);return v;}});` +
+    `var __URL=function(u,b){var x=b===undefined?new URL(u):new URL(u,b);` +
+    `try{Object.defineProperty(x,"origin",{get:function(){return __A;},configurable:true});}catch(e){}return x;};` +
+    `__URL.prototype=URL.prototype;` +
+    `["canParse","parse","createObjectURL","revokeObjectURL"].forEach(function(k){if(URL[k])__URL[k]=URL[k];});` +
+    `var __fn=eval("(function(self,window,frames,top,parent,opener,document,location,globalThis,URL){return "+__src+String.fromCharCode(10)+"})");` +
+    `var __r=__fn(__win,__win,__win,__win,__win,__win,__doc,__loc,__win,__URL);var s=__r;}catch(__e){var s="";}`
+  return js.replace(needle, replacement)
+}
+
 export function rewriteAssetContent(
   body: ArrayBuffer,
   contentType: string,
@@ -963,6 +1022,15 @@ export function rewriteAssetContent(
       /(function\([A-Za-z_$][\w$]*\)\s*\{\s*return|\([A-Za-z_$][\w$]*\)\s*=>)\s*(["'])\/\2\s*\+\s*([A-Za-z_$][\w$]*)/g,
       (_match, prefix: string, _quote: string, depArg: string) => `${prefix}${JSON.stringify(assetBase)} + ${depArg}`,
     )
+    if (/^shar-wasm\.cjoseph\.workers\.dev$/i.test(target.hostname)) {
+      js = patchSimpsonsOriginLock(js, target.href)
+      // The game's scripts name their files from the site root (`/assets/…`,
+      // `/data/…`). Under a proxy base those paths hit Ink's origin or the
+      // proxy host root instead of the game's files. Point them at the proxy's
+      // copy of the game.
+      const assetRoot = `${proxyUrl.replace(/\/$/, '')}/p/${target.protocol.slice(0, -1)}/${target.host}/`
+      js = js.replace(/(["'`])\/(assets|data)\//g, (_match, quote: string, dir: string) => `${quote}${assetRoot}${dir}/`)
+    }
     // A script fetched through a redirecting address (unpkg's unversioned
     // package URL redirects to a versioned one) resolves its relative files
     // against the address that was requested, not the final one. Ruffle names
@@ -1715,6 +1783,21 @@ export async function fetchSitePage(
   // The reader's own fingerprint, so the site is answered as it would answer
   // that person's browser rather than as it answers one invented client.
   const base = clientHeaders(reader, 'document')
+  // PlayTab's PS2 player answers a normal top-level navigation with a redirect
+  // to its big-picture wrapper, which does not work behind the proxy. Without
+  // the document navigation headers it returns the real player page.
+  const isPlaytab = (raw: string) => {
+    try {
+      return new URL(raw).hostname.toLowerCase() === 'ps2.playtab.fun'
+    } catch {
+      return false
+    }
+  }
+  if (isPlaytab(current)) {
+    for (const name of ['sec-fetch-dest', 'sec-fetch-mode', 'sec-fetch-site', 'sec-fetch-user', 'upgrade-insecure-requests']) {
+      base.delete(name)
+    }
+  }
   // A page a stranger would see the same of is asked for without this
   // session's cookies, so one copy can answer every session.
   let stored: string | null = null
@@ -1740,7 +1823,7 @@ export async function fetchSitePage(
       const headers = new Headers(base)
       // The site's own page is the one place a document load names itself.
       headers.set('referer', new URL(current).origin + '/')
-      if (redirect === 0) headers.set('sec-fetch-site', 'none')
+      if (redirect === 0 && !isPlaytab(current)) headers.set('sec-fetch-site', 'none')
       if (token) await attachSessionCookies(token, new URL(current), headers)
       const response = await fetch(current, { redirect: 'manual', signal, headers })
       stage = 'body'
@@ -3941,6 +4024,7 @@ export function renderProxyPage(
   parentNavigation = false,
   nativeStorage = false,
   keepLocation = false,
+  isolated = false,
 ): string {
   if (html.length > LARGE_PAGE_CHARS) return renderLargeGamePage(html, finalUrl, proxyUrl)
   const target = new URL(finalUrl)
@@ -4016,6 +4100,13 @@ export function renderProxyPage(
   // working and moves here on its own next update check.
   const fileWorker =
     '<script>try{if("serviceWorker" in navigator&&window.isSecureContext!==false){navigator.serviceWorker.register("/game-sw.js",{scope:"/"}).then(function(r){navigator.serviceWorker.getRegistrations().then(function(all){for(var i=0;i<all.length;i++){var x=all[i];var u=(x.active&&x.active.scriptURL)||"";if(x.scope!==r.scope&&(u.indexOf("/api/web-proxy/sw")!==-1||u.indexOf("/game-sw.js")!==-1))x.unregister()}}).catch(function(){})}).catch(function(){})}}catch(e){}</script>'
-  const withFileWorker = /<\/body>/i.test(ready) ? ready.replace(/<\/body>/i, fileWorker + '</body>') : ready + fileWorker
+  // An isolated top-level game keeps its responses out of the game worker:
+  // the worker's cached copies do not carry the COEP header a cross-origin
+  // isolated page needs, and a cache miss is cheaper than a blocked script.
+  const withFileWorker = isolated
+    ? ready
+    : /<\/body>/i.test(ready)
+      ? ready.replace(/<\/body>/i, fileWorker + '</body>')
+      : ready + fileWorker
   return addLoadingState(neutraliseDocumentName(requireClientData(withFileWorker)))
 }

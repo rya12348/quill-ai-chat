@@ -25,7 +25,7 @@ import type { AppContext, Env } from './env'
 import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
-import { fetchArchivedPicture, fetchSitePage, fetchSiteRequest, fetchSiteStream, readCachedAsset, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, recoverChallengeUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
+import { fetchArchivedPicture, fetchSitePage, fetchSiteRequest, fetchSiteStream, readCachedAsset, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isIsolatedSiteUrl, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, recoverChallengeUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
 import { account } from './routes/account'
 import { analytics } from './routes/analytics'
 import { analysis } from './routes/analysis'
@@ -54,7 +54,6 @@ import { proxy as proxyTool } from './routes/proxy'
 import { providers } from './routes/providers'
 import { review } from './routes/review'
 import { duel } from './routes/duel'
-import { talk } from './routes/talk'
 import { room } from './routes/room'
 import { settings } from './routes/settings'
 import { shares } from './routes/shares'
@@ -659,20 +658,22 @@ function isIsolatedPreviewRequest(request: Request): boolean {
   }
 }
 
-function proxyPageHeaders(request: Request): Record<string, string> {
-  if (!isIsolatedPreviewRequest(request) && !contentHostRequest(request)) return PROXY_HEADERS
+function proxyPageHeaders(request: Request, isolated = false): Record<string, string> {
+  const sandboxless = PROXY_HEADERS['content-security-policy'].replace(/^sandbox [^;]+; /, '')
   // The frame keeps its own sandbox. A CSP sandbox on top of it makes Chrome
   // leave requestFullscreen() pending forever, so the game's fullscreen button
   // never completes. The isolated host is still cross-origin from Ink and the
   // iframe sandbox still blocks top navigation, popup escape and native storage
   // access outside the preview.
-  return {
-    ...PROXY_HEADERS,
-    'content-security-policy': PROXY_HEADERS['content-security-policy'].replace(
-      /^sandbox [^;]+; /,
-      '',
-    ),
-  }
+  const headers: Record<string, string> =
+    isIsolatedPreviewRequest(request) || contentHostRequest(request)
+      ? { ...PROXY_HEADERS, 'content-security-policy': sandboxless }
+      : { ...PROXY_HEADERS }
+  // A top-level isolated game runs its own document, so it can be
+  // cross-origin isolated: COOP is already sent on every answer, and COEP
+  // require-corp makes SharedArrayBuffer and the game's own workers available.
+  if (isolated) headers['cross-origin-embedder-policy'] = 'require-corp'
+  return headers
 }
 
 /** Keep every generated frame URL on the isolated host the browser visited. */
@@ -864,6 +865,9 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
   if (!isWebProxyToken(token)) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
   const live = await liveEmbedUrl(c.get('db'), token)
   if (live === null) return c.body('Live preview not found.', 404, { 'content-type': 'text/plain; charset=utf-8' })
+  const coep: Record<string, string> = isIsolatedSiteUrl(live ?? '')
+    ? { 'cross-origin-embedder-policy': 'require-corp' }
+    : {}
   const target = normalizeSiteUrl(c.req.query('url') ?? '')
   if (!target) return c.body('That address is not on a public website.', 400, { 'content-type': 'text/plain; charset=utf-8' })
   // Ad and analytics beacons: answered here, never fetched. Nothing draws them
@@ -889,6 +893,7 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
         status: 200,
         headers: {
           ...capabilityHeaders(c.req.raw),
+          ...coep,
           'content-type': kept.contentType,
           'cache-control':
             CACHEABLE_ASSET_TYPE.test(type) ? ASSET_CACHE : DATA_ASSET_TYPE.test(type) ? DATA_CACHE : 'private, max-age=3600',
@@ -915,6 +920,7 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
         status: result.status,
         headers: {
           ...capabilityHeaders(c.req.raw),
+          ...coep,
           'content-type': /mpegurl/i.test(result.contentType) ? result.contentType : 'application/vnd.apple.mpegurl',
           'cache-control': 'private, no-store',
         },
@@ -934,6 +940,7 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
           status: result.status,
           headers: {
             ...capabilityHeaders(c.req.raw),
+            ...coep,
             ...streamHeaders(result.headers),
             'content-type': result.contentType,
             'cache-control': 'private, no-store',
@@ -960,6 +967,7 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
       status: result.status,
       headers: {
         ...capabilityHeaders(c.req.raw),
+        ...coep,
         ...streamHeaders(result.headers),
         'content-type': result.contentType,
         'cache-control': keep,
@@ -1048,6 +1056,8 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   // The page's own path, so a root-absolute path in its scripts
   // ("/web-gta/assets/…") is pointed at the proxy's copy of that file.
   const page = await liveEmbedUrl(c.get('db'), token)
+  const isolated = isIsolatedSiteUrl(page ?? '') || isIsolatedSiteUrl(target)
+  const coep: Record<string, string> = isolated ? { 'cross-origin-embedder-policy': 'require-corp' } : {}
   let sitePath = '/'
   let siteOrigin: string | undefined
   let siteReferer: string | undefined
@@ -1069,6 +1079,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
     const rewritten = REWRITTEN_ASSET_TYPE.test(type)
     const headers: Record<string, string> = {
       ...capabilityHeaders(c.req.raw),
+      ...coep,
       'content-type': cached.contentType,
       'cache-control': rewritten
         ? REWRITTEN_CACHE
@@ -1116,12 +1127,12 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
           parentNavigation: documentNavigation,
         })
         return new Response(
-          renderProxyPage(pageHtml, finalTarget, proxyUrl, documentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)),
+          renderProxyPage(pageHtml, finalTarget, proxyUrl, documentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw), false, isolated),
           {
             status: result.status,
             headers: {
               ...capabilityHeaders(c.req.raw),
-              ...proxyPageHeaders(c.req.raw),
+              ...proxyPageHeaders(c.req.raw, isolated),
               'content-type': 'text/html; charset=utf-8',
               'cache-control': 'private, no-store',
             },
@@ -1132,6 +1143,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
         status: result.status,
         headers: {
           ...capabilityHeaders(c.req.raw),
+          ...coep,
           ...streamHeaders(result.headers),
           'content-type': result.contentType,
           'cache-control': result.status === 200 ? REWRITTEN_CACHE : 'private, no-store',
@@ -1140,6 +1152,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
     }
     const headers: Record<string, string> = {
       ...capabilityHeaders(c.req.raw),
+      ...coep,
       ...streamHeaders(result.headers),
       'content-type': result.contentType,
     }
@@ -1164,6 +1177,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
           'content-type': 'text/javascript; charset=utf-8',
           'x-ink-proxy-error': failureTag(target, failure),
           ...capabilityHeaders(c.req.raw),
+          ...coep,
         },
       })
     }
@@ -1532,7 +1546,10 @@ app.get('/api/web-proxy/:token', requireDb, async (c) => {
         })
       }
     }
-    return c.body(renderProxyPage(html, page.finalUrl, proxyUrl, parentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw)), 200, proxyPageHeaders(c.req.raw))
+    // A top-level isolated game runs on the content host, where the document
+    // needs COOP/COEP for SharedArrayBuffer and the game's own workers.
+    const isolated = isIsolatedSiteUrl(page.finalUrl)
+    return c.body(renderProxyPage(html, page.finalUrl, proxyUrl, parentNavigation, isIsolatedPreviewRequest(c.req.raw) || contentHostRequest(c.req.raw), false, isolated), 200, proxyPageHeaders(c.req.raw, isolated))
   } catch (error) {
     if (!(error instanceof SiteError)) console.error(error)
     // A page is never answered with an error status. A bare one is not blank:
@@ -1826,7 +1843,6 @@ app.route('/api/butter-dive', butterDive)
 app.route('/api/butter-packs', butterPacks)
 app.route('/api/butter', butter)
 app.route('/api/duel', duel)
-app.route('/api/talk', talk)
 /**
  * Butter is the copy. `/butter` serves the mirrored site's own pages — the same
  * files that answer at `/krillion` — so the game under Butter's name is the

@@ -175,11 +175,25 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
       return
     }
     let cancelled = false
+    // An isolated game needs cross-origin isolation, which a sandboxed frame
+    // cannot have. Open it as a top-level page on the content host instead, so
+    // the proxy can send COOP/COEP for the game's own document and assets.
+    const open = (path: string) => {
+      if (game.isolated) {
+        if (!frameChoice.origin) {
+          setError('This game needs the games host. Go back and try it again.')
+          return
+        }
+        window.location.assign(framedUrl(path, frameChoice.origin))
+        return
+      }
+      setFrame(framedUrl(path, frameChoice.origin))
+    }
     // A classic game keeps its capability address between visits, so a second
     // play costs no session request and its files come from the device cache.
     const remembered = rememberedProxyPath(target)
     if (remembered) {
-      setFrame(framedUrl(keepFragment(remembered, target), frameChoice.origin))
+      open(keepFragment(remembered, target))
       return
     }
     setFrame('')
@@ -201,7 +215,7 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           return
         }
         rememberProxyPath(target, path)
-        setFrame(framedUrl(keepFragment(path, target), frameChoice.origin))
+        open(keepFragment(path, target))
       } catch {
         if (!cancelled) setError('That game could not be opened.')
       }

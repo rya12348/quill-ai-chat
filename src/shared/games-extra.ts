@@ -32,9 +32,17 @@ export type ClassicGame = {
    * PvZ) keeps its own controls, and printing "X = A" over it would be wrong.
    */
   consoleKeys?: boolean
+  /**
+   * Set on a game that needs cross-origin isolation and a top-level page
+   * (Wasm threads or WebGPU). Arcade opens it on the content host directly
+   * instead of in a frame, and the proxy adds COOP/COEP for it.
+   */
+  isolated?: boolean
 }
 
 export const CLASSICS: ClassicGame[] = [
+  { slug: "simpsons-hit-and-run", title: "The Simpsons: Hit & Run", category: 'Action', url: "https://shar-wasm.cjoseph.workers.dev/?skipmovie", cover: '/game-covers/simpsons-hit-and-run.jpg', isolated: true },
+  { slug: "bully", title: "Bully", category: 'Action', url: "https://ps2.playtab.fun/cne/", cover: '/game-covers/bully.jpg', isolated: true },
   { slug: "gta-3", title: "GTA 3", category: 'Action', url: "https://gta3browser.vercel.app/", cover: '/game-covers/gta-3.jpg' },
   { slug: "gta-san-andreas", title: "GTA San Andreas", category: 'Action', url: "https://teozeng.dev/web-gta/", cover: '/game-covers/gta-san-andreas.webp' },
   { slug: "gta-vice-city", title: "GTA Vice City", category: 'Action', url: "https://vc.quenq.com/", cover: '/game-covers/gta-vice-city.jpg' },

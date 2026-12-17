@@ -42,6 +42,7 @@ export type CatalogGame = ShelfGame & {
   cover?: string
   keys?: ClassicGame['keys']
   consoleKeys?: ClassicGame['consoleKeys']
+  isolated?: ClassicGame['isolated']
 }
 
 /** Order the filter row renders in; anything unknown sorts after these. */

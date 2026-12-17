@@ -153,41 +153,6 @@
   .cl.stranger .who { color: #009; }
   .cl.status       { color: #666; font-style: italic; }
 
-  /* ── Interest matching bar ── */
-  #match-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    flex-shrink: 0;
-    padding: 6px 10px;
-    background: #f4f4f4;
-    border-bottom: 1px solid #ddd;
-    font-size: 12px;
-    color: #555;
-  }
-  #match-bar label { font-weight: bold; color: #444; }
-  #match-tags {
-    flex: 1;
-    min-width: 120px;
-    padding: 4px 7px;
-    border: 1px solid #aaa;
-    border-radius: 3px;
-    font: inherit;
-    color: #222;
-    background: #fff;
-  }
-  #match-clear {
-    padding: 4px 8px;
-    border: 1px solid #aaa;
-    border-radius: 3px;
-    background: #fff;
-    color: #444;
-    font: inherit;
-    cursor: pointer;
-  }
-  #match-hint { flex-basis: 100%; color: #777; font-size: 11px; }
-
   /* ── Bottom bar ── */
   #bar {
     display: flex;
@@ -321,12 +286,6 @@
   </div>
 
   <div id="chat-col">
-    <div id="match-bar">
-      <label for="match-tags">Match by interests</label>
-      <input id="match-tags" type="text" maxlength="160" autocomplete="off" placeholder="games, music, football">
-      <button type="button" id="match-clear">Clear</button>
-      <span id="match-hint">Comma-separated. Leave empty for random chat.</span>
-    </div>
     <div id="chat-log">
       <div class="cl status">Click the Start button to begin chatting.</div>
     </div>
@@ -361,8 +320,6 @@
   const strangerSpin  = document.getElementById('strangerSpin');
   const camOff        = document.getElementById('camOff');
   const kiwiCorner    = document.getElementById('kiwi-corner');
-  const matchInput    = document.getElementById('match-tags');
-  const matchClear    = document.getElementById('match-clear');
   let gamesOnly = false;
   let modeReady = window.parent === window;
   try { gamesOnly = localStorage.getItem('kiwi-games-only') === '1'; } catch (_) {}
@@ -389,16 +346,6 @@
 
   let ws = null, pc = null, localStream = null;
   let myRole = null, connected = false, started = false;
-  // Interest matching uses D1 polling when the visitor enters interests, and
-  // roomLink routes the WebRTC signals and chat lines to that room instead of
-  // the random WebSocket. match is the active find/room poll state.
-  let roomLink = null;
-  let match = null;
-  let matchToken = 0;
-  let receiveChain = Promise.resolve();
-  function receive(msg) {
-    receiveChain = receiveChain.then(() => handle(msg)).catch(() => {});
-  }
 
   const _ks = new URLSearchParams(location.search).get('ks');
   const KIWI_SERVER = _ks || window.KIWI_SERVER || window.location.origin;
@@ -621,10 +568,7 @@
         connected = true;
         strangerSpin.classList.add('hidden');
         clearLog();
-        const shared = Array.isArray(msg.shared) ? msg.shared.filter((tag) => typeof tag === 'string') : [];
-        log('status', null, shared.length
-          ? "You're now chatting with someone who also likes " + shared.join(', ') + '. Say hi!'
-          : "You're now chatting with a random stranger. Say hi!");
+        log('status', null, "You're now chatting with a random stranger. Say hi!");
         enableChat(true);
         await setupPeer();
         if (myRole === 'caller' && pc) {
@@ -702,8 +646,6 @@
       case 'stranger_disconnected':
         setStrangerOwner(false);
         log('status', null, 'Stranger has disconnected.');
-        if (match) { clearTimeout(match.timer); match = null; matchToken++; }
-        roomLink = null;
         connected = false;
         enableChat(false);
         remoteVideo.srcObject = null;
@@ -767,7 +709,6 @@
   }
 
   function wsSend(data) {
-    if (roomLink) { roomLink.send(data); return; }
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
   }
 
@@ -795,114 +736,6 @@
     chatInput.value = '';
   }
 
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const MATCH_KEY = 'kiwi-match-tags';
-
-  function matchTags() {
-    const out = [];
-    matchInput.value.split(',').forEach((part) => {
-      const tag = part.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 24);
-      if (tag && !out.includes(tag) && out.length < 8) out.push(tag);
-    });
-    return out;
-  }
-
-  function postRoom(room, body) {
-    return fetch('/api/talk/room', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(Object.assign({ cid: chatId(), room }, body)),
-      keepalive: true,
-    }).catch(() => null);
-  }
-
-  function cancelFind(tags) {
-    fetch('/api/talk/find', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ cid: chatId(), tags, cancel: true }),
-      keepalive: true,
-    }).catch(() => {});
-  }
-
-  function stopMatch(leave) {
-    matchToken++;
-    const current = match;
-    match = null;
-    roomLink = null;
-    if (!current) return;
-    clearTimeout(current.timer);
-    if (!leave) return;
-    if (current.room) postRoom(current.room, { action: 'leave' });
-    else cancelFind(current.tags || matchTags());
-  }
-
-  function startRoom(found, token, tags) {
-    const state = { token, room: found.room, lastId: 0, timer: 0, tags };
-    match = state;
-    roomLink = {
-      send(data) {
-        if (match && match.room === state.room) void postRoom(state.room, { action: 'send', data });
-      },
-    };
-    receive({ type: 'matched', role: found.role, shared: found.shared || [] });
-    const poll = async () => {
-      if (token !== matchToken || !started || !match) return;
-      const response = await postRoom(state.room, { action: 'poll', since: state.lastId });
-      if (token !== matchToken || !started || !match) return;
-      let body = null;
-      try { body = response ? await response.json() : null; } catch (_) {}
-      if (token !== matchToken || !started || !match) return;
-      if (body && body.ok === false) {
-        receive({ type: 'stranger_disconnected' });
-        return;
-      }
-      if (body && body.ok) {
-        for (const ev of body.events || []) {
-          if (ev && ev.id > state.lastId) state.lastId = ev.id;
-          if (ev && ev.data) receive(ev.data);
-        }
-        if (body.left) {
-          receive({ type: 'stranger_disconnected' });
-          return;
-        }
-      }
-      state.timer = setTimeout(poll, 700);
-    };
-    state.timer = setTimeout(poll, 350);
-  }
-
-  async function connectMatch(tags) {
-    const token = ++matchToken;
-    match = { token, room: '', lastId: 0, timer: 0, tags };
-    log('status', null, 'Looking for someone who likes ' + tags.join(', ') + '...');
-    const deadline = Date.now() + 8000;
-    while (started && token === matchToken) {
-      let body = null;
-      try {
-        const response = await fetch('/api/talk/find', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ cid: chatId(), tags }),
-        });
-        body = await response.json();
-      } catch (_) {}
-      if (!started || token !== matchToken) return;
-      if (body && body.status === 'matched') {
-        startRoom(body, token, tags);
-        return;
-      }
-      if (Date.now() >= deadline) break;
-      await sleep(1200);
-      if (!started || token !== matchToken) return;
-    }
-    if (!started || token !== matchToken) return;
-    match = null;
-    cancelFind(tags);
-    log('status', null, 'No interest match yet. Looking for anyone...');
-    connectWs();
-  }
-
   async function doStart() {
     if (!modeReady) return;
     preloadScares();
@@ -921,14 +754,11 @@
       return;
     }
     if (!started || attempt !== startAttempt) return;
-    const tags = matchTags();
-    if (tags.length) connectMatch(tags);
-    else connectWs();
+    connectWs();
   }
 
   function doStop() {
     ++startAttempt;
-    stopMatch(true);
     setStrangerOwner(false);
     if (pc) { pc.close(); pc = null; }
     if (ws) { wsSend({ type: 'stop' }); ws.close(); ws = null; }
@@ -976,19 +806,6 @@
     wsSend({ type: 'owner_flip', on: ownerFlip });
   });
   renderOwner();
-
-  matchInput.value = storeGet(MATCH_KEY) || '';
-  matchInput.addEventListener('input', () => storeSet(MATCH_KEY, matchInput.value.trim() ? matchInput.value : null));
-  matchClear.addEventListener('click', () => {
-    matchInput.value = '';
-    storeSet(MATCH_KEY, null);
-    matchInput.focus();
-  });
-  window.addEventListener('pagehide', () => {
-    if (!match) return;
-    if (match.room) postRoom(match.room, { action: 'leave' });
-    else cancelFind(match.tags || matchTags());
-  });
 
   setActionStart();
   actionBtn.disabled = !modeReady;
