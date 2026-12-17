@@ -405,9 +405,9 @@ export async function fetchSiteAsset(
       headers.delete('sec-fetch-dest')
       // An asset that the site serves only to a signed-in visitor (a session
       // token in a cookie, a consent flag) needs the same jar the page uses.
-      if (token) attachSessionCookies(token, new URL(current), headers)
+      if (token) await attachSessionCookies(token, new URL(current), headers)
       const response = await fetch(current, { redirect: 'manual', signal, headers })
-      if (token) captureSessionCookies(token, new URL(current), response)
+      if (token) await captureSessionCookies(token, new URL(current), response)
       if (TRANSIENT_REDIRECTS.has(response.status)) {
         const location = response.headers.get('location')
         await response.body?.cancel()
@@ -514,9 +514,9 @@ export async function fetchSiteRequest(
       // the browser would have sent without the preview in between.
       if (method !== 'GET' && method !== 'HEAD') headers.set('origin', new URL(current).origin)
       else headers.delete('origin')
-      if (token) attachSessionCookies(token, new URL(current), headers)
+      if (token) await attachSessionCookies(token, new URL(current), headers)
       const response = await fetch(current, { method, headers, body, redirect: 'manual', signal })
-      if (token) captureSessionCookies(token, new URL(current), response)
+      if (token) await captureSessionCookies(token, new URL(current), response)
       if (TRANSIENT_REDIRECTS.has(response.status)) {
         const location = response.headers.get('location')
         await response.body?.cancel()
@@ -703,7 +703,7 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
       // Sending the page's own "script" hint on a redirect is a shape no
       // browser produces.
       if (method === 'GET') headers.set('sec-fetch-dest', redirect === 0 ? destination(request) : 'empty')
-      if (token) attachSessionCookies(token, new URL(current), headers)
+      if (token) await attachSessionCookies(token, new URL(current), headers)
       // Pluto's chunk CDN sometimes answers a JavaScript chunk with its home
       // page HTML, which the script loader refuses and the page goes black.
       // The same URL usually returns the chunk on a fresh try, so ask again a
@@ -716,7 +716,7 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
         fetchTarget = retryUrl.href
       }
       const response = await fetch(fetchTarget, { method, headers, body, redirect: 'manual', signal })
-      if (token) captureSessionCookies(token, new URL(current), response)
+      if (token) await captureSessionCookies(token, new URL(current), response)
       const chunkAsset = method === 'GET' && /\.(?:js|mjs|css)$/i.test(currentUrl.pathname)
       if (
         chunkAsset &&
@@ -1717,12 +1717,12 @@ export async function fetchSitePage(
   const base = clientHeaders(reader, 'document')
   // A page a stranger would see the same of is asked for without this
   // session's cookies, so one copy can answer every session.
-  const stored = (() => {
-    if (!shareableAddress(current)) return null
+  let stored: string | null = null
+  if (shareableAddress(current)) {
     const headers = new Headers(base)
-    if (token) attachSessionCookies(token, new URL(current), headers)
-    return headers.has('cookie') ? null : current
-  })()
+    if (token) await attachSessionCookies(token, new URL(current), headers)
+    if (!headers.has('cookie')) stored = current
+  }
   const kept = stored ? await readStoredPage(stored) : null
   if (kept && Date.now() - kept.at < DOC_CACHE_FRESH) {
     return { html: kept.html, finalUrl: kept.finalUrl, title: kept.title }
@@ -1741,10 +1741,10 @@ export async function fetchSitePage(
       // The site's own page is the one place a document load names itself.
       headers.set('referer', new URL(current).origin + '/')
       if (redirect === 0) headers.set('sec-fetch-site', 'none')
-      if (token) attachSessionCookies(token, new URL(current), headers)
+      if (token) await attachSessionCookies(token, new URL(current), headers)
       const response = await fetch(current, { redirect: 'manual', signal, headers })
       stage = 'body'
-      if (token) captureSessionCookies(token, new URL(current), response)
+      if (token) await captureSessionCookies(token, new URL(current), response)
       // A site's edge refuses the first request from an address it has never
       // seen and admits the second: Cloudflare's own managed challenge does,
       // placing a clearance cookie on the refusal. That cookie is the site

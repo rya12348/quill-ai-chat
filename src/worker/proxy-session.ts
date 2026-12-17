@@ -7,7 +7,10 @@
 // The jar lives here, keyed by the capability token: one browsing session, one
 // jar, shared by the page and every frame it creates, and never visible to
 // another token. Cookies are attached on the way out and captured on the way
-// back, so they behave like a browser's own store for the target site.
+// back, so they behave like a browser's own store for the target site. Each
+// change is also written to the Worker cache, because the next request of the
+// same page can land on another isolate and an in-memory jar alone would make
+// the site see a stranger there.
 
 export type ProxyCookie = {
   name: string
@@ -29,30 +32,107 @@ type Jar = {
   cookies: Map<string, ProxyCookie>
 }
 
+type StoredJar = {
+  touchedAt: number
+  cookies: ProxyCookie[]
+}
+
 /** A session that has not been used for this long is forgotten entirely. */
 const SESSION_IDLE_MS = 30 * 60_000
 /** A runaway site cannot grow one preview's jar without bound. */
 const MAX_COOKIES_PER_SESSION = 240
 const MAX_COOKIE_VALUE_CHARS = 4_096
+const COOKIE_CACHE_KEY = 'https://ink-proxy-cookies-v1.invalid/'
+const COOKIE_STORE = 'ink-proxy-cookies-v1'
+const COOKIE_CACHE_TTL_SECONDS = Math.floor(SESSION_IDLE_MS / 1_000)
 
 const jars = new Map<string, Jar>()
 
-function jarFor(token: string): Jar {
-  const now = Date.now()
+/** The edge cache, or null where the runtime has none (a unit test, a script). */
+async function cookieStore(): Promise<Cache | null> {
+  try {
+    return typeof caches === 'undefined' ? null : await caches.open(COOKIE_STORE)
+  } catch {
+    return null
+  }
+}
+
+function cookieCacheKey(token: string): Request {
+  return new Request(`${COOKIE_CACHE_KEY}${encodeURIComponent(token)}`)
+}
+
+function rememberJar(token: string, jar: Jar): void {
   // Cheap sweep: a preview that ended leaves its jar behind otherwise.
   if (jars.size > 64) {
-    for (const [key, jar] of jars) {
-      if (now - jar.touchedAt > SESSION_IDLE_MS) jars.delete(key)
+    for (const [key, existing] of jars) {
+      if (Date.now() - existing.touchedAt > SESSION_IDLE_MS) jars.delete(key)
     }
   }
-  const existing = jars.get(token)
-  if (existing) {
-    existing.touchedAt = now
-    return existing
-  }
-  const jar: Jar = { touchedAt: now, cookies: new Map() }
   jars.set(token, jar)
-  return jar
+}
+
+async function readStoredJar(token: string): Promise<Jar | null> {
+  const store = await cookieStore()
+  if (!store) return null
+  try {
+    const response = await store.match(cookieCacheKey(token))
+    if (!response) return null
+    const stored = (await response.json()) as StoredJar
+    const now = Date.now()
+    if (!stored || !Number.isFinite(stored.touchedAt) || now - stored.touchedAt > SESSION_IDLE_MS) return null
+    if (!Array.isArray(stored.cookies)) return null
+    const jar: Jar = { touchedAt: stored.touchedAt, cookies: new Map() }
+    for (const cookie of stored.cookies) {
+      if (
+        !cookie ||
+        typeof cookie.name !== 'string' ||
+        typeof cookie.value !== 'string' ||
+        typeof cookie.domain !== 'string' ||
+        typeof cookie.path !== 'string'
+      )
+        continue
+      const expiresAt =
+        cookie.expiresAt === null || cookie.expiresAt === undefined ? Number.POSITIVE_INFINITY : Number(cookie.expiresAt)
+      if (!Number.isFinite(expiresAt) && expiresAt !== Number.POSITIVE_INFINITY) continue
+      if (expiresAt <= now) continue
+      const normalized: ProxyCookie = {
+        name: cookie.name,
+        value: cookie.value,
+        domain: cookie.domain,
+        hostOnly: cookie.hostOnly !== false,
+        path: cookie.path,
+        secure: cookie.secure === true,
+        httpOnly: cookie.httpOnly === true,
+        expiresAt,
+        createdAt: Number.isFinite(cookie.createdAt) ? cookie.createdAt : now,
+      }
+      jar.cookies.set(cookieKey(normalized), normalized)
+    }
+    return jar
+  } catch {
+    return null
+  }
+}
+
+async function storeJar(token: string, jar: Jar): Promise<void> {
+  const store = await cookieStore()
+  if (!store) return
+  const now = Date.now()
+  const cookies = [...jar.cookies.values()].filter((cookie) => cookie.expiresAt > now)
+  try {
+    await store.put(
+      cookieCacheKey(token),
+      new Response(JSON.stringify({ touchedAt: jar.touchedAt, cookies }), {
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': `max-age=${COOKIE_CACHE_TTL_SECONDS}`,
+        },
+      }),
+    )
+  } catch {
+    // The site still works in this isolate; a copy that could not be kept costs
+    // only a stranger's jar on the next isolate.
+  }
 }
 
 function cookieKey(cookie: Pick<ProxyCookie, 'name' | 'domain' | 'path'>): string {
@@ -136,7 +216,7 @@ export function parseSetCookie(raw: string, requestUrl: URL): ProxyCookie | null
 }
 
 /** Records every Set-Cookie from an upstream response in the token's jar. */
-export function captureSessionCookies(token: string, requestUrl: URL, response: Response): void {
+export async function captureSessionCookies(token: string, requestUrl: URL, response: Response): Promise<void> {
   const lines =
     typeof response.headers.getSetCookie === 'function'
       ? response.headers.getSetCookie()
@@ -145,7 +225,12 @@ export function captureSessionCookies(token: string, requestUrl: URL, response: 
           return raw ? raw.split(/,(?=[^;,]+=)/) : []
         })()
   if (!lines.length) return
-  const jar = jarFor(token)
+  let jar = jars.get(token)
+  if (!jar) {
+    jar = (await readStoredJar(token)) ?? { touchedAt: Date.now(), cookies: new Map() }
+    rememberJar(token, jar)
+  }
+  jar.touchedAt = Date.now()
   for (const line of lines) {
     const cookie = parseSetCookie(line, requestUrl)
     if (!cookie) continue
@@ -157,12 +242,17 @@ export function captureSessionCookies(token: string, requestUrl: URL, response: 
     const ordered = [...jar.cookies.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)
     for (const [key] of ordered.slice(0, jar.cookies.size - MAX_COOKIES_PER_SESSION)) jar.cookies.delete(key)
   }
+  await storeJar(token, jar)
 }
 
 /** Adds the cookies that apply to a request, like a browser would. */
-export function attachSessionCookies(token: string, requestUrl: URL, headers: Headers): void {
-  const jar = jars.get(token)
-  if (!jar) return
+export async function attachSessionCookies(token: string, requestUrl: URL, headers: Headers): Promise<void> {
+  let jar = jars.get(token)
+  if (!jar) {
+    jar = (await readStoredJar(token)) ?? undefined
+    if (!jar) return
+    rememberJar(token, jar)
+  }
   if (Date.now() - jar.touchedAt > SESSION_IDLE_MS) {
     jars.delete(token)
     return
