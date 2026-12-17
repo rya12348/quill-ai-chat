@@ -38,6 +38,10 @@ export const CLASSICS: ClassicGame[] = [
   { slug: "gta-3", title: "GTA 3", category: 'Action', url: "https://gta3browser.vercel.app/", cover: '/game-covers/gta-3.jpg' },
   { slug: "gta-san-andreas", title: "GTA San Andreas", category: 'Action', url: "https://teozeng.dev/web-gta/", cover: '/game-covers/gta-san-andreas.webp' },
   { slug: "gta-vice-city", title: "GTA Vice City", category: 'Action', url: "https://vc.quenq.com/", cover: '/game-covers/gta-vice-city.jpg' },
+  { slug: "eaglercraft", title: "Eaglercraft", category: 'Simulation', url: "https://eaglercraftx.pages.dev/", cover: '/game-covers/eaglercraft.jpg' },
+  // Hosted on bedwarsonline under the Retro Soccer title; the game itself is
+  // Flicking Soccer (Y8), the closest playable retro soccer page online.
+  { slug: "retro-soccer", title: "Retro Soccer", category: 'Sports', url: "https://bedwarsonline.com/wp-content/uploads/gg/retro-soccer/", cover: '/game-covers/retro-soccer.jpg' },
   // The GBA port in an IodineGBA launcher. The game is chosen by the URL's `#`
   // part, and `Arcade` keeps it by opening the page as a proxy sub-path.
   { slug: "fifa-2004", title: "FIFA 2004", category: 'Sports', url: "https://bobzgames.github.io/GBA/launcher.html#fifa4", cover: '/game-covers/fifa-2004.jpg', consoleKeys: true },

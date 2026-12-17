@@ -177,17 +177,8 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
     let cancelled = false
     // A classic game keeps its capability address between visits, so a second
     // play costs no session request and its files come from the device cache.
-    // A game that needs cross-origin isolation (SharedArrayBuffer) cannot get
-    // it inside a frame whose parent is not isolated. Open the proxy page
-    // itself in this tab; the `?iso=1` answer carries COOP/COEP.
-    const isolatedUrl = (path: string) =>
-      framedUrl(`${path}${path.includes('?') ? '&' : '?'}iso=1`, frameChoice.origin)
     const remembered = rememberedProxyPath(target)
     if (remembered) {
-      if (game.isolated) {
-        window.location.replace(isolatedUrl(remembered))
-        return
-      }
       setFrame(framedUrl(keepFragment(remembered, target), frameChoice.origin))
       return
     }
@@ -210,10 +201,6 @@ function GamePlayer({ game, onExit }: { game: CatalogGame; onExit: () => void })
           return
         }
         rememberProxyPath(target, path)
-        if (game.isolated) {
-          window.location.replace(isolatedUrl(path))
-          return
-        }
         setFrame(framedUrl(keepFragment(path, target), frameChoice.origin))
       } catch {
         if (!cancelled) setError('That game could not be opened.')
