@@ -575,7 +575,7 @@ export async function fetchArchivedPicture(target: string, abort?: AbortSignal):
   throw new SiteError(502, 'That picture could not be loaded.')
 }
 
-export async function fetchSiteStream(target: string, request: Request, token?: string, siteOrigin?: string): Promise<SiteStream> {
+export async function fetchSiteStream(target: string, request: Request, token?: string, siteOrigin?: string, siteReferer?: string): Promise<SiteStream> {
   let next = normalizeSiteUrl(target)
   if (!next) throw new SiteError(400, 'That address is not on a public website.')
   // Pluto's player asks its Widevine license server at /v1/wv with a session
@@ -626,6 +626,7 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
   try {
     let refusal = 0
     let warmed = false
+    let chunkRetries = 0
     for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
       // A browser fetch from the site's own page carries its Origin header
       // (cross-origin) and the page's Referer. The Worker used to strip Origin
@@ -633,12 +634,20 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
       // the site's own origin — movy.sx's stream API sits behind exactly such
       // a rule — answered the Worker with a challenge no browser ever sees.
       // Send what the site's own page would send.
-      const currentOrigin = new URL(current).origin
+      const currentUrl = new URL(current)
+      const currentOrigin = currentUrl.origin
+      const refererOrigin = siteOrigin && currentOrigin !== siteOrigin ? siteOrigin : currentOrigin
+      let pageReferer = ''
+      try {
+        if (siteReferer && new URL(siteReferer).origin === refererOrigin) pageReferer = siteReferer
+      } catch {
+        /* an unusable page address falls back to the origin */
+      }
       if (siteOrigin && currentOrigin !== siteOrigin) {
         headers.set('origin', siteOrigin)
-        headers.set('referer', siteOrigin + '/')
+        headers.set('referer', pageReferer || siteOrigin + '/')
       } else {
-        headers.set('referer', currentOrigin + '/')
+        headers.set('referer', pageReferer || currentOrigin + '/')
         if (method === 'GET' || method === 'HEAD') headers.delete('origin')
         else headers.set('origin', currentOrigin)
       }
@@ -648,8 +657,33 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
       // browser produces.
       if (method === 'GET') headers.set('sec-fetch-dest', redirect === 0 ? destination(request) : 'empty')
       if (token) attachSessionCookies(token, new URL(current), headers)
-      const response = await fetch(current, { method, headers, body, redirect: 'manual', signal })
+      // Pluto's chunk CDN sometimes answers a JavaScript chunk with its home
+      // page HTML, which the script loader refuses and the page goes black.
+      // The same URL usually returns the chunk on a fresh try, so ask again a
+      // few times (with a query that skips a poisoned cache entry) before
+      // handing the HTML to the page.
+      let fetchTarget = current
+      if (chunkRetries > 0 && method === 'GET') {
+        const retryUrl = new URL(current)
+        retryUrl.searchParams.set('__ink_retry', String(chunkRetries))
+        fetchTarget = retryUrl.href
+      }
+      const response = await fetch(fetchTarget, { method, headers, body, redirect: 'manual', signal })
       if (token) captureSessionCookies(token, new URL(current), response)
+      const chunkAsset = method === 'GET' && /\.(?:js|mjs|css)$/i.test(currentUrl.pathname)
+      if (
+        chunkAsset &&
+        /(^|\.)pluto\.tv$/i.test(currentUrl.hostname) &&
+        response.ok &&
+        /text\/html/i.test(response.headers.get('content-type') ?? '') &&
+        chunkRetries < 5
+      ) {
+        chunkRetries += 1
+        await response.body?.cancel()
+        await new Promise((resolve) => setTimeout(resolve, 120))
+        redirect -= 1
+        continue
+      }
       // The same warm-up the document route does: a refusal that filled the jar
       // is a clearance to ask again, once.
       if ((response.status === 403 || response.status === 429) && !warmed) {
@@ -691,6 +725,7 @@ export async function fetchSiteStream(target: string, request: Request, token?: 
         !warmed &&
         response.ok &&
         !empty &&
+        !(chunkAsset && /text\/html/i.test(contentType)) &&
         assetShareable(current, method, request) &&
         !response.headers.has('set-cookie') &&
         contentShape(contentType)

@@ -878,7 +878,8 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
     // page whose scripts re-read a JSON file, a level or a sprite does not ask
     // the site for it again on every visit.
     const kept = await readCachedAsset(target, c.req.raw)
-    if (kept) {
+    const keptHtmlAsset = kept && /\.(?:js|mjs|css)(?:$|\?)/i.test(target) && /text\/html/i.test(kept.contentType)
+    if (kept && !keptHtmlAsset) {
       const type = kept.contentType.toLowerCase()
       return new Response(kept.body, {
         status: 200,
@@ -894,7 +895,7 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
     // API calls, media ranges and game assets are streamed: buffering them
     // capped a game at 40 MB and made every byte arrive at the end.
     const siteOrigin = live ? new URL(live).origin : undefined
-    const result = await fetchSiteStream(target, c.req.raw, token, siteOrigin)
+    const result = await fetchSiteStream(target, c.req.raw, token, siteOrigin, live ?? undefined)
     const type = result.contentType.toLowerCase()
     const finalTarget = result.finalUrl || target
     let isHls = false
@@ -1039,8 +1040,13 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
   // ("/web-gta/assets/…") is pointed at the proxy's copy of that file.
   const page = await liveEmbedUrl(c.get('db'), token)
   let sitePath = '/'
+  let siteOrigin: string | undefined
+  let siteReferer: string | undefined
   try {
-    sitePath = new URL(page ?? '').pathname
+    const pageUrl = new URL(page ?? '')
+    sitePath = pageUrl.pathname
+    siteOrigin = pageUrl.origin
+    siteReferer = pageUrl.href
   } catch {
     /* an unknown page path leaves the root alone */
   }
@@ -1072,7 +1078,7 @@ app.get('/api/web-proxy/:token/p/*', requireDb, async (c) => {
     return new Response(body, { status: 200, headers })
   }
   try {
-    const result = await fetchSiteStream(target, c.req.raw, token)
+    const result = await fetchSiteStream(target, c.req.raw, token, siteOrigin, siteReferer)
     const finalTarget = result.finalUrl || target
     const type = result.contentType.toLowerCase()
     const length = Number(result.headers.get('content-length') ?? '0')
