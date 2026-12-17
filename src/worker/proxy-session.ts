@@ -279,6 +279,25 @@ export async function attachSessionCookies(token: string, requestUrl: URL, heade
   headers.set('cookie', existing ? `${existing}; ${kept.join('; ')}` : kept.join('; '))
 }
 
+/** True when the token's jar already holds a live cookie for this host. */
+export async function sessionHasCookie(token: string, hostname: string, name: string): Promise<boolean> {
+  let jar = jars.get(token)
+  if (!jar) {
+    jar = (await readStoredJar(token)) ?? undefined
+    if (!jar) return false
+    rememberJar(token, jar)
+  }
+  if (Date.now() - jar.touchedAt > SESSION_IDLE_MS) {
+    jars.delete(token)
+    return false
+  }
+  const host = hostname.toLowerCase()
+  for (const cookie of jar.cookies.values()) {
+    if (cookie.name === name && cookie.expiresAt > Date.now() && hostMatches(host, cookie)) return true
+  }
+  return false
+}
+
 /** Drops a session's jar when its preview ends. */
 export function clearSessionCookies(token: string): void {
   jars.delete(token)

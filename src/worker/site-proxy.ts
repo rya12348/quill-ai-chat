@@ -622,6 +622,32 @@ export async function fetchArchivedPicture(target: string, abort?: AbortSignal):
   throw new SiteError(502, 'That picture could not be loaded.')
 }
 
+/**
+ * Pluto's stream API answers without a stream unless the request carries the
+ * CBS_COM cookie its movie page sets. A tab opened before the jar was saved,
+ * or one left open past the jar's idle life, asks for the stream without that
+ * cookie and the player stays on its loading screen forever. Fetching the
+ * movies page once refills the jar before the API call.
+ */
+export async function primeMovieSiteCookies(token: string, reader?: Request): Promise<void> {
+  const page = 'https://pluto.tv/us/movies/'
+  try {
+    const headers = clientHeaders(reader, 'document')
+    headers.set('accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8')
+    headers.set('sec-fetch-dest', 'document')
+    headers.set('sec-fetch-mode', 'navigate')
+    headers.set('sec-fetch-site', 'none')
+    headers.set('sec-fetch-user', '?1')
+    headers.set('referer', 'https://pluto.tv/')
+    await attachSessionCookies(token, new URL(page), headers)
+    const response = await fetch(page, { redirect: 'manual', headers, signal: AbortSignal.timeout(FETCH_TIMEOUT) })
+    await captureSessionCookies(token, new URL(page), response)
+    await response.body?.cancel()
+  } catch {
+    /* the request goes on without the cookie, as it did before */
+  }
+}
+
 export async function fetchSiteStream(target: string, request: Request, token?: string, siteOrigin?: string, siteReferer?: string): Promise<SiteStream> {
   let next = normalizeSiteUrl(target)
   if (!next) throw new SiteError(400, 'That address is not on a public website.')

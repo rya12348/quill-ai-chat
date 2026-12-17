@@ -17,6 +17,7 @@ import {
 import { ensureSchema, requireDb } from './db'
 import { publicLanes } from './public-ai'
 import { RATE_WINDOWS, rateLimit, tooManyRequests } from './rate-limit'
+import { sessionHasCookie } from './proxy-session'
 import { sandboxConfigured } from './sandbox'
 import { SPONSORED_OFFER_2_URL, SPONSORED_OFFER_URL } from '../shared/ads'
 import { BUILD_STAMP } from '../shared/build-stamp'
@@ -25,7 +26,7 @@ import type { AppContext, Env } from './env'
 import { gameWorkerResponse } from './game-sw'
 import { findPokiGameWrapper, installPokiAutostart, isPokiAssetHost, isPokiGameId, isPokiGameWrapperUrl, isPokiPage, isSafeGameSegment, pokiGameFromPage, pokiGamePublicPath, pokiGameWrapperResponse, proxyPokiCdnAsset, proxyPokiGameAsset, rewritePokiUrls } from './poki-game'
 import { serviceFallbackResponse } from './service-fallback'
-import { fetchArchivedPicture, fetchSitePage, fetchSiteRequest, fetchSiteStream, readCachedAsset, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isIsolatedSiteUrl, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, recoverChallengeUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
+import { fetchArchivedPicture, fetchSitePage, fetchSiteRequest, fetchSiteStream, primeMovieSiteCookies, readCachedAsset, fetchWebSearchResults, googleSearchQuery, googleTopResult, installFrameBridge, isChallengeWall, isIsolatedSiteUrl, isTrackerTarget, isWebProxyToken, normalizeSiteUrl, recoverChallengeUrl, renderChallengePage, renderProxyPage, renderSearchResults, resolveProxyTarget, rewriteAssetContent, rewriteGameDocument, SiteError, webProxyPath } from './site-proxy'
 import { account } from './routes/account'
 import { analytics } from './routes/analytics'
 import { analysis } from './routes/analysis'
@@ -904,6 +905,20 @@ app.all('/api/web-proxy/:token/net', requireDb, async (c) => {
     // API calls, media ranges and game assets are streamed: buffering them
     // capped a game at 40 MB and made every byte arrive at the end.
     const siteOrigin = live ? new URL(live).origin : undefined
+    // A movie site's API can refuse to hand out a stream when the session's
+    // cookie jar has gone empty. Refill it from the site's page before asking.
+    if (token) {
+      let movieApi = false
+      try {
+        const wanted = new URL(target)
+        movieApi = /(^|\.)pluto\.tv$/i.test(wanted.hostname) && wanted.pathname.includes('/graphql')
+      } catch {
+        /* an unusable target fails in fetchSiteStream */
+      }
+      if (movieApi && !(await sessionHasCookie(token, 'pluto.tv', 'CBS_COM'))) {
+        await primeMovieSiteCookies(token, c.req.raw)
+      }
+    }
     const result = await fetchSiteStream(target, c.req.raw, token, siteOrigin, live ?? undefined)
     const type = result.contentType.toLowerCase()
     const finalTarget = result.finalUrl || target
