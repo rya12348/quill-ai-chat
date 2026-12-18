@@ -214,10 +214,14 @@ header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:
 header .brand{font-weight:650;letter-spacing:-.02em;text-decoration:none}
 header a{font-size:14px;text-decoration:none;color:#5d574c}
 main{max-width:880px;margin:0 auto;padding:22px 18px 56px}
+main.game{max-width:1220px}
+main.game>*:not(.hero){max-width:844px}
 h1{font-size:clamp(26px,5vw,38px);letter-spacing:-.03em;margin:0 0 6px}
 .byline{margin:0 0 10px;color:#5d574c;font-size:14px}
 .share{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:8px 14px;border:1px solid #ded7c8;border-radius:10px;background:#fffdf8;color:#151310;font:600 13px/1 inherit;cursor:pointer}
 .share:hover{opacity:.9}
+.hero .ad{margin:20px 0 8px}
+@media(min-width:860px){.hero{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}.hero .ad{margin:0}}
 #stage{position:relative;display:grid;place-items:center;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#151310;border:1px solid #ded7c8}
 #stage img{width:100%;height:100%;object-fit:cover;opacity:.55}
 #play{position:absolute;display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border:0;border-radius:12px;background:#f4efe4;color:#151310;font:600 16px/1 inherit;cursor:pointer}
@@ -311,20 +315,27 @@ function page(game: CatalogGame): string {
       <a href="/">All games</a>
       <a href="/play/">A–Z</a>
     </header>
-    <main>
+    <main class="game">
       <h1>${escapeHtml(name)}</h1>
       <p class="byline">${escapeHtml(game.category)} · unblocked · plays in your browser tab</p>
       <button class="share" id="share" type="button">Share this game</button>
 
-      <div id="stage">
-        <img src="${cover}" alt="${escapeHtml(name)}" width="640" height="360" />
-        <button id="play" type="button">Play ${escapeHtml(name)}</button>
-      </div>
+      {/* Game and native ad share the first screen on desktop: under the 16:9
+          stage the card sat at 736px of an 800px window, so nearly every
+          desktop visitor never saw it. Beside the stage it is fully in view
+          and the Play button stays where it was. On a phone it stays under
+          the stage. */}
+      <div class="hero">
+        <div id="stage">
+          <img src="${cover}" alt="${escapeHtml(name)}" width="640" height="360" />
+          <button id="play" type="button">Play ${escapeHtml(name)}</button>
+        </div>
 
-      <div class="ad">
-        <span>Sponsored</span>
-        ${NATIVE_BANNER}
-        <a class="offer" href="${ADSTERRA_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
+        <div class="ad">
+          <span>Sponsored</span>
+          ${NATIVE_BANNER}
+          <a class="offer" href="${ADSTERRA_OFFER_PATH}" target="_blank" rel="noopener noreferrer sponsored">Sponsored offer →</a>
+        </div>
       </div>
     ${TAG_SCRIPTS}
 
