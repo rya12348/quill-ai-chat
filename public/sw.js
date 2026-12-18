@@ -59,11 +59,18 @@ const BLOCK_STATUS = new Set([407, 451])
 // behaviour before this was added.
 const TRACKER_SOURCE = '__INK_TRACKERS__'
 const TRACKER_HOSTS = new RegExp(TRACKER_SOURCE, 'i')
+// A site's own logging paths, copied at build time from TELEMETRY in
+// src/worker/site-proxy.ts. They are answered here too, so a video page's
+// periodic pings never reach the Worker.
+const TELEMETRY_SOURCE = '__INK_TELEMETRY__'
+const TELEMETRY_HOSTS = new RegExp(TELEMETRY_SOURCE, 'i')
 
 /** The site host a proxied address names, or '' when it names none. */
 function proxiedHost(url) {
   const asset = /^\/api\/web-proxy\/[0-9a-f]{48}\/p\/https?\/([^/?#]+)/.exec(url.pathname)
   if (asset) return asset[1]
+  const cdn = /^\/api\/poki-cdn\/([^/?#]+)\//.exec(url.pathname)
+  if (cdn) return cdn[1]
   if (/^\/api\/web-proxy\/[0-9a-f]{48}\/net$/.test(url.pathname)) {
     try {
       return new URL(url.searchParams.get('url') || '').hostname
@@ -74,11 +81,28 @@ function proxiedHost(url) {
   return ''
 }
 
-/** True when this is a request the page makes to an ad or analytics host. */
+/** The site path a proxied address names, or '' when it names none. */
+function proxiedPath(url) {
+  if (url.pathname.slice(-4) === '/net') {
+    try {
+      return new URL(url.searchParams.get('url') || '').pathname
+    } catch {
+      return ''
+    }
+  }
+  const asset = /^\/api\/web-proxy\/[0-9a-f]{48}\/p\/https?\/[^/?#]+(\/[^?#]*)/.exec(url.pathname)
+  if (asset) return asset[1]
+  const cdn = /^\/api\/poki-cdn\/[^/?#]+(\/[^?#]*)/.exec(url.pathname)
+  return cdn ? cdn[1] : ''
+}
+
+/** True when this is a request the page makes to an ad, analytics or logging host. */
 function trackerRequest(url) {
-  if (!url.pathname.startsWith('/api/web-proxy/')) return false
+  if (!url.pathname.startsWith('/api/web-proxy/') && !url.pathname.startsWith('/api/poki-cdn/')) return false
   const host = proxiedHost(url)
-  return Boolean(host) && TRACKER_HOSTS.test(host)
+  if (!host) return false
+  if (TRACKER_HOSTS.test(host)) return true
+  return TELEMETRY_HOSTS.test(host + proxiedPath(url))
 }
 
 /** An empty answer: a valid script, image and stylesheet, and no request sent. */
@@ -255,6 +279,9 @@ const PUBLIC_API = [
   { match: (path) => path.startsWith('/api/app-icon/'), ttl: 7 * 24 * 3600 * 1000 },
   { match: (path) => path === '/api/frame-host', ttl: 7 * 24 * 3600 * 1000 },
   { match: (path) => path === '/api/plays', ttl: 6 * 3600 * 1000 },
+  // The daily puzzle is the same for every reader all day; a reload on the
+  // same device need not fetch it again within the hour.
+  { match: (path) => path === '/api/strands/today', ttl: 60 * 60 * 1000 },
 ]
 
 /** The TTL for this API read, or 0 when it must go to the network. */

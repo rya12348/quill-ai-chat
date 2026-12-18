@@ -72,6 +72,9 @@ if (!swSource.includes('__STET_VERSION__') || !swSource.includes('__STET_PRECACH
 if (!swSource.includes('__INK_TRACKERS__')) {
   throw new Error('the tracker placeholder is missing from public/sw.js')
 }
+if (!swSource.includes('__INK_TELEMETRY__')) {
+  throw new Error('the telemetry placeholder is missing from public/sw.js')
+}
 const digest = createHash('sha256')
 digest.update(readFileSync(join(client, 'index.html')))
 digest.update(swSource)
@@ -125,7 +128,8 @@ writeFileSync(
   sw
     .replaceAll('__STET_VERSION__', version)
     .replace('__STET_PRECACHE__', JSON.stringify(precache))
-    .replaceAll("'__INK_TRACKERS__'", () => trackerPattern),
+    .replaceAll("'__INK_TRACKERS__'", () => trackerPattern)
+    .replaceAll("'__INK_TELEMETRY__'", () => telemetryPattern),
 )
 console.log(`service worker cache version ${version}`)
 console.log(`precached ${precache.length} shell URLs`)

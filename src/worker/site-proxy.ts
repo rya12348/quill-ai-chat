@@ -2207,6 +2207,8 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
       if (owned) return `${prefix}${quote}${escapeHtml(owned)}${quote}`
       // A verification frame is not an asset of this page: re-homing it breaks it.
       if (isChallengeUrl(raw, finalUrl)) return match
+      // An ad or consent frame is answered blank here, so it costs no request.
+      if (isTrackerTarget(target.href)) return `${prefix}${quote}about:blank${quote}`
       return `${prefix}${quote}${escapeHtml(`${proxyUrl}?url=${encodeURIComponent(target.href)}`)}${quote}`
     }),
   )
@@ -2243,6 +2245,12 @@ function proxyAssetTags(html: string, finalUrl: string, proxyUrl: string): strin
         if (appOrigin && target.origin === appOrigin) return match
         const owned = proxyOwnedPath(raw.trim(), appOrigin)
         if (owned) return `${prefix}${quote}${escapeHtml(owned)}${quote}`
+        // A tracker tag in the markup is answered with a blank inline value,
+        // so the browser never spends a Worker request on it.
+        if (isTrackerTarget(target.href)) {
+          const blank = name === 'script' ? 'data:text/javascript,' : name === 'link' ? 'data:text/css,' : name === 'img' || name === 'source' || name === 'input' ? 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==' : ''
+          if (blank) return `${prefix}${quote}${blank}${quote}`
+        }
         const proxied = assetProxyPath(proxyUrl, target.href, !moduleScript)
         return proxied ? `${prefix}${quote}${escapeHtml(proxied)}${quote}` : match
       })
@@ -2624,6 +2632,23 @@ var gameStart=${JSON.stringify(options.gameStartUrl ?? '')};
 var gameHosts=${JSON.stringify(options.gameHosts ?? [])};
 var parentNav=${options.parentNavigation ? 'true' : 'false'};
 var appOrigin=new URL(proxy).origin;
+var trackerHost=new RegExp(${JSON.stringify(AD_HOSTS.source)},'i');
+var telemetryPath=new RegExp(${JSON.stringify(TELEMETRY.source)},'i');
+var blankPixel='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+var blankBlob=null;
+function isTrackerUrl(url){try{return trackerHost.test(url.hostname)||telemetryPath.test(url.hostname+url.pathname)}catch(error){return false}}
+function isTrackerRaw(raw){try{return isTrackerUrl(new URL(String(raw),document.baseURI))}catch(error){return false}}
+function blankUrl(){try{if(!blankBlob)blankBlob=URL.createObjectURL(new Blob([''],{type:'text/plain'}));return blankBlob}catch(error){return 'data:text/plain,'}}
+function trackerAsset(tag){if(tag==='SCRIPT')return 'data:text/javascript,';if(tag==='LINK')return 'data:text/css,';if(tag==='IMG'||tag==='INPUT'||tag==='SOURCE')return blankPixel;return null}
+function emptyTrackerResponse(){return new Response(null,{status:204,headers:{'content-type':'text/plain; charset=utf-8'}})}
+function mapScript(raw){
+  var url;try{url=new URL(String(raw),document.baseURI)}catch(error){return null}
+  if(url.protocol!=='http:'&&url.protocol!=='https:')return null;
+  if(isTrackerUrl(url))return 'data:text/javascript,';
+  if(url.origin===appOrigin||isProxy(url))return null;
+  if(!siteOrigin)return null;
+  return proxy+'/p/'+url.protocol.slice(0,-1)+'/'+url.host+url.pathname+url.search;
+}
 var moved=false;
 // Diagnostics. A sandboxed frame is invisible to the page that shows it, so a
 // frame that stalls leaves nothing to read: no console, no DOM, no status. That
@@ -2799,8 +2824,12 @@ function hookNetwork(child){
     if(typeof nativeFetch==='function'){
       child.fetch=function(input,init){
         try{
-          if(typeof input==='string'||input instanceof child.URL)return nativeFetch.call(this,proxiedUrl(child,input),init);
+          if(typeof input==='string'||input instanceof child.URL){
+            if(isTrackerRaw(input))return Promise.resolve(emptyTrackerResponse());
+            return nativeFetch.call(this,proxiedUrl(child,input),init);
+          }
           if(input&&typeof input.url==='string'){
+            if(isTrackerRaw(input.url))return Promise.resolve(emptyTrackerResponse());
             var next=proxiedUrl(child,input.url);
             if(next!==input.url)return nativeFetch.call(this,new child.Request(next,input),init);
           }
@@ -2812,7 +2841,7 @@ function hookNetwork(child){
     if(typeof nativeOpen==='function'){
       child.XMLHttpRequest.prototype.open=function(method,url){
         var args=Array.prototype.slice.call(arguments);
-        args[1]=proxiedUrl(child,url);
+        args[1]=isTrackerRaw(url)?blankUrl():proxiedUrl(child,url);
         return nativeOpen.apply(this,args);
       };
     }
@@ -2846,6 +2875,7 @@ function fix(frame){
   var url;try{url=new URL(raw,document.baseURI)}catch(error){return}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return;
   url=repairHost(url);
+  if(isTrackerUrl(url)){frame.remove();return}
   if(isProxy(url))return;
   // The page's own address looks like Ink's, because it was given the site's
   // path on this origin for its router. A frame the site builds from a relative
@@ -2876,11 +2906,11 @@ function scan(root){
   if(root.tagName==='SCRIPT'){
     var raw=root.getAttribute('src')||'';
     if(raw&&!/^(?:about:|data:|blob:|javascript:)/i.test(raw)){
-      var mapped=proxied(raw);
-      if(mapped!==raw)root.setAttribute('src',mapped);
+      var mapped=mapScript(raw);
+      if(mapped!=null&&mapped!==raw)root.setAttribute('src',mapped);
     }
   }
-  if(root.querySelectorAll){var frames=root.querySelectorAll('iframe,script[src]');for(var i=0;i<frames.length;i++){var el=frames[i];if(el.tagName==='IFRAME')fix(el);else if(el!==root){var rs=el.getAttribute('src')||'';if(rs&&!/^(?:about:|data:|blob:|javascript:)/i.test(rs)){var mp=proxied(rs);if(mp!==rs)el.setAttribute('src',mp)}}}}
+  if(root.querySelectorAll){var frames=root.querySelectorAll('iframe,script[src]');for(var i=0;i<frames.length;i++){var el=frames[i];if(el.tagName==='IFRAME')fix(el);else if(el!==root){var rs=el.getAttribute('src')||'';if(rs&&!/^(?:about:|data:|blob:|javascript:)/i.test(rs)){var mp=mapScript(rs);if(mp!=null&&mp!==rs)el.setAttribute('src',mp)}}}}
 }
 try{new MutationObserver(function(records){
   for(var i=0;i<records.length;i++){
@@ -2984,6 +3014,13 @@ function addNavigation(html: string, origin: string, proxyUrl: string, parentNav
 var proxy=${JSON.stringify(proxyUrl)};
 var origin=${JSON.stringify(origin)};
 var appOrigin=new URL(proxy).origin;
+// Ad, analytics and site logging requests are answered in the page itself, so
+// they never cost a counted Worker request.
+var trackerHost=new RegExp(${JSON.stringify(AD_HOSTS.source)},'i');
+var telemetryPath=new RegExp(${JSON.stringify(TELEMETRY.source)},'i');
+var blankPixel='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+function isTrackerUrl(url){try{return trackerHost.test(url.hostname)||telemetryPath.test(url.hostname+url.pathname)}catch(error){return false}}
+function trackerAsset(tag){if(tag==='SCRIPT')return 'data:text/javascript,';if(tag==='LINK')return 'data:text/css,';if(tag==='IMG'||tag==='INPUT'||tag==='SOURCE')return blankPixel;return null}
 var nativeOpen=window.open;
 // The parent focuses this frame after load, but a cross-origin frame's inner
 // document does not automatically focus its own search box. Let the parent ask
@@ -3053,10 +3090,11 @@ function repairHost(url){
     return new URL(url.pathname+url.search+url.hash,'https://'+host)
   }catch(error){return url}
 }
-function rewriteAsset(value){
+function rewriteAsset(value,tag){
   var url;try{url=new URL(String(value),document.baseURI)}catch(error){return null}
   if(url.protocol!=='http:'&&url.protocol!=='https:')return null
   url=repairHost(url);
+  if(isTrackerUrl(url)){var blank=trackerAsset(tag);if(blank)return blank}
   if(url.pathname.indexOf(proxyPath)===0)return null;
   // kiwi's game shell re-fetches this monitor with a fresh cache-buster until an
   // answer looks unproxied, which never happens here. Answering it with an empty
@@ -3073,17 +3111,17 @@ function rewriteAsset(value){
   if(url.origin===appOrigin)url=new URL(url.pathname+url.search,origin);
   return proxy+'/p/'+url.protocol.slice(0,-1)+'/'+url.host+url.pathname+(url.search?'?q='+encodeURIComponent(url.search.slice(1))+(url.searchParams.has('onReady')?'&onReady='+(url.searchParams.get('onReady')||''):''):'');
 }
-function patchProperty(ctor,prop){
+function patchProperty(ctor,prop,tag){
   try{
     var desc=Object.getOwnPropertyDescriptor(ctor.prototype,prop);
     if(!desc||!desc.set)return;
     Object.defineProperty(ctor.prototype,prop,{configurable:true,enumerable:desc.enumerable,get:desc.get,set:function(value){
-      var next=rewriteAsset(value);
+      var next=rewriteAsset(value,tag);
       return desc.set.call(this,next==null?value:next);
     }});
   }catch(error){}
 }
-patchProperty(window.HTMLScriptElement,'src');
+patchProperty(window.HTMLScriptElement,'src','SCRIPT');
 // Pluto's SmartTag derives its player asset root from its own script element's
 // src. Behind the proxy that is the proxy URL, so it built wrong origins for
 // the skin and player files. Show it the real upstream URL while the setter
@@ -3108,7 +3146,7 @@ if(origin.indexOf('pluto.tv')>=0){
     }
   }catch(error){}
 }
-patchProperty(window.HTMLImageElement,'src');
+patchProperty(window.HTMLImageElement,'src','IMG');
 // A srcset holds several comma-separated candidates; only a comma followed by
 // whitespace is a separator (a CDN resize path can carry a comma inside the
 // URL itself). Sites that build their image tags at runtime — a Next.js app
@@ -3122,7 +3160,7 @@ function rewriteSrcset(value){
     if(!match)return part;
     var raw=match[2];
     if(!raw||/^(?:data:|blob:|javascript:|#)/i.test(raw))return part;
-    var next=rewriteAsset(raw);
+    var next=rewriteAsset(raw,'IMG');
     return next==null?part:match[1]+next+match[3];
   }).join('');
 }
@@ -3143,9 +3181,9 @@ patchSrcsetProperty(window.HTMLSourceElement,'srcset');
 // host's real origin a camera chat needs. Rewriting it to an asset path here
 // would win the race and run the child as a bare file, without either.
 patchProperty(window.HTMLMediaElement,'src');
-patchProperty(window.HTMLSourceElement,'src');
+patchProperty(window.HTMLSourceElement,'src','IMG');
 patchProperty(window.HTMLEmbedElement,'src');
-patchProperty(window.HTMLLinkElement,'href');
+patchProperty(window.HTMLLinkElement,'href','LINK');
 if(origin.indexOf('pluto.tv')>=0){
   try{
     var plutoHref=Object.getOwnPropertyDescriptor(window.HTMLLinkElement.prototype,'href');
@@ -3175,7 +3213,7 @@ try{
     // the document route installs, so the game never appeared. The click
     // handler below sends an ordinary link through the document route.
     if(/^(?:src|href|data-src)$/i.test(name)&&typeof value==='string'&&this.tagName!=='IFRAME'&&/^(?:IMG|SCRIPT|LINK|VIDEO|AUDIO|SOURCE|EMBED|TRACK|INPUT)$/.test(this.tagName)){
-      var next=rewriteAsset(value);
+      var next=rewriteAsset(value,this.tagName);
       if(next!=null)value=next;
     }
     return nativeSetAttribute.call(this,name,value);
@@ -3189,7 +3227,7 @@ function rewriteTree(node){
   if(/^(?:IMG|SCRIPT|LINK|VIDEO|AUDIO|SOURCE|EMBED)$/.test(node.tagName)){
     ['src','href','data-src'].forEach(function(attr){
       if(!node.hasAttribute||!node.hasAttribute(attr))return;
-      var next=rewriteAsset(node.getAttribute(attr));
+      var next=rewriteAsset(node.getAttribute(attr),node.tagName);
       if(next!=null)nativeSetAttribute.call(node,attr,next);
     });
     if((node.tagName==='IMG'||node.tagName==='SOURCE')&&node.hasAttribute&&node.hasAttribute('srcset'))nativeSetAttribute.call(node,'srcset',rewriteSrcset(node.getAttribute('srcset')));
@@ -3517,7 +3555,7 @@ function addLoadingState(html: string): string {
  * loader while fifteen ad frames fight over the main thread. The tags are
  * dropped before the page is rewritten; the page's own scripts are untouched.
  */
-const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|googletagservices\.com|analytics\.google\.com|google-analytics\.com|cloudflareinsights\.com|adtrafficquality\.google|ct\.pinterest\.com|sc-static\.net|mc\.yandex\.ru|cdn\.segment\.com|api\.segment\.io|cdn\.amplitude\.com|api\.amplitude\.com|mxpnl\.com|heapanalytics\.com|sentry-cdn\.com|nr-data\.net|adsafeprotected\.com|adsymptotic\.com|bidswitch\.net|bluekai\.com|exelator\.com|crwdcntrl\.net|mathtag\.com|yieldlab\.net|liadm\.com|agkn\.com|rlcdn\.com|tapad\.com|zeotap\.com|id5-sync\.com|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com|alb\.reddit\.com|pixel-config\.reddit\.com|saa\.pluto\.tv|redfast\.com|kochava\.com|analytics\.yahoo\.com|t\.poki\.io)$/i
+const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadservices\.com|googletagmanager\.com|googletagservices\.com|analytics\.google\.com|google-analytics\.com|cloudflareinsights\.com|adtrafficquality\.google|ct\.pinterest\.com|sc-static\.net|mc\.yandex\.ru|cdn\.segment\.com|api\.segment\.io|cdn\.amplitude\.com|api\.amplitude\.com|mxpnl\.com|heapanalytics\.com|sentry-cdn\.com|nr-data\.net|adsafeprotected\.com|adsymptotic\.com|bidswitch\.net|bluekai\.com|exelator\.com|crwdcntrl\.net|mathtag\.com|yieldlab\.net|liadm\.com|agkn\.com|rlcdn\.com|tapad\.com|zeotap\.com|id5-sync\.com|5gvci\.com|rtmark\.net|usrpubtrck\.com|rapidexchange\.com|bmwguide\.org|scorecardresearch\.com|quantserve\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|casalemedia\.com|3lift\.com|smartadserver\.com|moatads\.com|adnxs\.com|yieldmo\.com|sharethrough\.com|teads\.tv|imrworldwide\.com|hotjar\.com|mixpanel\.com|fullstory\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com|business-api\.tiktok\.com|static\.ads-twitter\.com|analytics\.twitter\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|ads\.linkedin\.com|alb\.reddit\.com|pixel-config\.reddit\.com|saa\.pluto\.tv|redfast\.com|kochava\.com|analytics\.yahoo\.com|t\.poki\.io|datadoghq\.com|browser-intake-datadoghq\.com|fundingchoicesmessages\.google\.com|px-cloud\.net|metrics\.roblox\.com|bzrcdn\.openai\.com|bzr\.openai\.com)$/i
 // Consent banners (OneTrust, CookieLaw) are not on this list on purpose: their
 // script is what draws the banner, and a page whose banner never appears can
 // leave the document behind a modal it cannot dismiss.
@@ -3550,7 +3588,7 @@ const AD_HOSTS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|googleadser
  * person can see depends on the answer, so the proxy answers these itself. The
  * host is part of the rule, so a logging path on some other site is left alone.
  */
-const TELEMETRY = /(?:^|\.)(?:youtube\.com|youtube-nocookie\.com|youtubei\.googleapis\.com|ytimg\.com)\/(?:youtubei\/v1\/(?:att\/log|log_event|log_interaction)|ptracking|pcs\/activeview|qoe|generate_204)$|(?:^|\.)ketchcdn\.com\/web\/v\d+\/log$|(?:^|\.)google\.com\/pagead\/|(?:^|\.)w3-reporting\.reddit\.com\/reports$|(?:^|\.)reddit\.com\/svc\/(?:events(?:\/|$)|shreddit\/(?:events|perfMetrics|data-protection))|(?:^|\.)accounts\.google\.com\/gsi\/log$/i
+const TELEMETRY = /(?:^|\.)(?:youtube\.com|youtube-nocookie\.com|youtubei\.googleapis\.com|ytimg\.com)\/(?:youtubei\/v1\/(?:att\/log|log_event|log_interaction)|ptracking|pcs\/activeview|qoe|generate_204)$|(?:^|\.)ketchcdn\.com\/web\/v\d+\/log$|(?:^|\.)google\.com\/pagead\/|(?:^|\.)w3-reporting\.reddit\.com\/reports$|(?:^|\.)reddit\.com\/svc\/(?:events(?:\/|$)|shreddit\/(?:events|perfMetrics|data-protection))|(?:^|\.)accounts\.google\.com\/gsi\/log$|(?:^|\.)roblox\.com\/(?:beacon-api|experience-signals-ingest|metrics)(?:\/|$)/i
 
 export function isTrackerTarget(target: string): boolean {
   try {
@@ -3643,6 +3681,19 @@ var challengeWindows={};
 // resolving one there would send the request to the site, which answers with
 // its HTML shell. Absolute on Ink's origin is the only reading that works.
 var ownedPrefixes=['/api/web-proxy/','/api/poki-cdn/','/api/poki-game/','/api/poki-play/','/service/'];
+// Ad, analytics and site telemetry calls are answered here in the page, before
+// any request is sent: the list is the Worker's own, baked in at build time, so
+// a call nothing visible depends on costs no counted request even on a first
+// load, when the game worker is not in control yet.
+var trackerHost=new RegExp(${JSON.stringify(AD_HOSTS.source)},'i');
+var telemetryPath=new RegExp(${JSON.stringify(TELEMETRY.source)},'i');
+var blankPixel='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+var blankBlob=null;
+function isTrackerUrl(url){try{return trackerHost.test(url.hostname)||telemetryPath.test(url.hostname+url.pathname)}catch(error){return false}}
+function isTrackerRaw(raw){try{return isTrackerUrl(new URL(String(raw),document.baseURI))}catch(error){return false}}
+function blankUrl(){try{if(!blankBlob)blankBlob=URL.createObjectURL(new Blob([''],{type:'text/plain'}));return blankBlob}catch(error){return 'data:text/plain,'}}
+function trackerAsset(tag){if(tag==='SCRIPT')return 'data:text/javascript,';if(tag==='LINK')return 'data:text/css,';if(tag==='IMG'||tag==='INPUT'||tag==='SOURCE')return blankPixel;return null}
+function emptyTrackerResponse(){return new Response(null,{status:204,headers:{'content-type':'text/plain; charset=utf-8'}})}
 // An address Ink's own proxy serves is already routed: wrapping it again sends
 // the request through /net and changes its path, and a bundler that reads its
 // own script URL to locate its chunks (Turbopack does) then finds no chunk path
@@ -3820,6 +3871,7 @@ function answerLooksLikeChallenge(response){
 function proxiedFetch(input,init){
   try{
     var raw=typeof input==='string'||input instanceof URL?String(input):(input&&typeof input.url==='string'?input.url:null);
+    if(raw!=null&&isTrackerRaw(raw))return Promise.resolve(emptyTrackerResponse());
     var next=raw==null?null:proxied(raw);
     if(next==null||next===raw)return nativeFetch.apply(this,arguments);
     var call=function(){
@@ -3881,7 +3933,7 @@ try{
   var nativeOpen=XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open=function(method,url){
     var args=Array.prototype.slice.call(arguments);
-    args[1]=proxied(url);
+    args[1]=isTrackerRaw(url)?blankUrl():proxied(url);
     var result=nativeOpen.apply(this,args);
     try{this.withCredentials=false}catch(error){}
     return result;
@@ -3889,7 +3941,7 @@ try{
 }catch(error){}
 try{
   var nativeBeacon=navigator.sendBeacon;
-  if(typeof nativeBeacon==='function')navigator.sendBeacon=function(url,data){return nativeBeacon.call(navigator,proxied(url),data)};
+  if(typeof nativeBeacon==='function')navigator.sendBeacon=function(url,data){if(isTrackerRaw(url))return true;return nativeBeacon.call(navigator,proxied(url),data)};
 }catch(error){}
 // An audio worklet script is fetched by the audio thread, outside fetch/XHR,
 // so a root-relative worklet module (SHAR's audio-worklet-processor) went to

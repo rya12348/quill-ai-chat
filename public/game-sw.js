@@ -58,7 +58,7 @@ const DATA_TTL = 24 * 60 * 60 * 1000
 // A font, sound or Wasm response with no file extension in its address.
 const MEDIA_TTL = 7 * 24 * 60 * 60 * 1000
 const DATA_FILE = /\.(?:json|xml|txt|csv)$/i
-const MEDIA_TYPE = /^(?:font|audio|video)\/|^application\/(?:wasm|vnd\.ms-fontobject|x-font)/i
+const MEDIA_TYPE = /^(?:image|font|audio|video)\/|^application\/(?:wasm|vnd\.ms-fontobject|x-font)/i
 const TYPE_CODE = /javascript|ecmascript|text\/css/i
 // A content hash in a file name, such as Vite's `index-BX3k9aQ1.js` or Poki's
 // `client~4d~182950c95fd652cd.css`. The file cannot change under that name.
@@ -361,12 +361,16 @@ self.addEventListener('fetch', (event) => {
   const path = url.pathname
   if (path.indexOf('/api/web-proxy/') === 0) {
     if (path.slice(-4) === '/net') {
-      if (keepKind(url)) event.respondWith(serve(event, request, url))
+      // Every runtime GET goes through serve so duplicate in-flight calls share
+      // one answer and media or code with an extensionless address is kept on
+      // the device. A data call is not kept unless its address names a file.
+      event.respondWith(serve(event, request, url))
       return
     }
     if (
       /^\/api\/web-proxy\/[0-9a-f]{48}\/p\//.test(path) &&
       (keepKind(url) ||
+        request.destination === 'image' ||
         request.destination === 'font' ||
         request.destination === 'audio' ||
         request.destination === 'video' ||
