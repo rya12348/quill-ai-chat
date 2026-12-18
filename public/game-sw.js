@@ -57,6 +57,9 @@ const MODULE_CODE_TTL = 12 * 60 * 60 * 1000
 const DATA_TTL = 24 * 60 * 60 * 1000
 // A font, sound or Wasm response with no file extension in its address.
 const MEDIA_TTL = 7 * 24 * 60 * 60 * 1000
+// A proxied page's own API reads: a minute is long enough to absorb a poll or
+// a burst of identical reads, and short enough that nobody sees stale data.
+const LIVE_TTL = 60 * 1000
 const DATA_FILE = /\.(?:json|xml|txt|csv)$/i
 const MEDIA_TYPE = /^(?:image|font|audio|video)\/|^application\/(?:wasm|vnd\.ms-fontobject|x-font)/i
 const TYPE_CODE = /javascript|ecmascript|text\/css/i
@@ -68,7 +71,7 @@ const HASHED_NAME = /[.~_-](?:[0-9a-f]{8,}|(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_
 // under a fixed address. Scripts, styles and data (js, css, json, txt, xml) are
 // deliberately absent for a browsed site: a site that ships a new app.js must
 // never be served an old one.
-const FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|mp3|ogg|wav|m4a)$/i
+const FILE = /\.(?:wasm|data|unityweb|bin|atlas|pack|bytes|mem|symbols|glb|gltf|ktx2|basis|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico|swf|mp3|ogg|wav|m4a)$/i
 // A proxied game's own code. Without this every launch downloaded the whole
 // engine again — eleven of a game's seventeen requests were its scripts and
 // styles, because each launch mints a new capability token and the token is
@@ -210,7 +213,10 @@ function keepKind(url) {
       // The runtime network route: the file it names is in `?url=`, and the
       // token sits in the path, which `keyFor` removes.
       try {
-        return FILE.test(new URL(url.searchParams.get('url') || '').pathname) ? 'file' : null
+        const target = new URL(url.searchParams.get('url') || '')
+        if (FILE.test(target.pathname)) return 'file'
+        if (DATA_FILE.test(target.pathname)) return 'data'
+        return null
       } catch {
         return null
       }
@@ -239,11 +245,15 @@ function keepKind(url) {
 
 function ttlFor(url, kind) {
   if (!kind) return MEDIA_TTL
+  if (kind === 'live') return LIVE_TTL
   const path = url.pathname
   if (path.indexOf('/api/poki-game/') === 0 || path.indexOf('/api/poki-play/') === 0) return TTL
   if (hashed(url) || versioned(url)) return TTL
   if (kind === 'code') return path.indexOf('/api/poki-cdn/') === 0 ? CODE_TTL : MODULE_CODE_TTL
-  if (kind === 'data') return DATA_TTL
+  // A data file read at runtime through /net (a level, a menu, a score feed)
+  // is kept for a minute rather than a day: bursts and polls stop costing
+  // requests, while a file that changes still gets through soon after.
+  if (kind === 'data') return path.slice(-4) === '/net' ? LIVE_TTL : DATA_TTL
   return TTL
 }
 
@@ -276,7 +286,20 @@ async function keep(cache, key, response, ttl = TTL) {
  * readable — and keep those.
  */
 async function readable(request) {
-  let response = await fetch(request)
+  // A script, style or image tag sends a no-cors request, and the proxy answers
+  // every address with CORS headers. Asking in cors mode first makes the answer
+  // readable and keepable in one counted request; the old order spent a second
+  // Worker request on the opaque fetch before retrying with cors.
+  if (request.mode === 'no-cors') {
+    try {
+      const cors = await fetch(new Request(request.url, { mode: 'cors', credentials: 'omit', redirect: 'follow' }))
+      if (cors.type !== 'opaque') return cors
+    } catch {
+      /* fall back to the page's own request */
+    }
+    return fetch(request)
+  }
+  const response = await fetch(request)
   if (response.type !== 'opaque') return response
   try {
     const cors = await fetch(new Request(request.url, { mode: 'cors', credentials: 'omit', redirect: 'follow' }))
@@ -326,7 +349,16 @@ async function serve(event, request, url) {
       const type = (response.headers.get('content-type') || '').toLowerCase()
       const media = !kind && MEDIA_TYPE.test(type)
       const codeByType = !kind && TYPE_CODE.test(type)
-      const chosen = kind || (media ? 'media' : codeByType ? 'code' : null)
+      // A JSON or text answer from a proxied page's own API: a one-minute copy
+      // stops a tab that polls (or a site that asks for the same panel twice)
+      // from spending a counted request on every ask. Authenticated calls are
+      // never kept.
+      const liveByType =
+        !kind &&
+        url.pathname.slice(-4) === '/net' &&
+        !request.headers.has('authorization') &&
+        /^(?:application\/(?:json|xml)|text\/(?:plain|xml|csv))/i.test(type)
+      const chosen = kind || (media ? 'media' : codeByType ? 'code' : liveByType ? 'live' : null)
       if (chosen) {
         const ttl = chosen === 'media' ? MEDIA_TTL : ttlFor(url, chosen)
         event.waitUntil(keep(cache, key, response.clone(), ttl).catch(() => {}))

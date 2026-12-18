@@ -67,6 +67,7 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
     throw new ApiError(0, 'Ink could not be reached. Check your connection and try again.')
   }
   noteOffline(response)
+  if (response.status === 401) clearMeCache()
   if (!response.ok) throw await readError(response)
   return (await response.json()) as T
 }
@@ -101,21 +102,69 @@ export async function apiConditional<T>(path: string, etag: string | null, signa
   return { kind: 'data', data: (await response.json()) as T, etag: nextEtag }
 }
 
-export const useMe = () =>
-  useQuery({
+const ME_CACHE_KEY = 'ink:me:v1'
+const ME_CACHE_MS = 5 * 60_000
+
+/** A profile read from this browser, so a reload costs no Worker request. */
+function readMeCache(): { at: number; value: Me } | null {
+  try {
+    const raw = window.localStorage.getItem(ME_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { at?: unknown; value?: unknown }
+    if (typeof parsed.at !== 'number' || !parsed.value || typeof parsed.value !== 'object') return null
+    return { at: parsed.at, value: parsed.value as Me }
+  } catch {
+    return null
+  }
+}
+
+function writeMeCache(value: Me): void {
+  try {
+    window.localStorage.setItem(ME_CACHE_KEY, JSON.stringify({ at: Date.now(), value }))
+  } catch {
+    /* storage is optional: a refused write only costs the next request */
+  }
+}
+
+/** Drop the cached profile when the session is gone. */
+export function clearMeCache(): void {
+  try {
+    window.localStorage.removeItem(ME_CACHE_KEY)
+  } catch {
+    /* nothing to clear */
+  }
+}
+
+export const useMe = () => {
+  // One request per browser per five minutes, not one per page load: a school
+  // day opens the shelf over and over with the same guest cookie, and every one
+  // of those loads spent a counted Worker request on an answer that had not
+  // changed. The live answer still replaces the stored one, and a 401 clears it.
+  const seed = useMemo(() => {
+    const cached = readMeCache()
+    return cached && Date.now() - cached.at < ME_CACHE_MS ? cached : null
+  }, [])
+  return useQuery({
     queryKey: ['me'],
-    queryFn: () => api<Me>('/me'),
+    queryFn: async () => {
+      const me = await api<Me>('/me')
+      writeMeCache(me)
+      return me
+    },
+    initialData: seed?.value,
+    initialDataUpdatedAt: seed?.at,
     retry: false,
     // Ten minutes, not two: a profile that changed in this tab has already been
     // written into this cache, so a short life only bought one counted Worker
     // request every time a page was opened again. The shell, the shelf, chat and
     // settings all read this one key, so a reload is the only thing it costs.
-    staleTime: 600_000,
+    staleTime: ME_CACHE_MS,
     // Only this tab changes its own profile, and every such change rewrites the
     // cache itself. Coming back to the window used to cost one counted Worker
     // request per tab, all day, for an answer that could not differ.
     refetchOnWindowFocus: false,
   })
+}
 
 /** Private rooms come first, then public rooms; General stays the main room. */
 export const useRooms = () =>

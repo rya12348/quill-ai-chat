@@ -7,6 +7,7 @@ import { modelDisplayName } from '../../shared/model-display'
 import { isLocalTunnelHost } from '../../shared/traffic'
 import { Avatar, Badge, Button, ConfirmDialog, Spinner, useToast } from '../components/ui'
 import {
+  clearMeCache,
   useDeleteAccount,
   useDeleteAllConversations,
   useMe,
@@ -154,7 +155,10 @@ export function Settings() {
               {auth === 'account' || auth === 'freebuff' ? (
                 <Button
                   onClick={() => {
-                    void fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).finally(() => window.location.assign('/'))
+                    void fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).finally(() => {
+                      clearMeCache()
+                      window.location.assign('/')
+                    })
                   }}
                 >
                   Sign out
