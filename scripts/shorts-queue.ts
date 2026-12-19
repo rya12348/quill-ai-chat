@@ -29,6 +29,7 @@ import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 
 import { CATALOG, gameThumbUrl, type CatalogGame } from '../src/shared/games'
+import { AD_LINKS, linkPart, linkPartHeading } from '../src/shared/ad-links'
 
 const run = promisify(execFile)
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -44,23 +45,14 @@ const FONT_BOLD = `${FONT_DIR}/arialbd.ttf`
  * The addresses a clip can carry, rotated one per clip.
  *
  * `/l` is not the shelf: that page is plain white links, so a viewer who types
- * it lands somewhere a school filter has no reason to recognise. The other seven
- * are the site's own spare hostnames, which exist because one domain is blocked
- * where another answers — a district that filters `www` rarely filters `arc`.
- *
- * Twelve clips a day therefore advertise eight addresses instead of one, so a
- * single block takes out an eighth of the queue instead of all of it, and the
- * clips themselves become the test of which hostname survives which school.
+ * it lands somewhere a school filter has no reason to recognise. The rest are
+ * every hostname the site answers on, walked across the days of the queue so
+ * the clips themselves test which name survives which school.
  */
+const PLAIN_INDEX = { label: 'inkbrowser.dpdns.org/l', url: 'https://www.inkbrowser.dpdns.org/l/' }
 const SITES: { label: string; url: string }[] = [
-  { label: 'inkbrowser.dpdns.org/l', url: 'https://www.inkbrowser.dpdns.org/l/' },
-  { label: 'play.inkbrowser.dpdns.org', url: 'https://play.inkbrowser.dpdns.org/' },
-  { label: 'games.inkbrowser.dpdns.org', url: 'https://games.inkbrowser.dpdns.org/' },
-  { label: 'arc.inkbrowser.dpdns.org', url: 'https://arc.inkbrowser.dpdns.org/' },
-  { label: 'hub.inkbrowser.dpdns.org', url: 'https://hub.inkbrowser.dpdns.org/' },
-  { label: 'go.inkbrowser.dpdns.org', url: 'https://go.inkbrowser.dpdns.org/' },
-  { label: 'open.inkbrowser.dpdns.org', url: 'https://open.inkbrowser.dpdns.org/' },
-  { label: 'app.inkbrowser.dpdns.org', url: 'https://app.inkbrowser.dpdns.org/' },
+  PLAIN_INDEX,
+  ...AD_LINKS.map((url) => ({ label: url.replace('https://', ''), url })),
 ]
 
 /**
@@ -187,14 +179,23 @@ function filterGraph(game: CatalogGame, name: string, site: string, hook: string
   ].join(';')
 }
 
-async function caption(game: CatalogGame, name: string, site: { label: string; url: string }): Promise<string> {
+async function caption(
+  game: CatalogGame,
+  name: string,
+  site: { label: string; url: string },
+  slot: number,
+  total: number,
+): Promise<string> {
   const tags = ['#shorts', '#unblockedgames', '#chromebook', '#schoollife', '#gaming']
   return [
     `title: ${name} on a school Chromebook #shorts`,
     '',
-    `Every game as plain links: ${site.url}`,
-    `If ${site.label} is blocked, the other addresses on the site still work.`,
+    `Every game as plain links: ${PLAIN_INDEX.url}`,
+    `On screen: ${site.label} — if it is blocked, the addresses below still work.`,
     `${name} directly: https://www.inkbrowser.dpdns.org/play/${game.slug}/`,
+    '',
+    linkPartHeading(slot, total),
+    ...linkPart(slot, total),
     '',
     `No download, no install — it plays in your browser tab.`,
     '',
@@ -207,7 +208,7 @@ async function caption(game: CatalogGame, name: string, site: { label: string; u
 }
 
 /** One clip. ffmpeg reads its filter graph from a file, so nothing is re-escaped by a shell. */
-async function clip(game: CatalogGame, index: number, directory: string): Promise<string> {
+async function clip(game: CatalogGame, index: number, directory: string, total: number): Promise<string> {
   const name = displayTitle(game.title)
   // The covers live in `public/` (tracked) and are copied into `dist/client/` by
   // a build. Taking whichever exists means a runner needs no build at all.
@@ -216,7 +217,8 @@ async function clip(game: CatalogGame, index: number, directory: string): Promis
   if (!cover) throw new Error(`no cover for ${game.slug}: ${relative}`)
   // One address and one hook per clip, stepped by the clip's own number so the
   // same queue always renders the same way and a re-run never reshuffles.
-  const site = SITES[index % SITES.length]
+  const day = Math.floor(Date.parse(`${DATE}T00:00:00Z`) / 86_400_000) || 0
+  const site = SITES[((day * COUNT + (index - 1)) % SITES.length + SITES.length) % SITES.length]
   const hook = HOOKS[index % HOOKS.length]
   const out = join(directory, `${String(index).padStart(2, '0')}-${game.slug}.mp4`)
   // The graph goes in as one argument: `execFile` runs no shell, so ffmpeg's
@@ -237,7 +239,7 @@ async function clip(game: CatalogGame, index: number, directory: string): Promis
     ],
     { maxBuffer: 1024 * 1024 * 32 },
   )
-  await writeFile(out.replace(/\.mp4$/, '.txt'), await caption(game, name, site))
+  await writeFile(out.replace(/\.mp4$/, '.txt'), await caption(game, name, site, index - 1, total))
   return out
 }
 
@@ -279,7 +281,7 @@ console.log(`shorts: ${games.length} clips for ${DATE} -> ${directory}`)
 const written: { file: string; game: CatalogGame }[] = []
 for (const [index, game] of games.entries()) {
   try {
-    written.push({ file: await clip(game, index + 1, directory), game })
+    written.push({ file: await clip(game, index + 1, directory, games.length), game })
     state.used[game.slug] = new Date().toISOString()
     console.log(`  ${index + 1}/${games.length} ${game.slug}`)
   } catch (error) {

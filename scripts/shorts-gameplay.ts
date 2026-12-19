@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 
 import { CATALOG, gamePath, gameSourceUrl, type CatalogGame } from '../src/shared/games'
+import { linkPart, linkPartHeading } from '../src/shared/ad-links'
 
 const run = promisify(execFile)
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -62,29 +63,11 @@ const HOOKS = [
 ]
 
 /**
- * Every address the site answers on, in the caption of every clip.
- *
- * A single hostname in a caption is a single point of failure: whichever one a
- * district filters costs the whole clip. These are tried in order by the person
- * reading, and the plain-links page lists them all as text on a white page.
+ * Every address the site answers on, split across the day's clips so one
+ * caption does not run into YouTube's or Instagram's character cap. The
+ * plain-links page lists every page and game as text on a white page.
  */
-const LINKS = [
-  'https://www.inkbrowser.dpdns.org/l/',
-  'https://www.inkbrowser.dpdns.org',
-  'https://play.inkbrowser.dpdns.org',
-  'https://games.inkbrowser.dpdns.org',
-  'https://arc.inkbrowser.dpdns.org',
-  'https://hub.inkbrowser.dpdns.org',
-  'https://go.inkbrowser.dpdns.org',
-  'https://open.inkbrowser.dpdns.org',
-  'https://app.inkbrowser.dpdns.org',
-  'https://inkgames.us.ci',
-  'https://inkgames.cc.cd',
-  'https://inkgames.ccwu.cc',
-  'https://ink.runs-on.dev',
-  'https://ink.runs-at.dev',
-  'https://inkapp.weblet.tech',
-]
+const PLAIN_INDEX = 'https://www.inkbrowser.dpdns.org/l/'
 
 const SHORT_SITE = 'inkbrowser.dpdns.org'
 
@@ -143,17 +126,17 @@ function graph(hook: string, name: string, font: string, fontBold: string): stri
 }
 
 /** The caption: hook, what it is, and every address it answers on. */
-function caption(game: CatalogGame, hook: string, name: string): string {
+function caption(game: CatalogGame, hook: string, name: string, slot: number, total: number): string {
   return [
     `${hook.toLowerCase()} — ${name} on a school Chromebook #shorts`,
     '',
     `${name}, playable in one browser tab. No download, no install, no account.`,
     '',
-    'ALL THE LINKS — if one is blocked, try the next one down:',
-    ...LINKS,
+    linkPartHeading(slot, total),
+    ...linkPart(slot, total),
     '',
     `This game: ${ORIGIN}${gamePath(game)}`,
-    `Plain links page: ${LINKS[0]}`,
+    `Plain links page: ${PLAIN_INDEX}`,
     '',
     'Works on a school Chromebook with nothing installed. If the first address is',
     'blocked, the others usually are not — they all serve the same site.',
@@ -233,7 +216,7 @@ async function captionsOnly(directory: string): Promise<void> {
     if (!game || !order) continue
     const name = cleanTitle(game.title)
     const hook = HOOKS[(Number(order) - 1) % HOOKS.length]
-    await writeFile(join(directory, file.replace(/\.mp4$/, '.txt')), caption(game, hook, name))
+    await writeFile(join(directory, file.replace(/\.mp4$/, '.txt')), caption(game, hook, name, Number(order) - 1, files.length))
     rows.push({ file, title: `${hook.toLowerCase()} — ${name} #shorts` })
   }
   await writeFile(
@@ -341,7 +324,7 @@ async function main(): Promise<void> {
       console.error(`  ${label} FAILED to render: ${stderr.slice(0, 240)}`)
       continue
     }
-    await writeFile(out.replace(/\.mp4$/, '.txt'), caption(game, hook, name))
+    await writeFile(out.replace(/\.mp4$/, '.txt'), caption(game, hook, name, Number(order) - 1, games.length))
     written.push({ file: basename(out), title: `${hook.toLowerCase()} — ${name} #shorts` })
     console.log(`  ${label} ok`)
   }

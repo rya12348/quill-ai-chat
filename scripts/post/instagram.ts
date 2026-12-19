@@ -22,6 +22,8 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { linkPart, linkPartHeading } from '../../src/shared/ad-links'
+
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const GRAPH = 'https://graph.instagram.com/v23.0'
 const HOST = 'https://litterbox.catbox.moe/resources/internals/api.php'
@@ -99,14 +101,32 @@ async function host(file: string): Promise<string> {
   return text
 }
 
-async function caption(file: string, title: string): Promise<string> {
+/**
+ * The clip's caption plus its share of all the links. Newer captions already
+ * carry the share; older ones and fallback titles get it added here so every
+ * clip in a day still covers its part of the full list.
+ */
+async function caption(file: string, title: string, slot: number, total: number): Promise<string> {
+  let base: string
   try {
     const own = (await readFile(file.replace(/\.mp4$/, '.txt'), 'utf8')).trim()
-    if (own.includes('#')) return own.slice(0, 2200)
-    return `${own}\n\n#shorts #reels #unblockedgames #schoolchromebook`.slice(0, 2200)
+    base = own.includes('#') ? own : `${own}\n\n#shorts #reels #unblockedgames #schoolchromebook`
   } catch {
-    return `${title}\n\n#shorts #reels #unblockedgames #schoolchromebook`
+    base = `${title}\n\n#shorts #reels #unblockedgames #schoolchromebook`
   }
+  const part = linkPart(slot, total)
+  if (part.some((url) => !base.includes(url))) {
+    const block = [linkPartHeading(slot, total), ...part].join('\n')
+    const tags = base.lastIndexOf('\n#')
+    base = tags > -1 ? `${base.slice(0, tags)}\n\n${block}${base.slice(tags)}` : `${base}\n\n${block}`
+  }
+  return base.slice(0, 2200)
+}
+
+/** The queue's clip number is its slot in the split, even on a resumed run. */
+function clipSlot(file: string, fallback: number): number {
+  const order = /^(\d+)-/.exec(file)
+  return order ? Number(order[1]) - 1 : fallback
 }
 
 const queue = await readQueue()
@@ -117,7 +137,9 @@ const pending = queue.filter((entry) => !state.posted[`${DATE}/${entry.file}`]).
 console.log(`instagram: ${pending.length} of ${queue.length} clips to post from ${DIRECTORY}`)
 
 if (DRY) {
-  for (const entry of pending) console.log(`  ${entry.file} -> ${await caption(join(DIRECTORY, entry.file), entry.title)}`)
+  for (const [index, entry] of pending.entries()) {
+    console.log(`  ${entry.file} -> ${await caption(join(DIRECTORY, entry.file), entry.title, clipSlot(entry.file, index), queue.length)}`)
+  }
   process.exit(0)
 }
 
@@ -154,7 +176,7 @@ for (const [index, entry] of pending.entries()) {
       body: new URLSearchParams({
         media_type: 'REELS',
         video_url: url,
-        caption: await caption(path, entry.title),
+        caption: await caption(path, entry.title, clipSlot(entry.file, index), queue.length),
         share_to_feed: 'true',
         access_token: token,
       }),

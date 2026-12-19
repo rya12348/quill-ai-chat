@@ -24,6 +24,8 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { linkPart, linkPartHeading } from '../../src/shared/ad-links'
+
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const API = 'https://www.googleapis.com/upload/youtube/v3/videos'
 const STATE = join(ROOT, 'ops', 'shorts-uploaded.json')
@@ -133,55 +135,18 @@ async function upload(token: string, file: Buffer, meta: unknown): Promise<strin
 }
 
 /**
- * Every address the site answers on, each one answered 200 for `/` and
- * `/api/version` on 2026-12-05.
- *
- * A school filter blocks the hostname it was told about; it does not generalise
- * to the next letter, which is why all twenty-six single-letter names are here
- * beside the descriptive ones. The owner's wording is kept and only the list is
- * extended: one address in a clip serves the people whose network blocked the
- * others, and a filter that has learned `www` has usually not learned `q`.
- *
- * Left out on purpose, so a clip never sends someone to a dead or broken page:
- * `pxy.…` answers proxy routes only (its home page is not the app), the old
- * worker host answers 404, `ink.is-a-good.dev` no longer resolves, and the
- * `7394.jo3.org` names fail their certificate (curl exit 35).
+ * The addresses the site answers on now number more than three hundred, and
+ * YouTube caps a description at 5,000 characters. One clip therefore carries
+ * one part of the full list, and the clips of a day's queue cover every link
+ * exactly once. The owner's wording is kept, and `ink.is-cool.dev` and the
+ * `pages.dev` backups stay out because a school filter blocks those families.
  */
-const DPNDS_HOSTS = [
-  'www',
-  ...'abcdefghijklmnopqrstuvwxyz',
-  'app',
-  'go',
-  'open',
-  'arc',
-  'games',
-  'play',
-  'hub',
-  'talk',
-]
-
-const AD_BLOCK = [
-  'UNBLOKCKED GAME WEBSITE URLS',
-  ...DPNDS_HOSTS.map((host) => `https://${host}.inkbrowser.dpdns.org`),
-  'https://ink.runs-on.dev',
-  'https://ink.runs-at.dev',
-  'https://inkapp.weblet.tech',
-  // Names on roots that are not a DDNS or free-subdomain family a filter has
-  // already learned. `ink.is-cool.dev` is left out: it answers fine but the
-  // school blocked it, so a clip would send people to a dead page.
-  'https://inkgames.us.ci',
-  'https://inkgames.cc.cd',
-  'https://inkgames.ccwu.cc',
-].join(' ')
-
-/** The block appended under every clip: the link, then the owner's exact list. */
-function footer(): string {
+function footer(slot: number, total: number, withLinks: boolean): string {
   return [
     '',
     'Play here: https://www.inkbrowser.dpdns.org',
     '',
-    AD_BLOCK,
-    '',
+    ...(withLinks ? [linkPartHeading(slot, total), ...linkPart(slot, total), ''] : []),
     'Every game as plain links: https://www.inkbrowser.dpdns.org/l/',
     '',
     '#shorts #unblockedgames #school #games',
@@ -189,17 +154,26 @@ function footer(): string {
 }
 
 /** The clip's own `.txt` caption, written next to it by the generator. */
-async function description(file: string, title: string): Promise<string> {
+async function description(file: string, title: string, slot: number, total: number): Promise<string> {
   let base = `${title}\n\nhttps://www.inkbrowser.dpdns.org/l`
   try {
     base = await readFile(file.replace(/\.mp4$/, '.txt'), 'utf8')
   } catch {
     // No caption beside the clip: the title and the link are enough.
   }
+  const part = linkPart(slot, total)
+  const captionHasPart = part.every((url) => base.includes(url))
+  const block = footer(slot, total, !captionHasPart)
   // YouTube caps a description at 5000 characters; the footer is the part that
   // must survive, so the caption is what gets trimmed.
-  const room = 5000 - footer().length - 2
-  return `${base.slice(0, Math.max(0, room)).trim()}\n${footer()}`
+  const room = 5000 - block.length - 2
+  return `${base.slice(0, Math.max(0, room)).trim()}\n${block}`
+}
+
+/** The queue's clip number is its slot in the split, even on a resumed run. */
+function clipSlot(file: string, fallback: number): number {
+  const order = /^(\d+)-/.exec(file)
+  return order ? Number(order[1]) - 1 : fallback
 }
 
 const queue = await readQueue()
@@ -235,7 +209,7 @@ for (const [index, entry] of pending.entries()) {
     const videoId = await upload(token, await readFile(path), {
       snippet: {
         title: entry.title.slice(0, 100),
-        description: await description(path, entry.title),
+        description: await description(path, entry.title, clipSlot(entry.file, index), queue.length),
         categoryId: CATEGORY_GAMING,
         tags: ['shorts', 'unblocked games', 'school chromebook', 'browser games'],
       },
