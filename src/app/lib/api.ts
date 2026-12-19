@@ -1,4 +1,4 @@
-import { type Query, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type Query, type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef } from 'react'
 
 import type { ArtifactSummary, AttachmentInput, Conversation, ConversationMemory, FeedbackRating, HumanizerLength, HumanizerPurpose, HumanizerResult, HumanizerStrength, HumanizerTone, Me, Message, ModelInfo, Project, ProviderHealth, ProxySession, ReviewQueue, ReviewRating, ReviewRatingResult, ReviewSummary, RoomList, RoomMessage, RoomPeople, RoomProfile, RoomReaction, RoomSnapshot, RoomSummary, RoomVisibility, SharedConversation, TrafficSummary, UserSettings } from '../../shared/types'
@@ -102,8 +102,20 @@ export async function apiConditional<T>(path: string, etag: string | null, signa
   return { kind: 'data', data: (await response.json()) as T, etag: nextEtag }
 }
 
+export type Bootstrap = {
+  me: Me
+  conversations: { items: Conversation[] }
+  projects: { items: Project[] }
+}
+
+export const BOOTSTRAP_KEY = ['bootstrap'] as const
+
 const ME_CACHE_KEY = 'ink:me:v1'
-const ME_CACHE_MS = 5 * 60_000
+// The profile changes only when this tab sends a turn or edits it, and both
+// update the stored copy. An hour stops every page load in a school day from
+// asking again for an answer that has not changed.
+const ME_CACHE_MS = 60 * 60_000
+const BOOTSTRAP_STALE_MS = 60_000
 
 /** A profile read from this browser, so a reload costs no Worker request. */
 function readMeCache(): { at: number; value: Me } | null {
@@ -135,35 +147,69 @@ export function clearMeCache(): void {
   }
 }
 
-export const useMe = () => {
-  // One request per browser per five minutes, not one per page load: a school
-  // day opens the shelf over and over with the same guest cookie, and every one
-  // of those loads spent a counted Worker request on an answer that had not
-  // changed. The live answer still replaces the stored one, and a 401 clears it.
+/**
+ * One request carries the profile, the chat list and the project list.
+ *
+ * The shell mounts all three hooks on every page load, so asking separately
+ * spent three counted Worker requests on what one answer can carry. The stored
+ * profile paints the shell at once; the lists arrive with the same request.
+ */
+function useBootstrap() {
   const seed = useMemo(() => {
     const cached = readMeCache()
     return cached && Date.now() - cached.at < ME_CACHE_MS ? cached : null
   }, [])
   return useQuery({
-    queryKey: ['me'],
+    queryKey: BOOTSTRAP_KEY,
     queryFn: async () => {
-      const me = await api<Me>('/me')
-      writeMeCache(me)
-      return me
+      const boot = await api<Bootstrap>('/me?boot=1')
+      writeMeCache(boot.me)
+      return boot
     },
-    initialData: seed?.value,
-    initialDataUpdatedAt: seed?.at,
+    initialData: seed
+      ? { me: seed.value, conversations: { items: [] as Conversation[] }, projects: { items: [] as Project[] } }
+      : undefined,
+    // The stored profile is only a first paint: the lists still need this load.
+    initialDataUpdatedAt: 0,
     retry: false,
-    // Ten minutes, not two: a profile that changed in this tab has already been
-    // written into this cache, so a short life only bought one counted Worker
-    // request every time a page was opened again. The shell, the shelf, chat and
-    // settings all read this one key, so a reload is the only thing it costs.
-    staleTime: ME_CACHE_MS,
-    // Only this tab changes its own profile, and every such change rewrites the
-    // cache itself. Coming back to the window used to cost one counted Worker
-    // request per tab, all day, for an answer that could not differ.
+    staleTime: BOOTSTRAP_STALE_MS,
+    // Only this tab changes its own profile or lists, and every such change
+    // updates the cache itself. Returning to the window costs no request.
     refetchOnWindowFocus: false,
   })
+}
+
+export const useMe = () => {
+  const query = useBootstrap()
+  return { ...query, data: query.data?.me }
+}
+
+/** Write a profile change into the shared bootstrap entry and its stored copy. */
+export function updateMeCache(client: QueryClient, update: (old: Me) => Me): void {
+  client.setQueryData<Bootstrap>(BOOTSTRAP_KEY, (old) => {
+    if (!old) return old
+    const me = update(old.me)
+    writeMeCache(me)
+    return { ...old, me }
+  })
+}
+
+export function updateConversationsCache(
+  client: QueryClient,
+  update: (old: { items: Conversation[] }) => { items: Conversation[] },
+): void {
+  client.setQueryData<Bootstrap>(BOOTSTRAP_KEY, (old) => (old ? { ...old, conversations: update(old.conversations) } : old))
+}
+
+export function updateProjectsCache(
+  client: QueryClient,
+  update: (old: { items: Project[] }) => { items: Project[] },
+): void {
+  client.setQueryData<Bootstrap>(BOOTSTRAP_KEY, (old) => (old ? { ...old, projects: update(old.projects) } : old))
+}
+
+export function invalidateBootstrap(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: BOOTSTRAP_KEY })
 }
 
 /** Private rooms come first, then public rooms; General stays the main room. */
@@ -250,7 +296,7 @@ export function useUpdateRoomProfile() {
       // site-wide display name shown in Settings and the sidebar.
       void client.invalidateQueries({ queryKey: ['room'] })
       void client.invalidateQueries({ queryKey: ['rooms'] })
-      void client.invalidateQueries({ queryKey: ['me'] })
+      invalidateBootstrap(client)
     },
   })
 }
@@ -456,8 +502,10 @@ export function useProbeProviders() {
 // The shell mounts this list on every page. Without a stale time it refetched
 // on each mount and on every window focus, for a list that only changes when
 // this tab writes to it (every mutation already updates the cache).
-export const useConversations = () =>
-  useQuery({ queryKey: ['conversations'], queryFn: () => api<{ items: Conversation[] }>('/conversations'), staleTime: 60_000, refetchOnWindowFocus: false })
+export const useConversations = () => {
+  const query = useBootstrap()
+  return { ...query, data: query.data?.conversations }
+}
 export const useArtifacts = () =>
   useQuery({ queryKey: ['artifacts'], queryFn: () => api<{ items: ArtifactSummary[] }>('/artifacts'), staleTime: 60_000, refetchOnWindowFocus: false })
 
@@ -508,7 +556,7 @@ export function useDuplicateArtifact() {
   return useMutation({
     mutationFn: (id: string) => api<{ conversationId: string }>(`/artifacts/${id}/duplicate`, { method: 'POST' }),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['conversations'] })
+      invalidateBootstrap(client)
       void client.invalidateQueries({ queryKey: ['artifacts'] })
     },
   })
@@ -566,26 +614,19 @@ export function useUpdateProjectInstructions() {
   return useMutation({
     mutationFn: ({ id, instructions }: { id: string; instructions: string }) =>
       api<{ project: unknown }>(`/projects/${id}/instructions`, { method: 'PATCH', json: { instructions } }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: () => invalidateBootstrap(client),
   })
 }
-export const useProjects = () =>
-  useQuery({
-    queryKey: ['projects'],
-    queryFn: () => api<{ items: Project[] }>('/projects'),
-    // Every mutation of this tab writes the list back into the cache, so a
-    // longer life costs nothing anyone can see. The focus refetch was the one
-    // this hook was missing: every window switch was another counted Worker
-    // request for a list that could not have changed.
-    staleTime: 300_000,
-    refetchOnWindowFocus: false,
-  })
+export const useProjects = () => {
+  const query = useBootstrap()
+  return { ...query, data: query.data?.projects }
+}
 
 export function useCreateProject() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (name: string) => api<{ project: Project }>('/projects', { method: 'POST', json: { name } }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: () => invalidateBootstrap(client),
   })
 }
 
@@ -594,7 +635,7 @@ export function useRenameProject() {
   return useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => api<{ project: Project }>(`/projects/${id}`, { method: 'PATCH', json: { name } }),
     onSuccess: ({ project }) => {
-      client.setQueryData<{ items: Project[] }>(['projects'], (old) => old && { items: old.items.map((p) => (p.id === project.id ? project : p)) })
+      updateProjectsCache(client, (old) => ({ items: old.items.map((p) => (p.id === project.id ? project : p)) }))
     },
   })
 }
@@ -604,11 +645,11 @@ export function useDeleteProject() {
   return useMutation({
     mutationFn: (id: string) => api(`/projects/${id}`, { method: 'DELETE' }),
     onSuccess: (_, id) => {
-      client.setQueryData<{ items: Conversation[] }>(['conversations'], (old) => old && { items: old.items.map((c) => (c.projectId === id ? { ...c, projectId: null } : c)) })
+      updateConversationsCache(client, (old) => ({ items: old.items.map((c) => (c.projectId === id ? { ...c, projectId: null } : c)) }))
       // The open chat and any artifact card can still carry the deleted project.
       void client.invalidateQueries({ queryKey: ['conversation'] })
       void client.invalidateQueries({ queryKey: ['artifacts'] })
-      void client.invalidateQueries({ queryKey: ['projects'] })
+      invalidateBootstrap(client)
     },
   })
 }
@@ -619,10 +660,10 @@ export function useSetConversationProject() {
     mutationFn: ({ id, projectId }: { id: string; projectId: string | null }) =>
       api<{ conversation: Conversation }>(`/conversations/${id}`, { method: 'PATCH', json: { projectId } }),
     onSuccess: ({ conversation }) => {
-      client.setQueryData<{ items: Conversation[] }>(['conversations'], (old) => old && { items: old.items.map((c) => (c.id === conversation.id ? conversation : c)) })
+      updateConversationsCache(client, (old) => ({ items: old.items.map((c) => (c.id === conversation.id ? conversation : c)) }))
       client.setQueryData<ConversationPage>(['conversation', conversation.id], (old) => old && { ...old, conversation })
       void client.invalidateQueries({ queryKey: ['artifacts'] })
-      void client.invalidateQueries({ queryKey: ['projects'] })
+      invalidateBootstrap(client)
     },
   })
 }
@@ -715,7 +756,7 @@ export function useRenameConversation() {
   return useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) => api<{ conversation: Conversation }>(`/conversations/${id}`, { method: 'PATCH', json: { title } }),
     onSuccess: ({ conversation }) => {
-      client.setQueryData<{ items: Conversation[] }>(['conversations'], (old) => old && { items: old.items.map((c) => (c.id === conversation.id ? conversation : c)) })
+      updateConversationsCache(client, (old) => ({ items: old.items.map((c) => (c.id === conversation.id ? conversation : c)) }))
       client.setQueryData<ConversationPage>(['conversation', conversation.id], (old) => old && { ...old, conversation })
     },
   })
@@ -736,14 +777,14 @@ export function useDeleteConversation() {
   return useMutation({
     mutationFn: (id: string) => api(`/conversations/${id}`, { method: 'DELETE' }),
     onSuccess: (_, id) => {
-      client.setQueryData<{ items: Conversation[] }>(['conversations'], (old) => old && { items: old.items.filter((c) => c.id !== id) })
+      updateConversationsCache(client, (old) => ({ items: old.items.filter((c) => c.id !== id) }))
       client.removeQueries({ queryKey: ['conversation', id] })
       client.removeQueries({ queryKey: ['memory', id] })
       client.removeQueries({ queryKey: ['share', id] })
       void client.invalidateQueries({ queryKey: ['artifacts'] })
       void client.invalidateQueries({ queryKey: ['review-summary'] })
       void client.invalidateQueries({ queryKey: ['review-queue'] })
-      void client.invalidateQueries({ queryKey: ['projects'] })
+      invalidateBootstrap(client)
     },
   })
 }
@@ -834,7 +875,7 @@ export function useDeleteAllConversations() {
   return useMutation({
     mutationFn: () => api('/account/conversations', { method: 'DELETE' }),
     onSuccess: () => {
-      client.setQueryData(['conversations'], { items: [] })
+      updateConversationsCache(client, () => ({ items: [] }))
       client.removeQueries({ queryKey: ['conversation'] })
       client.removeQueries({ queryKey: ['memory'] })
       client.removeQueries({ queryKey: ['share'] })
@@ -842,7 +883,7 @@ export function useDeleteAllConversations() {
       client.setQueryData(['artifacts'], { items: [] })
       client.setQueryData<ReviewSummary>(['review-summary'], { due: 0, total: 0, reviewedToday: 0, nextDueAt: null })
       void client.invalidateQueries({ queryKey: ['review-queue'] })
-      void client.invalidateQueries({ queryKey: ['projects'] })
+      invalidateBootstrap(client)
     },
   })
 }

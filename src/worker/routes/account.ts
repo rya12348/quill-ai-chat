@@ -6,7 +6,7 @@ import type { Me, ModelInfo } from '../../shared/types'
 import { attachmentObjectKeys, deleteAttachmentObjects } from '../attachment-storage'
 import { aiConfigured, availableModels } from '../ai'
 import { ACCOUNT_COOKIE, GUEST_COOKIE, analyzeEnabledFor, authMode, buildEnabledFor, isAccountUser, isGuestUser, isOwner, privateJson, researchEnabledFor } from '../auth'
-import { guestUsageToday, now, utcDay, usageToday } from '../db'
+import { guestUsageToday, mapConversation, mapProject, now, utcDay, usageToday } from '../db'
 import type { AppContext } from '../env'
 import { familyForLane, isLocalBridgeRequest, laneKey, laneStrength, pickPickerFamilies, pickerModelDescription, pickerModelName, publicLanes } from '../public-ai'
 import { fallbackForUnavailableModel, isUnavailableHealth, replacementLane } from '../model-fallbacks'
@@ -101,10 +101,54 @@ account.get('/me', async (c) => {
       },
     },
   }
-  // A reload asks again within seconds. Thirty seconds is short enough that a
+  // The shell needs its profile, chat list and project list on every page load.
+  // One answer carries all three, so a load costs one counted Worker request
+  // instead of three. The lists carry the same rows and order as their own
+  // routes, and the cache header stays private and short.
+  if (c.req.query('boot') === '1') {
+    const convRows = await db
+      .prepare(
+        `SELECT c.*, pc.project_id, cr.reaction AS reaction FROM conversations c
+         LEFT JOIN project_conversations pc ON pc.conversation_id = c.id AND pc.owner_sub = c.owner_sub
+         LEFT JOIN conversation_reactions cr ON cr.conversation_id = c.id AND cr.owner_sub = c.owner_sub
+         WHERE c.owner_sub = ? ORDER BY c.updated_at DESC LIMIT 200`,
+      )
+      .bind(user.sub)
+      .all()
+    const projectRows = await db
+      .prepare(
+        `SELECT p.*, COALESCE(ps.instructions, '') AS instructions,
+                (SELECT COUNT(*) FROM project_conversations pc
+                 JOIN conversations c ON c.id = pc.conversation_id AND c.owner_sub = pc.owner_sub
+                 WHERE pc.owner_sub = p.owner_sub AND pc.project_id = p.id) AS conversation_count
+         FROM projects p
+         LEFT JOIN project_settings ps ON ps.project_id = p.id AND ps.owner_sub = p.owner_sub
+         WHERE p.owner_sub = ?
+         ORDER BY p.updated_at DESC, p.created_at DESC
+         LIMIT 50`,
+      )
+      .bind(user.sub)
+      .all()
+    return privateJson(
+      c,
+      {
+        me: body,
+        conversations: { items: (convRows.results as Record<string, unknown>[]).map(mapConversation) },
+        projects: {
+          items: (projectRows.results as Record<string, unknown>[]).map((row) => ({
+            ...mapProject(row),
+            instructions: typeof row.instructions === 'string' ? row.instructions : '',
+          })),
+        },
+      },
+      200,
+      60,
+    )
+  }
+  // A reload asks again within seconds. Sixty seconds is short enough that a
   // sign-in or a spent allowance shows up while the person is still looking at
   // the page, and long enough that a reload loop costs no request at all.
-  return privateJson(c, body, 200, 30)
+  return privateJson(c, body, 200, 60)
 })
 
 account.get('/models', async (c) => {

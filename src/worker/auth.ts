@@ -1,6 +1,6 @@
 import { createFreebuffAuth, isSameOriginRequest } from '@freebuff/auth'
 import type { FreebuffAuth, FreebuffUser } from '@freebuff/auth'
-import { getCookie } from 'hono/cookie'
+import { getCookie, setCookie } from 'hono/cookie'
 import type { Context, MiddlewareHandler } from 'hono'
 
 import type { AppContext, Env } from './env'
@@ -478,6 +478,33 @@ export const requireUser: MiddlewareHandler<AppContext> = async (c, next) => {
   const guestId = getCookie(c, GUEST_COOKIE)
   if (isGuestId(guestId)) {
     c.set('user', guestUser(guestId))
+    await next()
+    return
+  }
+  // A first visit asks /api/me before it has a guest cookie. Hand out the
+  // anonymous identity on that same same-origin call, so the first page load
+  // costs one request instead of a 401, a POST /api/auth/guest and a retry.
+  // A cross-site fetch carries no same-origin signal and stays refused.
+  let sameOriginMe = false
+  try {
+    sameOriginMe =
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      new URL(request.url).pathname === '/api/me' &&
+      request.headers.get('sec-fetch-site') === 'same-origin'
+  } catch {
+    sameOriginMe = false
+  }
+  if (sameOriginMe) {
+    const fresh = crypto.randomUUID()
+    const secure = new URL(appOrigin(c.env, request)).protocol === 'https:'
+    setCookie(c, GUEST_COOKIE, fresh, {
+      httpOnly: true,
+      secure,
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 365,
+    })
+    c.set('user', guestUser(fresh))
     await next()
     return
   }

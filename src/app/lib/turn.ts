@@ -8,7 +8,7 @@ import type { QueryClient } from '@tanstack/react-query'
 
 import { STOPPED_REPLY } from '../../shared/config'
 import type { AgentInfo, AnalysisInfo, AnalysisJob, BuildInfo, CanvasInfo, ChatEvent, Conversation, Me, Message, ProofInfo, ProofJob, ResearchInfo, Source, TeamInfo } from '../../shared/types'
-import { ApiError, type ConversationPage } from './api'
+import { ApiError, invalidateBootstrap, type ConversationPage, updateConversationsCache, updateMeCache } from './api'
 import { runAnalysisJob } from './analysis-runner'
 import { getDataset } from './dataset-store'
 import { runProofJob } from './proof-runner'
@@ -195,8 +195,8 @@ export async function startTurn(
       if (message) messages = [...messages, message]
       return { ...old, messages, conversation: { ...old.conversation, model: current.model || old.conversation.model, updatedAt: Date.now() } }
     })
-    if (usage) client.setQueryData<Me>(['me'], (old) => old && { ...old, usage: { ...old.usage, ...usage } })
-    void client.invalidateQueries({ queryKey: ['conversations'] })
+    if (usage) updateMeCache(client, (old) => ({ ...old, usage: { ...old.usage, ...usage } }))
+    invalidateBootstrap(client)
     set(null)
   }
 
@@ -209,7 +209,7 @@ export async function startTurn(
         update({ conversationId: event.conversation.id, userMessage: event.userMessage, assistantMessageId: event.assistantMessageId, model: event.conversation.model })
         if (isNew) {
           client.setQueryData<ConversationPage>(['conversation', event.conversation.id], { conversation: event.conversation, messages: [event.userMessage] })
-          client.setQueryData<{ items: Conversation[] }>(['conversations'], (old) => ({ items: [event.conversation, ...(old?.items ?? [])] }))
+          updateConversationsCache(client, (old) => ({ items: [event.conversation, ...(old?.items ?? [])] }))
           options.onConversation?.(event.conversation)
         } else if (!request.regenerate) {
           client.setQueryData<ConversationPage>(['conversation', event.conversation.id], (old) => old && { ...old, messages: [...old.messages, event.userMessage] })
@@ -346,9 +346,9 @@ export async function refreshConversationTitle(client: QueryClient, conversation
     client.setQueryData<ConversationPage>(['conversation', conversationId], (old) =>
       old ? { ...old, conversation: { ...old.conversation, title } } : old,
     )
-    client.setQueryData<{ items: Conversation[] }>(['conversations'], (old) =>
-      old ? { ...old, items: old.items.map((item) => (item.id === conversationId ? { ...item, title } : item)) } : old,
-    )
+    updateConversationsCache(client, (old) => ({
+      items: old.items.map((item) => (item.id === conversationId ? { ...item, title } : item)),
+    }))
   } catch {
     // Offline or a transient failure: try again after the next turn.
     titleRequests.delete(conversationId)

@@ -275,19 +275,56 @@ const isApi = (url) => url.pathname.startsWith('/api/')
 // network-only, for the reason in the header of this file.
 const API_CACHE = 'stet-api'
 const API_KEPT_AT = 'x-ink-kept-at'
+const DAY_MS = 24 * 3600 * 1000
+const PUZZLE_KEEP_MS = 30 * DAY_MS
+
+/** Today's date and the time left in it, in the puzzle source's timezone. */
+function nyDay() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+}
+
+function msUntilNyMidnight() {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(new Date())
+  const pick = (type) => Number((parts.find((part) => part.type === type) || {}).value || 0)
+  const elapsed = (pick('hour') % 24) * 3600 + pick('minute') * 60 + pick('second')
+  return Math.max(60_000, DAY_MS - elapsed * 1000)
+}
+
+/** A past puzzle never changes; today's stays until the source's next day. */
+function puzzleTtl(url) {
+  if (url.searchParams.get('id')) return PUZZLE_KEEP_MS
+  const date = url.searchParams.get('date')
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return date < nyDay() ? PUZZLE_KEEP_MS : msUntilNyMidnight()
+  }
+  return msUntilNyMidnight()
+}
+
 const PUBLIC_API = [
-  { match: (path) => path.startsWith('/api/app-icon/'), ttl: 7 * 24 * 3600 * 1000 },
-  { match: (path) => path === '/api/frame-host', ttl: 7 * 24 * 3600 * 1000 },
+  { match: (path) => path.startsWith('/api/app-icon/'), ttl: 7 * DAY_MS },
+  { match: (path) => path === '/api/frame-host', ttl: 7 * DAY_MS },
   { match: (path) => path === '/api/plays', ttl: 6 * 3600 * 1000 },
   // The daily puzzle is the same for every reader all day; a reload on the
-  // same device need not fetch it again within the hour.
-  { match: (path) => path === '/api/strands/today', ttl: 60 * 60 * 1000 },
+  // same device need not fetch it again until the next puzzle is published.
+  { match: (path) => path === '/api/strands/today', ttl: puzzleTtl },
 ]
 
 /** The TTL for this API read, or 0 when it must go to the network. */
-function publicApiTtl(path) {
-  const rule = PUBLIC_API.find((entry) => entry.match(path))
-  return rule ? rule.ttl : 0
+function publicApiTtl(url) {
+  const rule = PUBLIC_API.find((entry) => entry.match(url.pathname))
+  if (!rule) return 0
+  return typeof rule.ttl === 'function' ? rule.ttl(url) : rule.ttl
 }
 
 async function cachedApi(event, request, ttl) {
@@ -497,7 +534,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isApi(url)) {
-    const ttl = publicApiTtl(url.pathname)
+    const ttl = publicApiTtl(url)
     if (ttl > 0) {
       event.respondWith(cachedApi(event, request, ttl))
       return

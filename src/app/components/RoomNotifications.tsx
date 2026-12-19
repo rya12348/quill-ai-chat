@@ -145,6 +145,7 @@ const BROWSING_ROUTES = new Set(['/browser/live', '/math', '/proxy'])
  * chat, where the poll starts again straight away.
  */
 const SHELF_ROUTES = new Set(['/', '/arcade', '/games'])
+const CHAT_SURFACE = (path: string) => path === '/room' || path === '/chat' || path.startsWith('/c/')
 const NOTICE_LIFETIME_MS = 7_000
 
 type IncomingDetail = {
@@ -388,20 +389,24 @@ export function RoomNotifications() {
     if (!settings.inApp) clearAttention()
   }, [settings.inApp])
 
+  // Which kind of page owns the poll, not the exact path: moving from chat to
+  // another chat must not restart the timer and spend a fresh request. The
+  // shelf and a full-window browser ask nothing at all.
+  const pollScene =
+    BROWSING_ROUTES.has(location.pathname) || SHELF_ROUTES.has(location.pathname)
+      ? 'none'
+      : CHAT_SURFACE(location.pathname)
+        ? 'chat'
+        : 'away'
+
   useEffect(() => {
     if (!settings.inApp && !settings.browser) return
-    // The browser owns the whole window, so a notice could not be seen there.
-    // Polling anyway spends requests and bandwidth while a game streams.
-    if (BROWSING_ROUTES.has(location.pathname)) return
-    // The shelf is the one place a tab can sit forever without asking.
-    if (SHELF_ROUTES.has(location.pathname)) return
+    if (pollScene === 'none') return
     // The browser clock may be ahead of or behind the Worker. Leave the cursor
     // unset until the first response establishes it from the server's asOf.
     let cursor: number | null = null
     let baseline = false
 
-    const chatSurface =
-      location.pathname === '/room' || location.pathname === '/chat' || location.pathname.startsWith('/c/')
     return pollOnDelay(
       async () => {
         const activity = await api<RoomActivity>(`/rooms/activity?after=${cursor ?? Date.now()}`)
@@ -436,7 +441,7 @@ export function RoomNotifications() {
         visibleMs: () => {
           // An open room with a live socket needs nothing from this poll but its
           // invitations, and the room page says when that socket is up.
-          if (chatSurface) {
+          if (CHAT_SURFACE(locationRef.current.pathname)) {
             const openRoom = roomFromLocation(locationRef.current) ?? ROOM_ID
             if (isRoomRealtimeConnected(openRoom)) return CONNECTED_ROOM_POLL_MS
             return POLL_INTERVAL_MS
@@ -444,10 +449,13 @@ export function RoomNotifications() {
           return AWAY_POLL_INTERVAL_MS
         },
         hiddenMs: HIDDEN_POLL_INTERVAL_MS,
-        firstMs: 1_200,
+        // A page that closes or moves on before the first poll costs nothing.
+        // Realtime already paints an open room's messages; this poll only
+        // catches invitations and other rooms, which can wait a moment.
+        firstMs: pollScene === 'chat' ? 60_000 : AWAY_POLL_INTERVAL_MS,
       },
     )
-  }, [client, deliver, deliverInvites, settings.browser, settings.inApp, location.pathname])
+  }, [client, deliver, deliverInvites, settings.browser, settings.inApp, pollScene])
 
   useEffect(() => {
     const onVisible = () => {

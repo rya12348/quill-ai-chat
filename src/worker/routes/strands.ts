@@ -20,6 +20,26 @@ import { nyDay } from './nordle'
 
 const SOURCE_TIMEOUT = 8000
 
+/** Seconds until the source's next puzzle day begins in New York. */
+function secondsUntilNyMidnight(): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(new Date())
+  const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0)
+  const elapsed = (pick('hour') % 24) * 3600 + pick('minute') * 60 + pick('second')
+  return Math.max(60, 24 * 3600 - elapsed)
+}
+
+/** A published puzzle never changes: 30 days for a past day, until midnight for today. */
+function puzzleCacheHeader(day: string): string {
+  const maxAge = day < nyDay() ? 30 * 24 * 3600 : secondsUntilNyMidnight()
+  return `public, max-age=${maxAge}`
+}
+
 /** One entry per isolate is enough: a day's puzzle cannot change within a day. */
 const cache = new Map<string, StrandsDay>()
 
@@ -219,7 +239,7 @@ strands.get('/today', async (c) => {
       return c.json({ error: 'the source could not be read' }, 503)
     }
     cache.set(dated.date, puzzle)
-    c.header('Cache-Control', 'public, max-age=300')
+    c.header('Cache-Control', puzzleCacheHeader(dated.date))
     return c.json(puzzle)
   }
 
@@ -232,7 +252,7 @@ strands.get('/today', async (c) => {
 
   const hit = cache.get(day)
   if (hit) {
-    c.header('Cache-Control', 'public, max-age=600')
+    c.header('Cache-Control', puzzleCacheHeader(day))
     return c.json(hit)
   }
 
@@ -244,6 +264,6 @@ strands.get('/today', async (c) => {
   }
   cache.set(day, puzzle)
   if (cache.size > 8) cache.delete(cache.keys().next().value as string)
-  c.header('Cache-Control', 'public, max-age=300')
+  c.header('Cache-Control', puzzleCacheHeader(day))
   return c.json(puzzle)
 })

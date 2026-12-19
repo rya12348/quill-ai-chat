@@ -18,7 +18,7 @@ import { Mark, useMobileNav } from '../components/Shell'
 import { ShareDialog } from '../components/ShareDialog'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Button, Dialog, Menu, Spinner, useToast } from '../components/ui'
-import { ApiError, useConversation, useMe, useMessageFeedback, useModels, useProjects, useProviders, useReviewSummary, useSetConversationModel, useSetConversationProject } from '../lib/api'
+import { ApiError, invalidateBootstrap, useConversation, useMe, useMessageFeedback, useModels, useProjects, useProviders, useReviewSummary, useSetConversationModel, useSetConversationProject } from '../lib/api'
 import { cx } from '../lib/cx'
 import { untilLabel } from '../lib/format'
 import { resolvePresetModel, type ModelChoice, type ModelPreset } from '../lib/model-presets'
@@ -256,7 +256,7 @@ export function Chat() {
       owned.current = created.id
       const projectQuery = selectedProjectId ? `?project=${encodeURIComponent(selectedProjectId)}` : ''
       navigate(`/c/${created.id}${projectQuery}`, { replace: true })
-      void client.invalidateQueries({ queryKey: ['projects'] })
+      invalidateBootstrap(client)
     },
     [client, navigate, selectedProjectId, taskMode],
   )
@@ -619,7 +619,7 @@ export function Chat() {
           setDraft(content)
           setAttachments(outgoing)
         }
-        if (error instanceof ApiError && (error.code === 'limit' || error.code?.endsWith('_limit'))) void client.invalidateQueries({ queryKey: ['me'] })
+        if (error instanceof ApiError && (error.code === 'limit' || error.code?.endsWith('_limit'))) invalidateBootstrap(client)
         toast(error instanceof Error ? error.message : 'Could not send this message', 'danger')
       } finally {
         if (sendingKey.current === submissionKey) sendingKey.current = null
